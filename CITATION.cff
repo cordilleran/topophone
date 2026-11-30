@@ -1,0 +1,10 @@
+cff-version: 1.2.0
+message: "If you use Topophone, please cite it as below."
+title: "Topophone"
+abstract: "A browser studio for data sonification: geographic time series as music you can play, take apart and learn from."
+type: software
+authors:
+  - family-names: Watt
+    given-names: Graham
+version: 0.1.0
+license: Apache-2.0

@@ -1,0 +1,238 @@
+{
+ "schema": "sg-take/1",
+ "id": "take_granby_starter",
+ "title": "Granby WY2024, in layers (starter)",
+ "origin": {
+  "pack": null,
+  "take": null,
+  "by": "studio S6 starter"
+ },
+ "shapers": [
+  {
+   "kind": "daily_series",
+   "id": "river",
+   "source": "granby",
+   "variable": "discharge",
+   "time_variable": "time",
+   "gauges": [
+    "08NN002",
+    "08NN023"
+   ],
+   "year": 2024,
+   "start_month": 10,
+   "min_valid": null,
+   "usual": "record_day",
+   "derive": []
+  }
+ ],
+ "clock": {
+  "step_seconds": 0.25,
+  "lead_in_seconds": 1.0,
+  "play": null
+ },
+ "harmony": {
+  "root_midi": 45,
+  "scale": [
+   0,
+   2,
+   4,
+   7,
+   9
+  ]
+ },
+ "derive": [
+  {
+   "op": "baseline",
+   "id": "year_median",
+   "of": "river.value",
+   "stat": "median",
+   "over": "all"
+  },
+  {
+   "op": "ratio",
+   "id": "share",
+   "of": "river.value",
+   "to": "river.usual",
+   "on_zero": null
+  },
+  {
+   "op": "reduce",
+   "id": "summary",
+   "of": "share",
+   "stat": "median"
+  }
+ ],
+ "tracks": [
+  {
+   "id": "flow",
+   "name": "Flow",
+   "kind": "flow",
+   "emitter": {
+    "type": "series",
+    "gate": "flow",
+    "register": {
+     "order": "listed",
+     "spacing_degrees": 3
+    },
+    "degree": {
+     "bind": {
+      "field": "flow",
+      "domain": [
+       0.0,
+       1.0
+      ],
+      "range": [
+       0.0,
+       10.0
+      ],
+      "flip": false,
+      "round": true
+     }
+    },
+    "velocity": {
+     "bind": {
+      "field": "flow",
+      "domain": [
+       0.0,
+       1.0
+      ],
+      "range": [
+       0.25,
+       0.75
+      ],
+      "flip": false,
+      "round": false
+     }
+    },
+    "count": {
+     "fixed": 1
+    },
+    "walk_down_when": null,
+    "sub_steps": 1.0,
+    "stagger": 0.25,
+    "ring_slots": 1.5,
+    "bright": null,
+    "variants": []
+   },
+   "strip": {
+    "level": 1.0,
+    "pan": {
+     "spread": {
+      "order": "lon",
+      "width": 0.8
+     }
+    },
+    "mute": false,
+    "solo": false
+   },
+   "when": null,
+   "cap": null,
+   "origin": {
+    "pack": "daily_series/1",
+    "take": null,
+    "by": "lift"
+   },
+   "layer": "flow"
+  },
+  {
+   "id": "vs_usual",
+   "name": "Share of usual",
+   "kind": "bare",
+   "emitter": {
+    "type": "series",
+    "gate": "vs_usual",
+    "register": {
+     "order": "listed",
+     "spacing_degrees": 2
+    },
+    "degree": {
+     "bind": {
+      "field": "vs_usual",
+      "domain": [
+       0.0,
+       1.0
+      ],
+      "range": [
+       0,
+       8
+      ],
+      "flip": false,
+      "round": true
+     }
+    },
+    "velocity": {
+     "bind": {
+      "field": "vs_usual",
+      "domain": [
+       0.0,
+       1.0
+      ],
+      "range": [
+       0.25,
+       0.7
+      ],
+      "flip": false,
+      "round": false
+     }
+    },
+    "count": {
+     "fixed": 1
+    },
+    "walk_down_when": null,
+    "sub_steps": 1.0,
+    "stagger": 0.25,
+    "ring_slots": 1.5,
+    "bright": null,
+    "variants": []
+   },
+   "strip": {
+    "level": 0.8,
+    "mute": false,
+    "solo": false
+   },
+   "when": null,
+   "cap": null,
+   "origin": {
+    "pack": null,
+    "take": null,
+    "by": "studio S6 starter"
+   },
+   "layer": "vs_usual"
+  }
+ ],
+ "bars": {
+  "values": "river.value",
+  "coverage": "river.value",
+  "summary": "summary",
+  "baselines": "year_median"
+ },
+ "exhibit": {
+  "usual_by_bar": "river.usual"
+ },
+ "layers": [
+  {
+   "id": "flow",
+   "name": "Flow",
+   "of": "river.value",
+   "steps": [
+    {
+     "op": "fit",
+     "log": true
+    }
+   ],
+   "loaded": true
+  },
+  {
+   "id": "vs_usual",
+   "name": "Flow, share of the usual day",
+   "of": "share",
+   "steps": [
+    {
+     "op": "fit",
+     "log": true
+    }
+   ],
+   "loaded": false
+  }
+ ]
+}

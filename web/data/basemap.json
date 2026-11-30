@@ -1,0 +1,1 @@
+{"crs": "EPSG:3005", "xmin": 1480946, "ymin": 508251, "xmax": 1558678, "ymax": 605415, "px": [1370, 1713], "fit_rms_px_300dpi": 0.086, "m_per_px": [56.721, 56.731], "source": "RustGIS 0.8.0 layout export, 300 dpi, cropped by a fit to the 6 station markers"}

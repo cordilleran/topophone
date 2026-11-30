@@ -1,0 +1,68 @@
+{
+  "about": "The example takes in docs/examples, set and built against the Granby source. scripts/check_docs.py runs it: every example must compile.",
+  "sources": [
+    {
+      "id": "granby",
+      "path": "../../data/granby_2010_2024.json"
+    }
+  ],
+  "commands": [
+    {
+      "id": "plan.set",
+      "params": {
+        "name": "take_wy2024",
+        "plan": {
+          "$file": "take_wy2024.json",
+          "$merge": {
+            "kind": "take/1"
+          }
+        }
+      }
+    },
+    {
+      "id": "score.build",
+      "params": {
+        "plan": "take_wy2024"
+      },
+      "out": "take_wy2024_score.json"
+    },
+    {
+      "id": "plan.set",
+      "params": {
+        "name": "take_granby_starter",
+        "plan": {
+          "$file": "take_granby_starter.json",
+          "$merge": {
+            "kind": "take/1"
+          }
+        }
+      }
+    },
+    {
+      "id": "score.build",
+      "params": {
+        "plan": "take_granby_starter"
+      },
+      "out": "take_granby_starter_score.json"
+    },
+    {
+      "id": "plan.set",
+      "params": {
+        "name": "take_granby_drums",
+        "plan": {
+          "$file": "take_granby_drums.json",
+          "$merge": {
+            "kind": "take/1"
+          }
+        }
+      }
+    },
+    {
+      "id": "score.build",
+      "params": {
+        "plan": "take_granby_drums"
+      },
+      "out": "take_granby_drums_score.json"
+    }
+  ]
+}

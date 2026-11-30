@@ -1,0 +1,15 @@
+[package]
+name = "sg-engine"
+description = "Workbench engine: Session, SourceStore, command registry, policy table, undo and history. Every surface (CLI, page, MCP) calls this. Pure: no I/O."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+sg-core = { path = "../sg-core" }
+sg-timeseries = { path = "../sg-timeseries" }
+sg-score = { path = "../sg-score" }
+serde.workspace = true
+serde_json.workspace = true

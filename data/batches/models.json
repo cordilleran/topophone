@@ -1,0 +1,133 @@
+{
+ "about": "The Sound Channel Brewer's eight data models (invented, seeded; scripts/make_model_pack.py) as a catalogue pack, four pairs on a linear scale. Run: sg batch data/batches/models.json <outdir>",
+ "sources": [
+  {
+   "id": "models",
+   "path": "../fixtures/model_pack.json"
+  }
+ ],
+ "commands": [
+  {
+   "id": "source.profile",
+   "params": {
+    "id": "models",
+    "variable": "idealised"
+   },
+   "out": "profile.json"
+  },
+  {
+   "id": "plan.set",
+   "params": {
+    "name": "shape",
+    "plan": {
+     "kind": "daily_series/1",
+     "source": "models",
+     "variable": "idealised",
+     "gauges": [
+      "NORMAL",
+      "SKEWED"
+     ],
+     "year": 2024,
+     "spec": {
+      "log_scale": false
+     }
+    }
+   }
+  },
+  {
+   "id": "score.build",
+   "params": {
+    "plan": "shape"
+   },
+   "out": "score3_shape.json"
+  },
+  {
+   "id": "plan.set",
+   "params": {
+    "name": "time",
+    "plan": {
+     "kind": "daily_series/1",
+     "source": "models",
+     "variable": "idealised",
+     "gauges": [
+      "TREND",
+      "SEASONAL"
+     ],
+     "year": 2024,
+     "spec": {
+      "log_scale": false
+     }
+    }
+   }
+  },
+  {
+   "id": "score.build",
+   "params": {
+    "plan": "time"
+   },
+   "out": "score3_time.json"
+  },
+  {
+   "id": "plan.set",
+   "params": {
+    "name": "events",
+    "plan": {
+     "kind": "daily_series/1",
+     "source": "models",
+     "variable": "idealised",
+     "gauges": [
+      "WALK",
+      "SPIKES"
+     ],
+     "year": 2024,
+     "spec": {
+      "log_scale": false
+     }
+    }
+   }
+  },
+  {
+   "id": "score.build",
+   "params": {
+    "plan": "events"
+   },
+   "out": "score3_events.json"
+  },
+  {
+   "id": "plan.set",
+   "params": {
+    "name": "states",
+    "plan": {
+     "kind": "daily_series/1",
+     "source": "models",
+     "variable": "idealised",
+     "gauges": [
+      "UNIFORM",
+      "BIMODAL"
+     ],
+     "year": 2024,
+     "spec": {
+      "log_scale": false
+     }
+    }
+   }
+  },
+  {
+   "id": "score.build",
+   "params": {
+    "plan": "states"
+   },
+   "out": "score3_states.json"
+  },
+  {
+   "id": "eda.views",
+   "params": {
+    "source": "models",
+    "variable": "idealised",
+    "plan": "time",
+    "year_start_month": 10
+   },
+   "out": "eda_views.json"
+  }
+ ]
+}

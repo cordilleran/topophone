@@ -1,0 +1,16 @@
+# Python packages the scripts in scripts/ use. The page and the CLI need none of them.
+# Not pinned: no lock was recorded for 0.1. GDAL itself comes from the system.
+# Not here: `dsp_core` and `sampler`, for the offline WAV render (see docs/dev/BUILDING.md).
+numpy
+pandas
+xarray
+netCDF4
+zarr
+geopandas
+shapely
+pyproj
+scipy
+soundfile
+Pillow
+axe-playwright-python
+playwright

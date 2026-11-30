@@ -1,0 +1,551 @@
+// Engine B: plays a workbench score (sg-score/3) with Web Audio, matched to engine A
+// (scripts/render_a.py): the same VSCO 2 CE files and layers per event kind, and the gains, sends
+// and releases of one render spec. The audio clock (ctx.currentTime) is the master; the page follows it.
+
+// The render spec both engines read (sg-render/1, data/render.json): shared keys by event
+// kind, plus engine B's declared differences. Unknown keys are refused, so a spec this engine
+// cannot honour never plays silently. Engine B stays an uncalibrated preview of engine A.
+import { DECK, Deck, Kit } from "./synth.js";
+
+const KIND_KEYS = new Set(["instrument", "gain", "send", "octave_offset", "lp", "release", "band_hz"]);
+// The drum bus: optional, 0.5 and dry when absent (the Brewer mixes drums dry, centred).
+const B_OPT = new Set(["drum_gain", "drum_send"]);
+const B_KEYS = new Set(["master_gain", "send_highpass_hz", "comp_threshold_db", "comp_ratio", "comp_attack", "comp_release", "noise_rms", "noise_seed", "drone_attack_max"]);
+export function checkRender(r) {
+  if (r?.schema !== "sg-render/1") throw new Error("render spec: expected sg-render/1");
+  const only = (o, keys, at) => { for (const key of Object.keys(o || {})) if (!keys.includes(key)) throw new Error(`render spec: ${at}${key} is unknown to engine B`); };
+  only(r, ["schema", "shared", "engine"], "");
+  only(r.shared, ["kinds", "reverb", "seed"], "shared.");
+  only(r.shared?.reverb, ["ir", "seconds", "bright", "wet_gain"], "shared.reverb.");
+  only(r.engine, ["a", "b"], "engine.");
+  // Kind names come from the score's note kinds and its drone and texture lanes; the spec names
+  // them, this file does not (interface done-test 2). A kind is plain lowercase.
+  for (const name of Object.keys(r.shared?.kinds || {})) if (!/^[a-z][a-z0-9_]{0,31}$/.test(name)) throw new Error(`render spec: kind ${name} is not a plain name`);
+  // A synthesised kind names its voice: the synth deck's organ or one of the deck's voices
+  // (web/synth.js, studio 11-28).
+  for (const [name, v] of Object.entries(r.shared?.kinds || {})) if (String(v.instrument).startsWith("synth:") && v.instrument !== "synth:organ" && !DECK.includes(String(v.instrument).slice(6))) throw new Error(`render spec: shared.kinds.${name}.instrument ${v.instrument} is unknown to engine B`);
+  const k = r.shared?.kinds || {};
+  for (const need of ["drone", "texture"]) if (!k[need]) throw new Error(`render spec: no kind ${need}`);
+  for (const [name, v] of Object.entries(k)) for (const key of Object.keys(v)) if (!KIND_KEYS.has(key)) throw new Error(`render spec: shared.kinds.${name}.${key} is unknown to engine B`);
+  // Numbers must be numbers: a string or NaN would reach a gain node.
+  for (const [name, v] of Object.entries(k)) for (const key of ["gain", "send", "octave_offset", "lp", "release"]) if (key in v && !Number.isFinite(v[key])) throw new Error(`render spec: shared.kinds.${name}.${key} must be a finite number`);
+  for (const [name, v] of Object.entries(k)) if ("release" in v && !(v.release > 0)) throw new Error(`render spec: shared.kinds.${name}.release must be above 0`);
+  const b = r.engine?.b || {};
+  for (const key of Object.keys(b)) if (!B_KEYS.has(key) && !B_OPT.has(key)) throw new Error(`render spec: engine.b.${key} is unknown to engine B`);
+  for (const key of B_OPT) if (key in b && !Number.isFinite(b[key])) throw new Error(`render spec: engine.b.${key} must be a finite number`);
+  for (const key of B_KEYS) if (!Number.isFinite(b[key])) throw new Error(`render spec: engine.b.${key} is missing`);
+  return r;
+}
+
+export async function loadAssets(ctx, base = "", onFile = null) {
+  const get = async (url) => { const r = await fetch(base + url); if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`); return r; };
+  const man = await (await get("samples/manifest.json")).json();
+  let done = 0, total = 1; // the reverb, read last
+  const dec = async (url, n = 1) => { total += n; const b = await ctx.decodeAudioData(await (await get(url)).arrayBuffer()); onFile?.(++done, total); return b; };
+  const zones = {}, loading = new Map();
+  // The manifest's core kinds load now; any other sampled kind loads the first time a score
+  // uses it (ensure), so the boot carries only what every take may need.
+  const ensure = (kinds) => Promise.all([...new Set(kinds)].filter((k) => Array.isArray(man[k]) && !zones[k]).map((k) => {
+    if (!loading.has(k)) loading.set(k, Promise.all(man[k].map(async (z) => ({ midi: z.midi, loop: z.loop, buf: await dec(z.url) })))
+      .then((zs) => { zones[k] = zs; }, (e) => { loading.delete(k); throw e; }));
+    return loading.get(k);
+  }));
+  await ensure(man.core ?? Object.keys(man).filter((k) => Array.isArray(man[k])));
+  return { zones, ensure, ir: await dec(man.ir.url, 0) };
+}
+
+// The sampled kinds a score plays (its notes and its drone).
+export const scoreKinds = (score) => [...(score.notes ?? []).map((n) => n.kind), ...((score.drone ?? []).length ? ["drone"] : [])];
+
+// Re-decodes into another context's sample rate when needed (OfflineAudioContext).
+export async function assetsFor(ctx, assets) {
+  if (assets && Object.values(assets.zones)[0]?.[0]?.buf.sampleRate === ctx.sampleRate) return assets;
+  return loadAssets(ctx);
+}
+
+// The synth deck's organ (Sound Channel Brewer dsp.js, SPECTRA.organ, our own code, copied
+// 11-28): seven partials, peak-normalised, with its -1 dB trim and its "soft" envelope
+// (attack up to 25 ms). Engine A sums the same partials (scripts/render_a.py, organ()).
+export const ORGAN = [[1, 1], [2, 0.7], [3, 0.5], [4, 0.35], [6, 0.25], [8, 0.18], [10, 0.1]];
+export const ORGAN_TRIM = 10 ** (-1 / 20);
+const synthKind = (K, kind) => String(K[kind]?.instrument).startsWith("synth:");
+
+function nearest(zones, midi) {
+  let best = zones[0];
+  for (const z of zones) if (Math.abs(z.midi - midi) < Math.abs(best.midi - midi)) best = z;
+  return best;
+}
+
+export class Graph {
+  constructor(ctx, assets, nVoices, render, limit = true) {
+    this.ctx = ctx;
+    this.assets = assets;
+    const K = checkRender(render).shared.kinds, B = render.engine.b;
+    this.K = K; this.B = B;
+    const c = ctx;
+    this.master = c.createGain();
+    this.master.gain.value = B.master_gain;
+    const comp = c.createDynamicsCompressor();
+    comp.threshold.value = B.comp_threshold_db; comp.ratio.value = B.comp_ratio; comp.attack.value = B.comp_attack; comp.release.value = B.comp_release;
+    this.comp = comp;
+    // The last stage: a soft ceiling. Up to 0.9 the signal passes unchanged; above it, it bends
+    // toward 0.99 and never past it, so a loud edit distorts gently, never as a hard clip, until
+    // the page has measured the level again.
+    const pre = c.createGain(), lim = c.createWaveShaper(), curve = new Float32Array(16385);
+    pre.gain.value = 1 / 16;
+    for (let i = 0; i < curve.length; i++) { const x = ((i / (curve.length - 1)) * 2 - 1) * 16, a = Math.abs(x); curve[i] = a <= 0.9 ? x : Math.sign(x) * (0.9 + 0.09 * Math.tanh((a - 0.9) / 0.09)); }
+    lim.curve = curve;
+    this.out = limit ? lim : comp;
+    this.master.connect(comp);
+    if (limit) { comp.connect(pre).connect(lim); this.lim = lim; }
+    this.out.connect(c.destination);
+    // The output meter: a peak read at the output, for the page's meter.
+    this.vol = 1; this.makeup = 1;
+    this.meter = c.createAnalyser(); this.meter.fftSize = 2048; this.out.connect(this.meter);
+    this.meterBuf = new Float32Array(this.meter.fftSize);
+    this.reverb = c.createConvolver();
+    this.reverb.buffer = assets.ir;
+    const sendHp = c.createBiquadFilter(); sendHp.type = "highpass"; sendHp.frequency.value = B.send_highpass_hz;
+    const wet = c.createGain(); wet.gain.value = render.shared.reverb.wet_gain;
+    sendHp.connect(this.reverb).connect(wet).connect(this.master);
+    const bus = (r) => {
+      const g = c.createGain(); g.gain.value = r.gain;
+      let head = g;
+      if (r.lp) { const f = c.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = r.lp; g.connect(f); head = f; }
+      head.connect(this.master);
+      const s = c.createGain(); s.gain.value = r.send; head.connect(s).connect(sendHp);
+      return g;
+    };
+    // One bus per kind in the spec, and per note kind one gain per voice (for solo).
+    this.bus = Object.fromEntries(Object.entries(K).map(([k, r]) => [k, bus(r)]));
+    this.drums = bus({ gain: B.drum_gain ?? 0.5, send: B.drum_send ?? 0 });
+    this.kit = new Kit(c);
+    this.drone = this.bus.drone;
+    this.texture = this.bus.texture;
+    this.voiceOf = {};
+    for (const k of Object.keys(K)) if (k !== "drone" && k !== "texture") this.voiceOf[k] = Array.from({ length: nVoices }, () => { const g = c.createGain(); g.connect(this.bus[k]); return g; });
+    if (Object.values(K).some((r) => r.instrument === "synth:organ")) {
+      const real = new Float32Array(11), imag = new Float32Array(11);
+      for (const [h, a] of ORGAN) imag[h] = a;
+      this.organ = c.createPeriodicWave(real, imag); // normalised to peak 1, as the deck's table
+    }
+    this.deck = new Deck(c);
+    this.live = new Set();
+    this.held = new Set(); // drone and texture sources, with their gains, so a swap can fade them
+    const n = c.sampleRate * 2, nb = c.createBuffer(2, n, c.sampleRate);
+    let seed = B.noise_seed;
+    const amp = 2 * Math.sqrt(3) * B.noise_rms; // uniform noise at the spec's rms, as engine A
+    for (let ch = 0; ch < 2; ch++) { const d = nb.getChannelData(ch); for (let i = 0; i < n; i++) { seed = (seed * 1664525 + 1013904223) >>> 0; d[i] = (seed / 4294967296 - 0.5) * amp; } }
+    this.noise = nb;
+  }
+
+  solo(v) { for (const gs of Object.values(this.voiceOf)) gs.forEach((g, i) => g.gain.setTargetAtTime(v == null || v === i ? 1 : 0, this.ctx.currentTime, 0.02)); }
+
+  track(src, end) { this.live.add(src); src.onended = () => this.live.delete(src); src.stop(end); }
+  // A held source plays through its own fade gain, which no envelope automates, so a swap or a
+  // wrap can fade it cleanly mid-curve (a ramp on the envelope's own gain threw
+  // inside a texture curve and left the source playing).
+  hold(src, when, out, also = []) { const f = this.ctx.createGain(); f.connect(out); const h = { src, f, when, also }; this.held.add(h); src.addEventListener("ended", () => this.held.delete(h)); return f; }
+
+  // Fades every drone and texture source out over 60 ms from `at` (a live swap or a loop wrap),
+  // so the held layers can restart from the new score without a click. Notes ring on.
+  fadeHeld(at) {
+    for (const h of this.held) {
+      // Not yet started at `at` (in the look-ahead): silent from `at`, never heard.
+      try { h.f.gain.setValueAtTime(h.when >= at ? 0 : 1, at); h.f.gain.linearRampToValueAtTime(0, at + 0.06); } catch (_) { /* context closed */ }
+      for (const x of [h.src, ...h.also]) { try { x.stop(at + 0.07); } catch (_) { /* already stopped */ } }
+    }
+    this.held.clear();
+  }
+
+  // Stops everything with a 15 ms fade (no click), reverb tail included, then restores the level.
+  stopAll() {
+    const t = this.ctx.currentTime, gain = this.master.gain;
+    gain.cancelScheduledValues(t); gain.setValueAtTime(gain.value, t); gain.linearRampToValueAtTime(0, t + 0.015);
+    for (const s of this.live) { try { s.stop(t + 0.02); } catch (_) { /* already stopped */ } }
+    this.live.clear(); this.held.clear();
+    gain.setValueAtTime(0, t + 0.03); gain.linearRampToValueAtTime(this.B.master_gain * this.vol * this.makeup, t + 0.05);
+  }
+
+  // Disconnects the whole graph (version switch), so old nodes do not pile up on the destination.
+  // Master volume, a multiple of the render spec's master gain (0 to 2), ramped to avoid a click.
+  // The take's make-up gain (the page measures the take offline) scales the same master.
+  setVolume(v, makeup = this.makeup, ramp = 0.03) {
+    this.vol = Math.max(0, Math.min(2, Number(v) || 0)); this.makeup = Math.max(0.05, Math.min(12, Number(makeup) || 1));
+    const g = this.master.gain, t = this.ctx.currentTime;
+    g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(this.B.master_gain * this.vol * this.makeup, t + ramp);
+  }
+  peak() { this.meter.getFloatTimeDomainData(this.meterBuf); let p = 0; for (const x of this.meterBuf) { const a = Math.abs(x); if (a > p) p = a; } return p; }
+  dispose() { this.stopAll(); this.deck.plucks.clear(); this.master.disconnect(); this.comp.disconnect(); this.lim?.disconnect(); this.meter.disconnect(); this.reverb.disconnect(); }
+
+  // The Brewer's brightness channel (channels.js): a low-pass corner opening in equal octave steps,
+  // 300 Hz at 0 to 4.8 kHz at 1. A note or drone with no brightness passes unfiltered.
+  // Under a kind whose bus already has a low-pass, the corner opens up to that bus's own corner,
+  // so the whole range stays audible.
+  bright(into, b, kind) {
+    if (b == null || !Number.isFinite(b)) return into;
+    const f = this.ctx.createBiquadFilter(); f.type = "lowpass"; f.Q.value = 0.707;
+    const top = Math.max(600, Math.min(4800, this.K[kind]?.lp ?? 4800));
+    f.frequency.value = 300 * (top / 300) ** Math.max(0, Math.min(1, b));
+    f.connect(into);
+    return f;
+  }
+
+  // Follow: a carried note with a level path moves to each step's level, through one gain
+  // stage scaled by the level law against the note's own velocity. The level passes through
+  // each step's value at the middle of that step and moves in a straight line between.
+  follow(into, e, when, skip = 0) {
+    const lv = e.levels;
+    if (!Array.isArray(lv) || lv.length < 2) return into;
+    const law = (v) => 0.35 + 0.65 * v, base = law(e.vel), at = (t) => when + (t - e.t - skip);
+    const g = this.ctx.createGain(), p = g.gain;
+    // The level at the start (a seek may land mid-note): the last point at or before it.
+    let k = 0;
+    while (k + 1 < lv.length && lv[k + 1][0] <= e.t + skip) k++;
+    p.setValueAtTime(law(lv[k][1]) / base, when);
+    const mid = (j) => lv[j][0] + 0.5 * (lv[Math.min(j + 1, lv.length - 1)][0] - lv[Math.max(j - 1, 0)][0]) / (j > 0 && j + 1 < lv.length ? 2 : 1);
+    p.setValueAtTime(law(lv[k][1]) / base, Math.max(when, at(mid(k))));
+    for (let j = k + 1; j < lv.length; j++) p.linearRampToValueAtTime(law(lv[j][1]) / base, Math.max(when, at(mid(j))));
+    g.connect(into);
+    return g;
+  }
+
+  // Swell: a note with an attack rises from silence over that many seconds, through
+  // one gain stage in front of its pan, so every voice (sampled, deck, organ) swells the same way.
+  swell(into, e, when, skip = 0) {
+    if (!(e.attack > 0)) return into;
+    const g = this.ctx.createGain(), left = e.attack - skip;
+    if (left <= 0) g.gain.value = 1;
+    else { g.gain.setValueAtTime(Math.max(0, skip / e.attack), when); g.gain.linearRampToValueAtTime(1, when + left); }
+    g.connect(into);
+    return g;
+  }
+
+  note(e, when, skip = 0) {
+    const c = this.ctx;
+    const kind = e.kind;
+    if (!this.voiceOf[kind]) throw new Error(`no voice for note kind ${kind}`);
+    if ((e.gain ?? 1) <= 0) return; // a closed fader
+    if (synthKind(this.K, kind)) return this.synthNote(e, when, skip);
+    // A sampled kind not loaded yet: ask for it and leave this note out (the next play has it).
+    if (!this.assets.zones[kind]) { this.assets.ensure?.([kind]).catch(() => {}); return; }
+    const z = nearest(this.assets.zones[kind], e.midi);
+    const src = c.createBufferSource();
+    src.buffer = z.buf;
+    src.playbackRate.value = 2 ** ((e.midi - z.midi) / 12);
+    // A held voice's sample loops over its crossfaded tail, so a note holds as long as it lasts.
+    if (z.loop) { src.loop = true; src.loopStart = z.loop[0]; src.loopEnd = Math.min(z.loop[1], z.buf.duration); }
+    const g = c.createGain();
+    const lvl = (0.35 + 0.65 * e.vel) * (e.gain ?? 1); // gain: the track fader, after the law
+    const rel = this.K[kind].release ?? 0;
+    const end = when + e.dur - skip + rel;
+    g.gain.setValueAtTime(lvl, when);
+    g.gain.setValueAtTime(lvl, Math.max(when, end - rel));
+    g.gain.linearRampToValueAtTime(0, end);
+    const p = c.createStereoPanner(); p.pan.value = e.pan;
+    const into = this.follow(this.swell(this.bright(p, e.bright, kind), e, when, skip), e, when, skip);
+    src.connect(g).connect(into); p.connect(this.voiceOf[kind][e.voice]);
+    src.start(when, skip * src.playbackRate.value);
+    this.track(src, end + 0.05);
+  }
+
+  // The organ: the same level law as a sampled note, the deck's soft attack, a linear release.
+  synthNote(e, when, skip = 0) {
+    const c = this.ctx, r = this.K[e.kind];
+    if (r.instrument !== "synth:organ") {
+      // A deck voice: its own envelope; the pan and the per-voice gain as for any note.
+      const p = c.createStereoPanner(); p.pan.value = e.pan; p.connect(this.voiceOf[e.kind][e.voice]);
+      const lvl = (0.35 + 0.65 * e.vel) * (e.gain ?? 1);
+      const f = 440 * 2 ** ((e.midi + 12 * (r.octave_offset ?? 0) - 69) / 12);
+      const into = this.follow(this.swell(this.bright(p, e.bright, e.kind), e, when, skip), e, when, skip);
+      const n = this.deck.note(r.instrument.slice(6), f, lvl, Math.max(0.03, e.dur - skip), when, r.release, into);
+      // The note's nodes go when its last source ends.
+      let left = n.srcs.length;
+      const tail = [...n.nodes, p, ...(into === p ? [] : [into])];
+      for (const s of n.srcs) { this.live.add(s); s.onended = () => { this.live.delete(s); if (--left === 0) for (const x of tail) x.disconnect(); }; }
+      return;
+    }
+    const o = c.createOscillator();
+    o.setPeriodicWave(this.organ);
+    o.frequency.value = 440 * 2 ** ((e.midi + 12 * (r.octave_offset ?? 0) - 69) / 12);
+    const g = c.createGain();
+    const lvl = (0.35 + 0.65 * e.vel) * (e.gain ?? 1) * ORGAN_TRIM, d = Math.max(0.03, e.dur - skip), a = Math.min(0.025, d / 2), rel = r.release ?? 0.08;
+    g.gain.setValueAtTime(0, when);
+    g.gain.linearRampToValueAtTime(lvl, when + a);
+    g.gain.setValueAtTime(lvl, when + d);
+    g.gain.linearRampToValueAtTime(0, when + d + rel);
+    const p = c.createStereoPanner(); p.pan.value = e.pan;
+    o.connect(g).connect(this.follow(this.swell(this.bright(p, e.bright, e.kind), e, when, skip), e, when, skip)); p.connect(this.voiceOf[e.kind][e.voice]);
+    o.start(when);
+    this.track(o, when + d + rel + 0.02);
+  }
+
+  droneRun(r, when, skip = 0) {
+    const c = this.ctx;
+    const z = nearest(this.assets.zones.drone, r.midi);
+    const src = c.createBufferSource();
+    src.buffer = z.buf; src.loop = true;
+    src.loopStart = Math.min(1.0, z.buf.duration / 3); src.loopEnd = Math.max(src.loopStart + 0.05, z.buf.duration - 0.3);
+    src.playbackRate.value = 2 ** ((r.midi - z.midi) / 12);
+    const g = c.createGain();
+    const dur = r.dur - skip, lvl = r.level * (0.35 + 0.65 * 0.5);
+    const atk = Math.min(this.B.drone_attack_max, dur / 3), hold = Math.max(atk, dur - 0.1), rel = this.K.drone.release ?? 0.8;
+    g.gain.setValueAtTime(0, when);
+    g.gain.linearRampToValueAtTime(lvl, when + atk);
+    g.gain.setValueAtTime(lvl, when + hold);
+    g.gain.linearRampToValueAtTime(0, when + dur + rel);
+    // Breathing: its own gain stage in front of the envelope's output, a curve in song
+    // time from the phase origin, so a swap or a loop wrap lands in phase.
+    let head = g;
+    if (r.sway) {
+      const [per, depth, origin] = r.sway, span = dur + rel, n = Math.max(2, Math.min(4096, Math.ceil(span * 20))), t0s = r.t + skip;
+      const curve = Float32Array.from({ length: n }, (_, k) => 1 - (depth * (1 - Math.cos((2 * Math.PI * (t0s + (k / (n - 1)) * span - origin)) / per))) / 2);
+      const sw = c.createGain(); sw.gain.setValueCurveAtTime(curve, when, span); g.connect(sw); head = sw;
+    }
+    src.connect(g); head.connect(this.bright(this.hold(src, when, this.drone), r.bright, "drone"));
+    src.start(when);
+    this.track(src, when + dur + rel + 0.1);
+  }
+
+  // A texture track may take a synth voice instead of the noise band: its
+  // envelope then shapes a held tone at its own scale note (texture.midi), else the
+  // drone's pitch (or C3), through that voice's bus.
+  setTextureVoices(score) {
+    this.texKinds = (score.tracks || []).map((t) => t.kind);
+    this.texMidi = score.drone?.find((d) => d.midi != null)?.midi ?? 48;
+  }
+  // One drum hit: a cached buffer through a gain and a panner into the drum bus. Hits
+  // ring on through a swap or a loop wrap, as notes do.
+  hit(h, when) {
+    if (!(h.amp > 0) || (h.gain ?? 1) <= 0) return;
+    const c = this.ctx, src = c.createBufferSource(); src.buffer = this.kit.buffer(h.drum, h.tune || 0, h.decay);
+    const g = c.createGain(); g.gain.value = h.amp * (h.gain ?? 1);
+    const p = c.createStereoPanner(); p.pan.value = Math.max(-1, Math.min(1, h.pan || 0));
+    src.connect(g).connect(p).connect(this.drums);
+    src.start(Math.max(when, c.currentTime)); this.track(src, Math.max(when, c.currentTime) + src.buffer.duration + 0.02);
+  }
+  textureBar(tx, when, skip = 0) {
+    const c = this.ctx;
+    const pts = tx.env.map((v) => (v == null ? 0 : v));
+    if (!pts.some((v) => v > 0)) return;
+    const dur = tx.dur - skip;
+    if (dur <= 0.05) return;
+    const k0 = Math.floor((skip / tx.dur) * (pts.length - 1));
+    const curve = Float32Array.from(pts.slice(k0));
+    const kind = tx.track != null ? this.texKinds?.[tx.track] : null, r = kind && kind !== "texture" ? this.K[kind] : null;
+    if (r && String(r.instrument).startsWith("synth:") && this.bus[kind]) {
+      const f = 440 * 2 ** (((tx.midi ?? this.texMidi) - 69) / 12), g = c.createGain(), out = c.createGain();
+      out.gain.value = 0.6;
+      g.gain.setValueAtTime(curve[0], when);
+      if (curve.length > 1) g.gain.setValueCurveAtTime(curve, when, dur);
+      const oscs = [[f, "sine", 1], [f * 2, "triangle", 0.35]].map(([fr, type, amp]) => { const o = c.createOscillator(); o.type = type; o.frequency.value = fr; const a = c.createGain(); a.gain.value = amp; o.connect(a).connect(g); return o; });
+      // Both oscillators are tracked and faded, so Pause and a swap stop the octave too.
+      g.connect(out).connect(this.hold(oscs[0], when, this.bus[kind], oscs.slice(1)));
+      for (const o of oscs) { o.start(when); this.track(o, when + dur + 0.05); }
+      return;
+    }
+    const src = c.createBufferSource(); src.buffer = this.noise; src.loop = true;
+    const bp = c.createBiquadFilter(); bp.type = "bandpass";
+    const [lo, hi] = this.K.texture.band_hz; bp.frequency.value = Math.sqrt(lo * hi); bp.Q.value = Math.sqrt(lo * hi) / (hi - lo);
+    const g = c.createGain(); g.gain.setValueAtTime(curve[0], when);
+    if (curve.length > 1) g.gain.setValueCurveAtTime(curve, when, dur);
+    src.connect(bp).connect(g).connect(this.hold(src, when, this.texture));
+    src.start(when, (when * 7.3) % 1.5);
+    this.track(src, when + dur + 0.02);
+  }
+}
+
+// Joins consecutive drone bars of the same pitch and level (as engine A does).
+export function droneRuns(score) {
+  const runs = [];
+  // Per track, so two drone tracks interleaved by time still join their own bars.
+  const lastOf = new Map();
+  for (const d of score.drone) {
+    if (d.level <= 0) continue;
+    const key = d.track ?? -1, last = lastOf.get(key);
+    if (last && last.midi === d.midi && (last.bright ?? null) === (d.bright ?? null) && String(last.sway ?? "") === String(d.sway ?? "") && Math.abs(last.level - d.level) < 1e-9 && Math.abs(last.t + last.dur - d.t) < 1e-6) last.dur += d.dur;
+    else { const r = { ...d }; runs.push(r); lastOf.set(key, r); }
+  }
+  return runs.sort((x, y) => x.t - y.t);
+}
+
+// Look-ahead scheduler on the workbench transport: every 25 ms, asks the Session (sg-score's
+// transport, through sg-web) what starts between the last horizon and 0.3 s ahead of the audio
+// clock. Drone runs are joined here, as engine A joins them.
+//
+// Live play: `swap(score)` takes a rebuilt score without stopping (the caller holds
+// the new plan in the Session first): notes already scheduled ring on (at most the 0.3 s
+// look-ahead), held layers fade and restart from the new score. `setLoop(a, b)` plays the span
+// [a, b) in song seconds over and over; the wrap is scheduled ahead like any event, and the clock
+// (`now()`) follows it only when the audio reaches it.
+export class Player {
+  constructor(graph, score, transport) {
+    this.g = graph; this.tr = transport;
+    this.load(score);
+    this.playing = false; this.offset = 0; this.t0 = 0; this.timer = null; this.onEnd = null;
+    this.loop = null; this.clock = []; // pending clock changes: {at (audio s), t0}
+  }
+  load(score) {
+    // A note kind the render spec gives no voice is refused, never played as another kind.
+    for (const k of ["notes", "drone", "texture", "hits"]) score[k] ||= []; // an empty list is left out of a score
+    const odd = score.notes.find((n) => !this.g.voiceOf[n.kind]);
+    if (odd) throw new Error(`the render spec has no voice for note kind ${odd.kind}`);
+    this.score = score; this.runs = droneRuns(score); this.tex = score.texture;
+    this.g.setTextureVoices(score);
+  }
+  t0Now() {
+    const t = this.g.ctx.currentTime;
+    while (this.clock.length && this.clock[0].at <= t) { this.t0c = this.clock.shift().t0; this.wrapped = true; }
+    return this.t0c;
+  }
+  // During the 80 ms pre-roll the clock would read before `from`; hold it at `from` instead.
+  now() {
+    if (!this.playing) return this.offset;
+    const s = this.g.ctx.currentTime - this.t0Now();
+    return this.wrapped ? s : Math.max(this.started, s);
+  }
+  // Starts the held layers already under way at song time `from`, at audio time `this.t0 + from`.
+  resume(from) {
+    for (const r of this.runs) if (r.t < from && r.t + r.dur > from) this.g.droneRun(r, this.t0 + from, from - r.t); // skip keeps breathing in phase
+    for (const x of this.tex) if (x.t < from && x.t + x.dur > from) this.g.textureBar(x, this.t0 + from, from - x.t);
+    this.ri = this.runs.findIndex((r) => r.t >= from); if (this.ri < 0) this.ri = this.runs.length;
+  }
+  window(a, b) {
+    const w = JSON.parse(this.tr.events(a, b));
+    for (const i of w.notes) { const e = this.score.notes[i]; if (e) this.g.note(e, this.t0 + e.t); }
+    for (const i of w.hits || []) { const h = this.score.hits[i]; if (h) this.g.hit(h, this.t0 + h.t); }
+    for (const i of w.texture) { const x = this.tex[i]; if (x) this.g.textureBar(x, this.t0 + x.t); }
+    while (this.ri < this.runs.length && this.runs[this.ri].t < b) { const r = this.runs[this.ri++]; this.g.droneRun(r, this.t0 + r.t); }
+  }
+  start(from = this.offset) {
+    if (this.playing) this.stop();
+    const ctx = this.g.ctx;
+    if (this.loop && (from < this.loop.a || from >= this.loop.b)) from = this.loop.a;
+    this.offset = from; this.started = from; this.t0 = ctx.currentTime + 0.08 - from; this.t0c = this.t0; this.clock = []; this.wrapped = false;
+    this.playing = true;
+    this.resume(from);
+    this.h = from;
+    const tick = () => {
+      let horizon = ctx.currentTime - this.t0 + 0.3;
+      while (horizon > this.h) {
+        const L = this.loop;
+        if (L && this.h < L.b && horizon >= L.b) {
+          this.window(this.h, L.b);
+          const at = this.t0 + L.b; // the audio time of the wrap
+          this.g.fadeHeld(at);
+          this.t0 += L.b - L.a; this.clock.push({ at, t0: this.t0 });
+          this.resume(L.a); this.h = L.a;
+          horizon = ctx.currentTime - this.t0 + 0.3;
+          continue;
+        }
+        this.window(this.h, horizon); this.h = horizon;
+      }
+      if (!this.loop && ctx.currentTime - this.t0 > this.score.duration) { this.stop(0); this.onEnd?.(); }
+    };
+    this.tick = tick;
+    tick(); this.timer = setInterval(tick, 25);
+  }
+  // A rebuilt score, heard from the next scheduling tick on. Returns the song time of the cut.
+  swap(score) {
+    this.load(score);
+    if (!this.playing) return this.offset;
+    // A loop shorter than the look-ahead has several wraps queued, each with its own held layers:
+    // restart rather than fade only the last.
+    if (this.clock.length > 1) { this.start(this.now()); return this.offset; }
+    const ctx = this.g.ctx, cut = ctx.currentTime + 0.05;
+    // With a loop wrap already scheduled, the new frame starts at the wrap, not before it; in the
+    // pre-roll it starts where play started.
+    let from = this.clock.length && this.loop ? Math.max(cut - this.t0, this.loop.a) : cut - this.t0;
+    if (!this.wrapped && !this.clock.length) from = Math.max(from, this.started);
+    this.g.fadeHeld(cut);
+    this.resume(from);
+    this.h = Math.max(this.h, from);
+    // Texture bars between the cut and the horizon were scheduled from the old score: redo them.
+    const w = JSON.parse(this.tr.events(from, this.h));
+    for (const i of w.texture) { const x = this.tex[i]; if (x) this.g.textureBar(x, this.t0 + x.t); }
+    while (this.ri < this.runs.length && this.runs[this.ri].t < this.h) { const r = this.runs[this.ri++]; this.g.droneRun(r, this.t0 + r.t); }
+    return from;
+  }
+  setLoop(a, b) {
+    this.loop = a != null && b > a ? { a, b } : null;
+    if (this.playing && this.loop) { const t = this.now(); if (t < this.loop.a || t >= this.loop.b || this.h >= this.loop.b || this.clock.length) this.start(Math.max(this.loop.a, Math.min(t, this.loop.b - 0.01))); }
+  }
+  stop(at = this.now()) { clearInterval(this.timer); this.timer = null; this.g.stopAll(); this.offset = at; this.playing = false; this.clock = []; }
+}
+
+// Renders the whole score offline (the same graph, every event scheduled up front).
+export async function renderOffline(score, assets, render, sampleRate = 44100, makeup = 1, limit = true) {
+  const len = Math.ceil((score.duration + 4) * sampleRate);
+  const ctx = new OfflineAudioContext(2, len, sampleRate);
+  const A = await assetsFor(ctx, assets);
+  await A.ensure?.(scoreKinds(score));
+  const g = new Graph(ctx, A, score.voices.length, render, limit);
+  if (makeup !== 1) g.setVolume(1, makeup);
+  g.setTextureVoices(score); // a pitched texture renders as its voice offline too
+  for (const e of score.notes) g.note(e, e.t);
+  for (const r of droneRuns(score)) g.droneRun(r, r.t);
+  for (const x of score.texture) g.textureBar(x, x.t);
+  for (const h of score.hits || []) g.hit(h, h.t);
+  return ctx.startRendering();
+}
+
+// The dry mix of a score, before the compressor, at a make-up of 1. The mix is linear up to there,
+// so it is rendered in parts of `part` seconds and added up: a part holds only its own events and
+// their tails, which is faster than one render with every event scheduled, and reports progress.
+// `assets` must be at `sampleRate` (assetsFor). `stop()` true ends it early with null.
+export async function renderDry(score, assets, render, sampleRate, onPart = null, stop = null, part = 8) {
+  const len = Math.ceil((score.duration + 4) * sampleRate), out = [new Float32Array(len), new Float32Array(len)];
+  const runs = droneRuns(score), parts = Math.ceil(score.duration / part), tail = assets.ir.duration + 1;
+  const ring = { plucks: null, hits: null };
+  const inPart = (t, k) => Math.min(parts - 1, Math.max(0, Math.floor(t / part))) === k;
+  for (let k = 0; k <= parts; k++) {
+    if (stop?.()) return null;
+    const a = k < parts ? k * part : 0;
+    // Long events share one last part over the whole take; they are few.
+    const mine = (e) => (e.dur > part * 2 ? k === parts : k < parts && inPart(e.t, k));
+    const N = score.notes.filter(mine), D = runs.filter(mine), X = score.texture.filter(mine), H = k < parts ? (score.hits || []).filter((h) => inPart(h.t, k)) : [];
+    if (N.length + D.length + X.length + H.length) {
+      let end = 0;
+      for (const e of [...N, ...D, ...X]) end = Math.max(end, e.t + e.dur);
+      for (const h of H) end = Math.max(end, h.t + 2);
+      const n = Math.min(len - Math.round(a * sampleRate), Math.ceil((end - a + tail) * sampleRate));
+      const ctx = new OfflineAudioContext(2, n, sampleRate), g = new Graph(ctx, assets, score.voices.length, render, false);
+      g.master.disconnect(); g.master.connect(ctx.destination);
+      if (ring.plucks) { g.deck.plucks = ring.plucks; g.kit.cache = ring.hits; } else { ring.plucks = g.deck.plucks; ring.hits = g.kit.cache; }
+      g.setTextureVoices(score);
+      for (const e of N) g.note(e, e.t - a);
+      for (const r of D) g.droneRun(r, r.t - a);
+      for (const x of X) g.textureBar(x, x.t - a);
+      for (const h of H) g.hit(h, h.t - a);
+      const buf = await ctx.startRendering(), at = Math.round(a * sampleRate);
+      for (let c = 0; c < 2; c++) { const d = buf.getChannelData(c), o = out[c]; for (let i = 0; i < d.length; i++) o[at + i] += d[i]; }
+    }
+    onPart?.(k + 1, parts + 1);
+  }
+  return out;
+}
+
+// The compressor alone over a dry mix at a make-up gain: what the output would be, before the ceiling.
+export async function compressDry(dry, render, sampleRate, makeup) {
+  const ctx = new OfflineAudioContext(2, dry[0].length, sampleRate), B = render.engine.b;
+  const b = ctx.createBuffer(2, dry[0].length, sampleRate); b.copyToChannel(dry[0], 0); b.copyToChannel(dry[1], 1);
+  const src = ctx.createBufferSource(), g = ctx.createGain(), comp = ctx.createDynamicsCompressor();
+  src.buffer = b; g.gain.value = makeup;
+  comp.threshold.value = B.comp_threshold_db; comp.ratio.value = B.comp_ratio; comp.attack.value = B.comp_attack; comp.release.value = B.comp_release;
+  src.connect(g).connect(comp).connect(ctx.destination); src.start();
+  return ctx.startRendering();
+}
+
+export function wav16(buf) {
+  const n = buf.length, ch = buf.numberOfChannels, out = new DataView(new ArrayBuffer(44 + n * ch * 2));
+  const w = (o, s) => [...s].forEach((c, i) => out.setUint8(o + i, c.charCodeAt(0)));
+  w(0, "RIFF"); out.setUint32(4, 36 + n * ch * 2, true); w(8, "WAVEfmt "); out.setUint32(16, 16, true);
+  out.setUint16(20, 1, true); out.setUint16(22, ch, true); out.setUint32(24, buf.sampleRate, true);
+  out.setUint32(28, buf.sampleRate * ch * 2, true); out.setUint16(32, ch * 2, true); out.setUint16(34, 16, true);
+  w(36, "data"); out.setUint32(40, n * ch * 2, true);
+  const chans = [...Array(ch)].map((_, i) => buf.getChannelData(i));
+  let peak = 1e-9; for (const d of chans) for (let i = 0; i < n; i++) peak = Math.max(peak, Math.abs(d[i]));
+  const k = 0.89 / peak;
+  for (let i = 0, o = 44; i < n; i++) for (let c = 0; c < ch; c++, o += 2) out.setInt16(o, Math.max(-32768, Math.min(32767, Math.round(chans[c][i] * k * 32767))), true);
+  return new Uint8Array(out.buffer);
+}

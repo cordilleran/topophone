@@ -1,0 +1,33 @@
+{
+ "schema": "sg-voices/1",
+ "about": "The studio's voice families and their voices. Labels and descriptions follow the Sound Channel Brewer's synth deck (synth.js) and the render spec's sampled voices. The page names no voice: it reads them from here.",
+ "families": [
+  {"id": "plucked", "label": "Plucked", "glyph": "2,16 6,4 10,13 14,15 38,16"},
+  {"id": "struck", "label": "Struck", "glyph": "2,17 5,3 9,11 16,15 38,17"},
+  {"id": "held", "label": "Held", "glyph": "2,16 8,5 32,5 38,16"},
+  {"id": "noise", "label": "Noise", "glyph": "2,12 5,7 8,14 11,6 14,13 17,8 20,12 23,6 26,14 29,9 32,12 35,8 38,11"}
+ ],
+ "voices": {
+  "course": {"label": "Harp", "family": "plucked", "sustains": false, "hint": "a sampled concert harp (VSCO 2): bright onset, long ring"},
+  "bare": {"label": "Cello pizzicato", "family": "plucked", "sustains": false, "hint": "a sampled cello, plucked (VSCO 2): short and dark"},
+  "pluck": {"label": "Pluck", "family": "plucked", "sustains": false, "hint": "a plucked string (Karplus-Strong)"},
+  "marimba": {"label": "Marimba", "family": "struck", "sustains": false, "hint": "a struck bar: high modes die first"},
+  "bell": {"label": "Bell", "family": "struck", "sustains": false, "hint": "inharmonic frequency modulation, metallic"},
+  "epiano": {"label": "Electric piano", "family": "struck", "sustains": false, "hint": "frequency modulation that softens as the note rings"},
+  "flow": {"label": "Organ", "family": "held", "sustains": true, "hint": "a few steady overtones, like drawbars"},
+  "sine": {"label": "Sine", "family": "held", "sustains": true, "hint": "a pure tone with no overtones; brightness has little to open"},
+  "soft": {"label": "Soft triangle", "family": "held", "sustains": true, "hint": "odd overtones that fall away fast"},
+  "hollow": {"label": "Square lead", "family": "held", "sustains": true, "hint": "odd overtones only, hollow like a clarinet"},
+  "reed": {"label": "Reed", "family": "held", "sustains": true, "hint": "a sawtooth: every overtone, bright and buzzy"},
+  "pad": {"label": "Saw pad", "family": "held", "sustains": true, "hint": "two sawtooths detuned against each other, so the tone shimmers"},
+  "violins": {"label": "Violins", "family": "held", "sustains": true, "hint": "a sampled violin section, sustained with vibrato (VSCO 2)"},
+  "flute": {"label": "Flute", "family": "held", "sustains": true, "hint": "a sampled flute, sustained without vibrato (VSCO 2)"},
+  "tuba": {"label": "Tuba", "family": "held", "sustains": true, "hint": "a sampled tuba, sustained (VSCO 2): low and round"},
+  "mallets": {"label": "Marimba (sampled)", "family": "struck", "sustains": false, "hint": "a sampled marimba (VSCO 2): wooden bars, short"},
+  "glock": {"label": "Glockenspiel", "family": "struck", "sustains": false, "hint": "a sampled glockenspiel (VSCO 2): bright metal bars, long ring"},
+  "piano": {"label": "Upright piano", "family": "struck", "sustains": false, "hint": "a sampled upright piano (VSCO 2)"},
+  "glass": {"label": "Glass", "family": "held", "sustains": true, "hint": "bowed glass: a tone, a near copy that beats against it, and a high inharmonic partial"},
+  "drone": {"label": "Cello, bowed", "family": "held", "sustains": true, "hint": "a sampled cello, bowed with vibrato (VSCO 2): the drone's voice"},
+  "texture": {"label": "Noise band", "family": "noise", "sustains": true, "hint": "a band of noise from 900 Hz to 3.2 kHz"}
+ }
+}

@@ -1,0 +1,85 @@
+{
+  "about": "A fused take: Granby WY2024 (daily, the clock) with the Snow Course courses aligned onto it (each day holds its water year's April 1 snow; the courses ring on April 1). Run: sg batch data/batches/granby-snow.json <outdir>",
+  "sources": [
+    {
+      "id": "canswe",
+      "path": "../kettle2e.nc",
+      "variables": [
+        "time",
+        "snw"
+      ],
+      "sites": "../kettle2e_stations.json"
+    },
+    {
+      "id": "granby",
+      "path": "../granby_2010_2024.json"
+    }
+  ],
+  "commands": [
+    {
+      "id": "plan.set",
+      "params": {
+        "name": "take_fused",
+        "plan": {
+          "$file": "../take_fused.json",
+          "$merge": {
+            "kind": "take/1"
+          }
+        }
+      }
+    },
+    {
+      "id": "score.build",
+      "params": {
+        "plan": "take_fused"
+      },
+      "out": "take_fused_score.json"
+    },
+    {
+      "id": "score.describe",
+      "params": {
+        "plan": "take_fused",
+        "bar": 182
+      },
+      "out": "describe_take_fused.json"
+    },
+    {
+      "id": "plan.set",
+      "params": {
+        "name": "take_fused_drone48",
+        "plan": {
+          "$file": "../take_fused_drone48.json",
+          "$merge": {
+            "kind": "take/1"
+          }
+        }
+      }
+    },
+    {
+      "id": "score.build",
+      "params": {
+        "plan": "take_fused_drone48"
+      },
+      "out": "take_fused_drone48_score.json"
+    },
+    {
+      "id": "plan.set",
+      "params": {
+        "name": "take_fused_roll",
+        "plan": {
+          "$file": "../take_fused_roll.json",
+          "$merge": {
+            "kind": "take/1"
+          }
+        }
+      }
+    },
+    {
+      "id": "score.build",
+      "params": {
+        "plan": "take_fused_roll"
+      },
+      "out": "take_fused_roll_score.json"
+    }
+  ]
+}

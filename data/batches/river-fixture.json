@@ -1,0 +1,15 @@
+{
+  "about": "The second piece kind (daily_series/1) on invented data: source to profile to plan to score to charts. Run: sg batch data/batches/river-fixture.json <outdir>",
+  "sources": [{"id": "river", "path": "../fixtures/river_wy2024_synthetic.json"}],
+  "commands": [
+    {"id": "source.profile", "params": {"id": "river", "variable": "discharge"}, "out": "profile.json"},
+    {"id": "chart.profile", "params": {"source": "river", "variable": "discharge"}, "out": "chart_profile.json"},
+    {"id": "chart.export", "params": {"id": "river.discharge.coverage"}, "out": "chart_coverage.json"},
+    {"id": "plan.set", "params": {"name": "wy2024", "plan": {"kind": "daily_series/1", "source": "river", "variable": "discharge", "gauges": ["SYN-UP", "SYN-LO"], "year": 2024}}},
+    {"id": "score.build", "params": {"plan": "wy2024"}, "out": "score3_wy2024.json"},
+    {"id": "chart.set", "params": {"chart": {"schema": "sg-chart/1", "id": "flow", "kind": "series_line", "data": {"from": "score", "plan": "wy2024"}, "title": "Daily flow at two synthetic gauges, water year 2024", "units": "cubic metres per second"}}},
+    {"id": "chart.export", "params": {"id": "flow"}, "out": "chart_flow.json"},
+    {"id": "score.describe", "params": {"plan": "wy2024", "bar": 266}, "out": "describe_peak.json"},
+    {"id": "score.events", "params": {"plan": "wy2024", "t0": 10.0, "t1": 10.5}, "out": "events_10s.json"}
+  ]
+}

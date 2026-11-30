@@ -1,0 +1,118 @@
+{
+  "about": "Granby River at Grand Forks and Burrell Creek, WY2024, through the workbench Session: the daily_series/1 piece with the usual as the record's same day over complete water years, the profile, and the EDA views. Run: sg batch data/batches/granby.json <outdir>",
+  "sources": [
+    {
+      "id": "granby",
+      "path": "../granby_2010_2024.json"
+    }
+  ],
+  "commands": [
+    {
+      "id": "source.profile",
+      "params": {
+        "id": "granby",
+        "variable": "discharge"
+      },
+      "out": "profile.json"
+    },
+    {
+      "id": "plan.set",
+      "params": {
+        "name": "wy2024",
+        "plan": {
+          "kind": "daily_series/1",
+          "source": "granby",
+          "variable": "discharge",
+          "gauges": [
+            "08NN002",
+            "08NN023"
+          ],
+          "year": 2024,
+          "usual": "record_day"
+        }
+      }
+    },
+    {
+      "id": "score.build",
+      "params": {
+        "plan": "wy2024"
+      },
+      "out": "score3_wy2024.json"
+    },
+    {
+      "id": "eda.views",
+      "params": {
+        "source": "granby",
+        "variable": "discharge",
+        "plan": "wy2024",
+        "year_start_month": 10
+      },
+      "out": "eda_views.json"
+    },
+    {
+      "id": "score.describe",
+      "params": {
+        "plan": "wy2024",
+        "bar": 230
+      },
+      "out": "describe_230.json"
+    },
+    {
+      "id": "plan.set",
+      "params": {
+        "name": "take_wy2024",
+        "plan": {
+          "$file": "../take_wy2024.json",
+          "$merge": {
+            "kind": "take/1"
+          }
+        }
+      }
+    },
+    {
+      "id": "score.build",
+      "params": {
+        "plan": "take_wy2024"
+      },
+      "out": "score4_take_wy2024.json"
+    },
+    {
+      "id": "plan.set",
+      "params": {
+        "name": "take_granby_starter",
+        "plan": {
+          "$file": "../take_granby_starter.json",
+          "$merge": {
+            "kind": "take/1"
+          }
+        }
+      }
+    },
+    {
+      "id": "score.build",
+      "params": {
+        "plan": "take_granby_starter"
+      },
+      "out": "take_granby_starter_score.json"
+    },
+    {
+      "id": "plan.set",
+      "params": {
+        "name": "take_granby_drums",
+        "plan": {
+          "$file": "../take_granby_drums.json",
+          "$merge": {
+            "kind": "take/1"
+          }
+        }
+      }
+    },
+    {
+      "id": "score.build",
+      "params": {
+        "plan": "take_granby_drums"
+      },
+      "out": "take_granby_drums_score.json"
+    }
+  ]
+}

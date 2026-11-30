@@ -1,0 +1,164 @@
+{
+ "schema": "sg-render/1",
+ "shared": {
+  "kinds": {
+   "course": {
+    "instrument": "Strings/Harp",
+    "gain": 0.9,
+    "send": 0.3,
+    "release": 0.5
+   },
+   "bare": {
+    "instrument": "Strings/Cello Section/pizzT",
+    "octave_offset": 1,
+    "gain": 1.1,
+    "send": 0.1,
+    "lp": 900,
+    "release": 0.15
+   },
+   "drone": {
+    "instrument": "Strings/Cello Section/susvib",
+    "octave_offset": 1,
+    "gain": 0.55,
+    "send": 0.25,
+    "lp": 1800,
+    "release": 0.8
+   },
+   "texture": {
+    "instrument": "noise",
+    "gain": 0.16,
+    "send": 0.45,
+    "band_hz": [
+     900,
+     3200
+    ]
+   },
+   "flow": {
+    "instrument": "synth:organ",
+    "gain": 0.5,
+    "send": 0.25,
+    "release": 0.12
+   },
+   "sine": {
+    "instrument": "synth:sine",
+    "gain": 0.45,
+    "send": 0.25,
+    "release": 0.1
+   },
+   "soft": {
+    "instrument": "synth:soft",
+    "gain": 0.45,
+    "send": 0.25,
+    "release": 0.1
+   },
+   "reed": {
+    "instrument": "synth:reed",
+    "gain": 0.35,
+    "send": 0.2,
+    "release": 0.1
+   },
+   "hollow": {
+    "instrument": "synth:hollow",
+    "gain": 0.45,
+    "send": 0.25,
+    "release": 0.1
+   },
+   "pad": {
+    "instrument": "synth:pad",
+    "gain": 0.35,
+    "send": 0.35,
+    "release": 0.3
+   },
+   "bell": {
+    "instrument": "synth:bell",
+    "gain": 0.4,
+    "send": 0.35,
+    "release": 0.3
+   },
+   "epiano": {
+    "instrument": "synth:epiano",
+    "gain": 0.45,
+    "send": 0.25,
+    "release": 0.2
+   },
+   "marimba": {
+    "instrument": "synth:marimba",
+    "gain": 0.6,
+    "send": 0.2,
+    "release": 0.1
+   },
+   "pluck": {
+    "instrument": "synth:pluck",
+    "gain": 0.35,
+    "send": 0.2,
+    "release": 0.05
+   },
+   "glass": {
+    "instrument": "synth:glass",
+    "gain": 0.45,
+    "send": 0.35,
+    "release": 0.3
+   },
+   "violins": {
+    "instrument": "Strings/Violin Section/susVib",
+    "gain": 0.7,
+    "send": 0.4,
+    "release": 0.4
+   },
+   "flute": {
+    "instrument": "Woodwinds/Flute/susNV",
+    "gain": 0.3,
+    "send": 0.35,
+    "release": 0.3
+   },
+   "tuba": {
+    "instrument": "Brass/Tuba/sus",
+    "gain": 0.4,
+    "send": 0.2,
+    "release": 0.3
+   },
+   "mallets": {
+    "instrument": "Percussion/Marimba",
+    "gain": 0.9,
+    "send": 0.25,
+    "release": 0.3
+   },
+   "glock": {
+    "instrument": "Percussion/Glock",
+    "gain": 1.0,
+    "send": 0.35,
+    "release": 0.6
+   },
+   "piano": {
+    "instrument": "Keys/Upright Piano",
+    "gain": 0.8,
+    "send": 0.3,
+    "release": 0.4
+   }
+  },
+  "reverb": {
+   "ir": "hall",
+   "seconds": 3.2,
+   "bright": 0.5,
+   "wet_gain": 0.35
+  },
+  "seed": 11
+ },
+ "engine": {
+  "a": {
+   "drone_attack": 0.4,
+   "noise_rms": 0.5
+  },
+  "b": {
+   "master_gain": 0.8,
+   "send_highpass_hz": 180,
+   "comp_threshold_db": -14,
+   "comp_ratio": 2,
+   "comp_attack": 0.02,
+   "comp_release": 0.3,
+   "noise_rms": 0.5,
+   "noise_seed": 7,
+   "drone_attack_max": 0.4
+  }
+ }
+}

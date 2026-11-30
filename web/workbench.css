@@ -1,0 +1,80 @@
+/* The workbench page: one stylesheet, with no piece's selectors. */
+:root { --ground: #0c1822; --ink: #e9f1f5; --ink2: #c9d6de; --mute: #8aa0ae; --blue: #7fb2d6; --amber: #e8a35c; --line: #1d3141; }
+* { box-sizing: border-box; }
+body { margin: 0 auto; max-width: 1180px; padding: 1.5rem; background: var(--ground); color: var(--ink2); font: 16px/1.5 "Noto Serif", Georgia, serif; }
+h1 { font-size: 2.6rem; margin: 0.1rem 0 0.4rem; color: var(--ink); font-weight: 600; }
+h2 { font: 600 0.85rem/1.2 "DejaVu Sans", sans-serif; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink2); margin: 1.6rem 0 0.6rem; }
+.kicker { font: 0.78rem "DejaVu Sans Mono", monospace; letter-spacing: 0.1em; color: var(--amber); margin: 0; }
+.lede { max-width: 46rem; font-size: 1.1rem; color: var(--ink2); }
+#controls { display: flex; flex-wrap: wrap; gap: 0.8rem 1.2rem; align-items: center; padding: 0.8rem 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); font: 0.92rem "DejaVu Sans", sans-serif; }
+button, select { font: inherit; color: var(--ink); background: #13283a; border: 1px solid #2c475c; border-radius: 6px; padding: 0.45rem 0.9rem; }
+button:focus-visible, select:focus-visible, input:focus-visible, summary:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+#play { min-width: 7rem; font-weight: 600; }
+.seek input { width: 14rem; vertical-align: middle; accent-color: var(--amber); }
+main { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(16rem, 0.75fr); gap: 1.4rem; margin-top: 1.2rem; }
+@media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+figure { margin: 0; }
+#map { position: relative; width: 100%; aspect-ratio: 1370 / 1713; }
+#map img, #map svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+figcaption { font: 0.85rem/1.45 "Noto Sans", sans-serif; color: var(--mute); margin-top: 0.5rem; }
+#overlay .dot { fill: var(--blue); fill-opacity: 0.55; stroke: var(--ink); stroke-width: 1.5; transition: r 0.25s; }
+#overlay .halo { fill: none; stroke: var(--ink); stroke-opacity: 0; stroke-width: 3; }
+#overlay .lit .dot { fill: var(--ink); fill-opacity: 0.95; }
+#overlay .lit .halo { stroke-opacity: 0.6; }
+#overlay .absent .dot { fill: none; stroke: var(--mute); stroke-dasharray: 3 3; }
+#overlay text { font: 22px "DejaVu Sans", sans-serif; fill: var(--ink2); paint-order: stroke; stroke: var(--ground); stroke-width: 5px; }
+.year { font: 600 5rem/1 "Noto Serif", serif; color: var(--ink); margin: 0; font-variant-numeric: tabular-nums; }
+table { border-collapse: collapse; width: 100%; font: 0.9rem "DejaVu Sans", sans-serif; }
+caption { text-align: left; color: var(--mute); font-size: 0.8rem; padding-bottom: 0.3rem; }
+th, td { padding: 0.25rem 0.4rem; border-bottom: 1px solid var(--line); text-align: right; font-variant-numeric: tabular-nums; }
+th[scope=row], thead th:first-child { text-align: left; font-weight: 400; color: var(--ink2); }
+#chartfig { margin-top: 1.4rem; overflow-x: auto; }
+.tablewrap { max-height: 28rem; overflow: auto; }
+#full td, #full th { font-size: 0.8rem; white-space: nowrap; }
+pre { font: 0.75rem/1.4 "DejaVu Sans Mono", monospace; color: var(--mute); white-space: pre-wrap; background: #0f2030; padding: 0.8rem; border-radius: 6px; }
+footer { margin-top: 2rem; font: 0.8rem "Noto Sans", sans-serif; color: var(--mute); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+details { display: inline-block; } summary { cursor: pointer; color: var(--mute); }
+.covline { flex-basis: 100%; margin: 0; color: var(--mute); font-size: 0.85rem; }
+/* Muted rows stay readable (AA) and say "(muted)" in text; colour is not the only cue. */
+tr.muted { opacity: 1; color: var(--mute); }
+tr.muted th[scope=row] { color: var(--mute); }
+#overlay .muted { opacity: 0.45; }
+@media (prefers-reduced-motion: reduce) { #overlay .dot { transition: none; } #overlay .lit .halo { stroke-opacity: 0.3; } }
+
+.sourcebar { display: flex; flex-wrap: wrap; gap: 0.6rem 1.4rem; align-items: center; font: 0.92rem "DejaVu Sans", sans-serif; }
+.note { color: var(--mute); font: 0.85rem/1.45 "Noto Sans", sans-serif; margin: 0.3rem 0; flex-basis: 100%; }
+.file input { font: inherit; color: var(--ink2); }
+#transport { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: 0.6rem 1rem; align-items: center; padding: 0.7rem 0; background: var(--ground); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); font: 0.92rem "DejaVu Sans", sans-serif; margin-top: 0.8rem; }
+#transport .seek input { width: 16rem; }
+#transport output { font-variant-numeric: tabular-nums; min-width: 6.5rem; display: inline-block; }
+.badge { font: 600 0.8rem "DejaVu Sans", sans-serif; color: var(--ground); background: var(--amber); border-radius: 4px; padding: 0.2rem 0.5rem; }
+[role=tablist] { display: flex; gap: 0.3rem; margin: 1rem 0 0; border-bottom: 1px solid var(--line); }
+[role=tab] { border-radius: 6px 6px 0 0; border-bottom: none; background: transparent; color: var(--ink2); }
+[role=tab][aria-selected=true] { background: #13283a; color: var(--ink); font-weight: 600; }
+[role=tabpanel] { padding-top: 0.6rem; }
+[role=tabpanel]:focus-visible { outline: 2px solid var(--amber); outline-offset: 4px; }
+.view { margin: 1.4rem 0 2rem; overflow-x: auto; }
+.view h2 { margin-bottom: 0.3rem; }
+.view .tag { font: 0.75rem "DejaVu Sans Mono", monospace; color: var(--mute); margin: 0 0 0.4rem; }
+.view details summary { font: 0.85rem "DejaVu Sans", sans-serif; }
+.view .more { color: var(--mute); font-size: 0.8rem; }
+#views .tablewrap td, #views .tablewrap th { font-size: 0.8rem; white-space: nowrap; }
+#map.plain { background: #0f2030; border: 1px solid var(--line); aspect-ratio: 4 / 3; }
+#overlay .mark rect { fill: none; stroke: var(--amber); stroke-width: 2; }
+#overlay .mark text { fill: var(--amber); font-size: 18px; }
+#overlay .zero .dot { fill: var(--amber); }
+.year.long { font-size: 2.6rem; white-space: nowrap; }
+#now thead th { white-space: nowrap; }
+#card ul { max-width: 52rem; padding-left: 1.1rem; } #card li { margin: 0.25rem 0; }
+.cast { font: 0.9rem "DejaVu Sans Mono", monospace; color: var(--mute); }
+
+/* Desk: one row per track. */
+#desk { padding: 0.6rem 0 0.8rem; border-bottom: 1px solid var(--line); }
+#desk table { max-width: 44rem; }
+#desk td, #desk th { padding: 0.25rem 0.6rem 0.25rem 0; text-align: left; }
+#desk input[type="range"] { width: 10rem; vertical-align: middle; }
+#desk output { display: inline-block; min-width: 3.2em; font-variant-numeric: tabular-nums; }
+#desk .deskbar { display: flex; flex-wrap: wrap; gap: 0.6rem 1rem; align-items: center; margin-top: 0.5rem; }
+#desk .deskbar .note { flex-basis: auto; }
+#ab[aria-pressed="true"] { outline: 2px solid var(--accent, #e8a04a); }

@@ -1,0 +1,1968 @@
+//! A take (the `sg-take/1` document; `take/1` is its plan kind in a session): what a piece plays,
+//! as data. Shapers read sources into a step table; `derive` adds fields to it; each track turns
+//! fields into sound through one emitter, and a strip sets its level, pan, mute and solo. One
+//! harmony lane per take: pitched tracks name scale degrees, never MIDI notes, so a change of
+//! mode moves them all. A track that still needs its own code is a `kernel` track, named in the
+//! kernel table, with typed parameters; each new kernel is a decision row.
+//!
+//! Types and validation only; the compiler is `sg-score::take`.
+use crate::error::Error;
+use crate::source::valid_id;
+use serde::{Deserialize, Serialize};
+
+pub const SCHEMA: &str = "sg-take/1";
+/// The take format this build reads and writes. Before 1.0 the number goes up with any change
+/// to the format, and `upgrade` carries a take from each older number forward.
+pub const VERSION: u32 = 1;
+
+/// Checks a take document's schema before it is parsed. A take from a newer build is refused in
+/// words, not by an unknown-field error; a take from an older format is carried forward, one
+/// number at a time (none yet: 1 is the first).
+pub fn upgrade(doc: &mut serde_json::Value) -> Result<(), Error> {
+    let schema = doc
+        .get("schema")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or("");
+    match schema
+        .strip_prefix("sg-take/")
+        .and_then(|n| n.parse::<u32>().ok())
+    {
+        Some(VERSION) => Ok(()),
+        Some(n) if n > VERSION => Err(bad(
+            "take.schema",
+            format!("this take is {schema}, made by a newer version; this version reads {SCHEMA}"),
+        )),
+        _ => Err(bad("take.schema", format!("expected {SCHEMA}"))),
+    }
+}
+
+/// A kernel a take may name: what it emits, and its parameters (name, what it is), so a desk
+/// or an agent can show and edit them. Each new kernel is a decision row.
+pub struct KernelSpec {
+    pub name: &'static str,
+    pub doc: &'static str,
+    pub params: &'static [(&'static str, &'static str)],
+}
+
+pub const KERNELS: &[KernelSpec] = &[KernelSpec {
+    name: "pillow_texture",
+    doc: "the Snow Course pillow: one envelope per step from a daily curve (until an envelope can nest inside a coarser step)",
+    params: &[
+        (
+            "curve",
+            "the curve to read (a shaper's, such as snow.pillow)",
+        ),
+        ("points", "envelope points per step, 2 to 1024 (default 48)"),
+        (
+            "degree",
+            "a scale degree, 0 to 48: the held note when the track's voice is pitched, not noise",
+        ),
+    ],
+}];
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Take {
+    /// `sg-take/1`.
+    pub schema: String,
+    pub id: String,
+    #[serde(default)]
+    pub title: String,
+    /// Where the take came from: the pack, the take it forked, who made it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<Origin>,
+    /// The software and version that last wrote the take ("Topophone 0.1.0"). Informative only:
+    /// `schema` decides how a take is read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub made_with: Option<String>,
+    pub shapers: Vec<Shaper>,
+    pub clock: Clock,
+    pub harmony: Harmony,
+    #[serde(default)]
+    pub derive: Vec<Derive>,
+    /// Layers: a named field and its transform steps, after `derive`. A track names
+    /// the layer it plays; an unloaded layer's tracks stay in the take but are not compiled.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub layers: Vec<Layer>,
+    pub tracks: Vec<Track>,
+    pub bars: BarsSpec,
+    /// Fields shown in the piece block by key (`ratio`, `placed`), for the words and the
+    /// before/after view.
+    #[serde(default)]
+    pub exhibit: std::collections::BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub words: Option<Words>,
+    /// The map's layers: their order (index 0 draws on top) and style. Absent: the
+    /// page draws one layer per voiced track in track order.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub map: Option<MapSpec>,
+}
+
+/// The map's layers, in drawing order (index 0 on top).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MapSpec {
+    pub layers: Vec<MapLayer>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum MapSize {
+    #[default]
+    Value,
+    Fixed,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum MapShape {
+    #[default]
+    Circle,
+    Square,
+    Triangle,
+    Diamond,
+}
+
+/// One map layer: a voiced track's sites, how they are drawn, and whether they light when the
+/// track sounds.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MapLayer {
+    pub id: String,
+    #[serde(default = "yes")]
+    pub on: bool,
+    /// The track whose notes light the sites.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lit_by: Option<String>,
+    #[serde(default)]
+    pub size: MapSize,
+    /// Symbol radius in screen pixels, 2 to 40.
+    #[serde(default = "nine")]
+    pub radius: f64,
+    #[serde(default)]
+    pub shape: MapShape,
+    /// A series colour slot, 0 to 5.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<u8>,
+    #[serde(default = "one")]
+    pub opacity: f64,
+    #[serde(default)]
+    pub labels: bool,
+    #[serde(default = "yes")]
+    pub lit: bool,
+}
+
+fn nine() -> f64 {
+    9.0
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Origin {
+    #[serde(default)]
+    pub pack: Option<String>,
+    #[serde(default)]
+    pub take: Option<String>,
+    /// `gw`, `agent`, a person's handle.
+    #[serde(default)]
+    pub by: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Words {
+    #[serde(default)]
+    pub value: Option<String>,
+    #[serde(default)]
+    pub summary: Option<String>,
+    #[serde(default)]
+    pub voice_noun: Option<String>,
+}
+
+/// A shaper reads one source into the step table. Its fields are named `<id>.<field>`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind")]
+pub enum Shaper {
+    /// April 1 snow per voice per spring year (fields `apr1`, `apr1_shown`, step fields
+    /// `pillow_apr1`; curve `pillow`).
+    #[serde(rename = "snow_course")]
+    SnowCourse(SnowShaper),
+    /// One water year of a daily series per gauge (fields `value`, `usual`).
+    #[serde(rename = "daily_series")]
+    DailySeries(DailyShaper),
+}
+
+impl Shaper {
+    pub fn id(&self) -> &str {
+        match self {
+            Shaper::SnowCourse(s) => &s.id,
+            Shaper::DailySeries(s) => &s.id,
+        }
+    }
+    pub fn source(&self) -> &str {
+        match self {
+            Shaper::SnowCourse(s) => &s.source,
+            Shaper::DailySeries(s) => &s.source,
+        }
+    }
+    /// Derive steps on the shaper's own steps, before it is fused (a baseline over its whole
+    /// record, not over the clock's steps). Their ids are named `<shaper>.<id>`.
+    pub fn derive(&self) -> &[Derive] {
+        match self {
+            Shaper::SnowCourse(s) => &s.derive,
+            Shaper::DailySeries(s) => &s.derive,
+        }
+    }
+    pub fn align(&self) -> Option<&Align> {
+        match self {
+            Shaper::SnowCourse(s) => s.align.as_ref(),
+            Shaper::DailySeries(s) => s.align.as_ref(),
+        }
+    }
+    /// The piece kind whose words the shaper's fields carry.
+    pub fn plan_kind(&self) -> &'static str {
+        match self {
+            Shaper::SnowCourse(_) => "snow_course/1",
+            Shaper::DailySeries(_) => "daily_series/1",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SnowShaper {
+    pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<Origin>,
+    pub source: String,
+    #[serde(default = "snw")]
+    pub variable: String,
+    #[serde(default = "time_var")]
+    pub time_variable: String,
+    pub voices: Vec<crate::snow_course::VoiceDef>,
+    #[serde(default)]
+    pub texture_station: Option<String>,
+    pub window_days: i64,
+    /// Survey days besides April 1, each a voice field named by its id.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub survey_days: Vec<crate::snow_course::SurveyDay>,
+    #[serde(default = "rec_first")]
+    pub record_first_year: i32,
+    #[serde(default = "rec_last")]
+    pub record_last_year: i32,
+    #[serde(default)]
+    pub derive: Vec<Derive>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub align: Option<Align>,
+}
+
+/// How a shaper whose steps differ from the clock's lands on it (annual onto
+/// daily): each clock day takes the value of the year it falls in (`hold`), or only the day
+/// `at` (`MM-DD`) does. A year runs from `year_start_month` (10: the water year, named by the
+/// year it ends, as a snow course's spring year is). Values are placed, never interpolated.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Align {
+    #[serde(default)]
+    pub hold: bool,
+    #[serde(default)]
+    pub at: Option<String>,
+    #[serde(default = "october")]
+    pub year_start_month: u8,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DailyShaper {
+    pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<Origin>,
+    pub source: String,
+    pub variable: String,
+    #[serde(default = "time_var")]
+    pub time_variable: String,
+    pub gauges: Vec<String>,
+    pub year: i32,
+    #[serde(default = "october")]
+    pub start_month: u8,
+    #[serde(default)]
+    pub min_valid: Option<f64>,
+    #[serde(default)]
+    pub usual: crate::daily_series::Usual,
+    #[serde(default)]
+    pub derive: Vec<Derive>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub align: Option<Align>,
+}
+
+fn snw() -> String {
+    "snw".into()
+}
+fn time_var() -> String {
+    "time".into()
+}
+fn rec_first() -> i32 {
+    1929
+}
+fn rec_last() -> i32 {
+    2025
+}
+fn october() -> u8 {
+    10
+}
+fn one() -> f64 {
+    1.0
+}
+
+/// The take's clock: seconds per step, the lead-in, and which steps play (labels, inclusive).
+/// Derived fields see every step, so a playback change never moves a baseline.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Clock {
+    pub step_seconds: f64,
+    pub lead_in_seconds: f64,
+    #[serde(default)]
+    pub play: Option<[String; 2]>,
+    /// Steps in a measure: series and pattern slots are laid over the measure, counted from the
+    /// table's first step (never the play window). None: every step is its own measure.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub measure_steps: Option<u32>,
+}
+
+impl Clock {
+    /// Steps in a measure, 1 when the take has no measures.
+    pub fn measure(&self) -> usize {
+        self.measure_steps.unwrap_or(1).max(1) as usize
+    }
+}
+
+/// The harmony lane: a root and a scale, and optionally a mode per step chosen by a step field
+/// (mode i where i edges are at or below the value; mode 0 where the field is empty).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Harmony {
+    pub root_midi: u8,
+    pub scale: Vec<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub changes: Option<Changes>,
+    /// A chord progression set by hand: blocks in step order, each from its step
+    /// label to the next block's. Steps before the first block keep the take's key. Refused
+    /// together with `changes` (the data's own progression).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub progression: Vec<Chord>,
+}
+
+/// One block of a progression: its root as semitones from the take's root, and its scale (the
+/// take's when absent).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Chord {
+    pub id: String,
+    /// The step label the block starts at.
+    pub from: String,
+    #[serde(default)]
+    pub root_offset: i8,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scale: Option<Vec<u8>>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub name: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Changes {
+    pub field: String,
+    pub edges: Vec<f64>,
+    pub modes: Vec<Mode>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Mode {
+    pub id: String,
+    #[serde(default)]
+    pub root_offset: i8,
+    pub scale: Vec<u8>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Stat {
+    Median,
+    Mean,
+    Min,
+    Max,
+    /// How many values there are (across voices: how many voices have one).
+    Count,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Over {
+    /// Every step the shaper made (the record).
+    #[default]
+    All,
+    /// The steps the clock plays.
+    Play,
+}
+
+/// A derived field (tier 1 `derive`). Each names its output `id`, read by later steps and tracks.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
+pub enum Derive {
+    /// Per voice, one statistic over steps, held at every step.
+    Baseline {
+        id: String,
+        of: String,
+        stat: Stat,
+        #[serde(default)]
+        over: Over,
+    },
+    /// `of / to`. Where `to` is at or below 0: `on_zero[0]` if `of` is above 0, else
+    /// `on_zero[1]`; with no `on_zero`, empty.
+    Ratio {
+        id: String,
+        of: String,
+        to: String,
+        #[serde(default)]
+        on_zero: Option<[f64; 2]>,
+    },
+    /// `of + to * mul`, empty where either is. The shape is `of`'s; `to` may be a step field.
+    Sum {
+        id: String,
+        of: String,
+        to: String,
+        #[serde(default = "one", skip_serializing_if = "is_one")]
+        mul: f64,
+    },
+    /// One statistic across voices per step: a step field.
+    Reduce { id: String, of: String, stat: Stat },
+    /// Per voice, the place of each value between its lowest and highest (0 to 1), on a log
+    /// scale if asked, rounded to `digits` places (so every target agrees).
+    Rescale {
+        id: String,
+        of: String,
+        #[serde(default)]
+        log: bool,
+        #[serde(default)]
+        over: Over,
+        #[serde(default)]
+        digits: Option<u8>,
+    },
+    /// The mean of the values in a window of `window` steps (centred if asked). An empty step
+    /// stays empty: gaps stay gaps.
+    Smooth {
+        id: String,
+        of: String,
+        window: usize,
+        #[serde(default)]
+        centred: bool,
+        /// What the window gives: the mean unless another is named (median, min or max).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        stat: Option<Stat>,
+    },
+    /// `x[t] - x[t - lag]`, empty where either is.
+    Diff { id: String, of: String, lag: usize },
+    /// `x * mul + add`.
+    Affine {
+        id: String,
+        of: String,
+        #[serde(default = "one")]
+        mul: f64,
+        #[serde(default)]
+        add: f64,
+    },
+    /// An event table: one event per upward crossing of `above`, at least `refractory` steps
+    /// apart per voice. Each event carries `value` (the value that crossed).
+    Crossings {
+        id: String,
+        of: String,
+        above: f64,
+        #[serde(default)]
+        refractory: usize,
+    },
+    /// Per voice, each value's place among the voice's values (the share below it), 0 to 1.
+    Rank {
+        id: String,
+        of: String,
+        #[serde(default)]
+        over: Over,
+    },
+    /// Per voice, only values at or above the voice's `above` quantile (0 to 1) stay.
+    Slice { id: String, of: String, above: f64 },
+    /// Per voice, each value divided by how many voices sound at that step, to the power `exp`
+    /// (0.5: the square root). A voice sounds when its value is at or above `above` (0 to 1) of
+    /// the way from the field's lowest value to its highest, over every voice and the record;
+    /// with none sounding, the value is kept. So each voice is quieter in a crowd.
+    Crowd {
+        id: String,
+        of: String,
+        above: f64,
+        #[serde(default = "half")]
+        exp: f64,
+    },
+    /// A step field: how many events of a table fall in each step.
+    Bin { id: String, events: String },
+    /// A step field: 1 on each step whose date label falls on `month`-`day`, else empty.
+    OnDay { id: String, month: u8, day: u8 },
+    /// Per voice, one statistic over each measure's steps (`clock.measure_steps`), held at every
+    /// step of the measure. Empty where the measure has a gap, unless it has `min_count` values.
+    Measure {
+        id: String,
+        of: String,
+        stat: Stat,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        min_count: Option<u32>,
+    },
+}
+
+impl Derive {
+    pub fn id(&self) -> &str {
+        match self {
+            Derive::Baseline { id, .. }
+            | Derive::Ratio { id, .. }
+            | Derive::Reduce { id, .. }
+            | Derive::Rescale { id, .. }
+            | Derive::Smooth { id, .. }
+            | Derive::Diff { id, .. }
+            | Derive::Affine { id, .. }
+            | Derive::Crossings { id, .. }
+            | Derive::Rank { id, .. }
+            | Derive::Slice { id, .. }
+            | Derive::Crowd { id, .. }
+            | Derive::Bin { id, .. }
+            | Derive::OnDay { id, .. }
+            | Derive::Measure { id, .. }
+            | Derive::Sum { id, .. } => id,
+        }
+    }
+}
+
+/// A number, fixed (`{"fixed": 0.5}`) or bound to a field (`{"bind": {...}}`):
+/// `range[0] + (range[1] - range[0]) * t`, with `t` the value's place in `domain`, clamped to 0
+/// to 1 (flipped if asked), rounded if asked. Tagged, so a wrong key is named in the error.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Num {
+    Fixed(f64),
+    Bind(Binding),
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Binding {
+    pub field: String,
+    #[serde(default = "unit")]
+    pub domain: [f64; 2],
+    pub range: [f64; 2],
+    #[serde(default)]
+    pub flip: bool,
+    #[serde(default)]
+    pub round: bool,
+    /// The Brewer's levels: the value's place snapped to one of `levels` evenly spaced steps
+    /// across the range (2 to 12), before `round`. None: continuous.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub levels: Option<u8>,
+    /// Curve: the value's place raised to this power before it is spread over the range
+    /// (0.2 to 5). Below 1 lifts the low values (0.7 is the Superior Ice Year ice level); above 1
+    /// holds them down. None: straight.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub curve: Option<f64>,
+}
+
+fn unit() -> [f64; 2] {
+    [0.0, 1.0]
+}
+
+/// A count, fixed (`{"fixed": 3}`) or by levels (`{"levels": {...}}`): `base` plus how many
+/// `edges` are at or below the value.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Count {
+    Fixed(u32),
+    Levels(Levels),
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Levels {
+    pub field: String,
+    pub edges: Vec<f64>,
+    #[serde(default = "one_u")]
+    pub base: u32,
+}
+
+fn one_u() -> u32 {
+    1
+}
+fn one_count() -> Count {
+    Count::Fixed(1)
+}
+
+impl Default for Count {
+    fn default() -> Self {
+        one_count()
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Op {
+    #[serde(rename = "<")]
+    Lt,
+    #[serde(rename = "<=")]
+    Le,
+    #[serde(rename = ">")]
+    Gt,
+    #[serde(rename = ">=")]
+    Ge,
+    #[serde(rename = "==")]
+    Eq,
+    #[serde(rename = "!=")]
+    Ne,
+}
+
+/// `field op value` (tier 1 `when`). False where the field is empty.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Predicate {
+    pub field: String,
+    pub op: Op,
+    pub value: f64,
+}
+
+impl Predicate {
+    pub fn test(&self, x: Option<f64>) -> bool {
+        let Some(x) = x else { return false };
+        let v = self.value;
+        match self.op {
+            Op::Lt => x < v,
+            Op::Le => x <= v,
+            Op::Gt => x > v,
+            Op::Ge => x >= v,
+            Op::Eq => x == v,
+            Op::Ne => x != v,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Order {
+    /// The order the shaper lists its voices in.
+    Listed,
+    Elevation,
+    Lon,
+    Lat,
+}
+
+/// Each voice's base degree: its rank in `order` times `spacing_degrees`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Register {
+    pub order: Order,
+    pub spacing_degrees: u8,
+}
+
+/// A track's domain: steps on the clock's calendar grid, or an event table's own times.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Domain {
+    CalendarGrid,
+    EventStream,
+}
+
+/// A variant replaces parts of a struck note where its predicate holds (the first that holds).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Variant {
+    pub id: String,
+    pub when: Predicate,
+    #[serde(default)]
+    pub count: Option<u32>,
+    #[serde(default)]
+    pub velocity: Option<f64>,
+    #[serde(default)]
+    pub ring_slots: Option<f64>,
+    /// Semitones from the note's pitch (bare ground: -12).
+    #[serde(default)]
+    pub semitones: i8,
+    /// Drop the degree binding (the voice's base degree only).
+    #[serde(default)]
+    pub base_degree_only: bool,
+    /// The render kind for these notes.
+    #[serde(default)]
+    pub kind: Option<String>,
+}
+
+/// Struck notes per voice per step. A voice sounds where `gate` has a value; `count` notes walk
+/// up the scale from the voice's degree (down where `walk_down_when` holds), one per slot.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Series {
+    pub gate: String,
+    pub register: Register,
+    #[serde(default)]
+    pub degree: Option<Num>,
+    pub velocity: Num,
+    #[serde(default)]
+    pub count: Count,
+    #[serde(default)]
+    pub walk_down_when: Option<Predicate>,
+    /// Slots per step.
+    #[serde(default = "one")]
+    pub sub_steps: f64,
+    /// Voices are spread over this share of a slot, in register order.
+    #[serde(default)]
+    pub stagger: f64,
+    pub ring_slots: f64,
+    #[serde(default)]
+    pub bright: Option<Num>,
+    #[serde(default)]
+    pub variants: Vec<Variant>,
+    /// Carry (the Brewer's articulation): a voice's single note that repeats the
+    /// pitch and sound of its note on the step before is not struck again; that note is held
+    /// on through this step instead. Off by default, so a take without it sounds as before.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub tie: bool,
+    /// Swell: the share of each note's length taken by its rise, 0 to 0.9. Zero (the
+    /// default, left out) strikes.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub attack: f64,
+    /// Follow (with Carry): a held note's level follows each step's velocity, so a voice
+    /// that keeps its pitch is not struck again and still gets louder or quieter with the data.
+    /// Off by default, so a take without it sounds as before.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub glide: bool,
+}
+
+fn is_zero(x: &f64) -> bool {
+    *x == 0.0
+}
+
+/// k of n hits on a grid inside each step (Euclidean, rotated), per voice.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Pattern {
+    pub gate: String,
+    pub register: Register,
+    #[serde(default)]
+    pub degree: Option<Num>,
+    pub velocity: Num,
+    pub hits: Count,
+    pub grid: u32,
+    #[serde(default)]
+    pub rotate: u32,
+    pub ring_slots: f64,
+    #[serde(default)]
+    pub stagger: f64,
+    #[serde(default)]
+    pub bright: Option<Num>,
+}
+
+/// One struck note per event of a table, at the event's time. Bindings read the event's fields.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Events {
+    pub table: String,
+    #[serde(default)]
+    pub register: Option<Register>,
+    #[serde(default)]
+    pub degree: Option<Num>,
+    pub velocity: Num,
+    pub ring_seconds: f64,
+    #[serde(default)]
+    pub bright: Option<Num>,
+}
+
+/// A held tone per step: MIDI note and level, silent (level 0) where `field` is empty or `when`
+/// fails. Variants change the note or the level.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Hold {
+    /// A step field: silent (level 0) where it is empty or the track's `when` fails. None: a
+    /// bed, held on every step.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub field: Option<String>,
+    /// The note (a drone's register is absolute).
+    pub midi: u8,
+    pub level: Num,
+    #[serde(default)]
+    pub bright: Option<Num>,
+    #[serde(default)]
+    pub variants: Vec<HoldVariant>,
+    /// Follow the progression: the note moves by the step's root offset from the take's
+    /// root (a progression's block or a `changes` mode). Off by default.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub follow: bool,
+    /// Breathing (the Brewer's breath): the level dips by up to `depth` at mid-period,
+    /// over `steps` steps, phase-locked to the take's first played step. Absent: steady.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sway: Option<Sway>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Sway {
+    pub steps: u32,
+    pub depth: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HoldVariant {
+    pub id: String,
+    pub when: Predicate,
+    #[serde(default)]
+    pub midi: Option<u8>,
+    #[serde(default)]
+    pub level: Option<f64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Kernel {
+    pub kernel: String,
+    #[serde(default)]
+    pub params: serde_json::Value,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum Emitter {
+    Series(Series),
+    Pattern(Pattern),
+    Events(Events),
+    Hold(Hold),
+    Kernel(Kernel),
+    /// A drum pattern on the take's clock.
+    Drums(Drums),
+}
+
+/// A drum pattern: `length` cells repeat from the
+/// first played step; a cell is `n` steps or `1/n` of a step. The four channels are the Brewer's V4
+/// channels, each fixed or bound to a step field. Chance is drawn from a seeded hash, never at
+/// play time, and an accented cell always sounds.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Drums {
+    #[serde(default = "sixteen", skip_serializing_if = "is_sixteen")]
+    pub length: u32,
+    #[serde(default, skip_serializing_if = "Cell::is_default")]
+    pub cell: Cell,
+    pub rows: Vec<DrumRow>,
+    /// dB, -24 to 0; fixed -6 when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub accent: Option<Num>,
+    /// Seconds, 0.02 to 1; fixed 0.15 when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub decay: Option<Num>,
+    /// 0 to 1; fixed 1 when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chance: Option<Num>,
+    /// Semitones, -12 to 12, rounded; fixed 0 when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tuning: Option<Num>,
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    pub seed: u32,
+}
+
+fn sixteen() -> u32 {
+    16
+}
+fn is_sixteen(x: &u32) -> bool {
+    *x == 16
+}
+fn is_zero_u32(x: &u32) -> bool {
+    *x == 0
+}
+fn is_zero_f64(x: &f64) -> bool {
+    *x == 0.0
+}
+
+/// How a pattern cell sits on the clock: `{"steps": n}` (a cell lasts n steps) or
+/// `{"per_step": n}` (n cells in a step).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Cell {
+    Steps(u32),
+    PerStep(u32),
+}
+
+impl Default for Cell {
+    fn default() -> Self {
+        Cell::Steps(1)
+    }
+}
+
+impl Cell {
+    fn is_default(&self) -> bool {
+        *self == Cell::Steps(1)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DrumRow {
+    pub id: String,
+    pub drum: Drum,
+    /// One character a cell: '.' rest, 'x' hit, 'X' accented hit.
+    pub steps: String,
+    #[serde(default, skip_serializing_if = "is_zero_f64")]
+    pub level_db: f64,
+    #[serde(default, skip_serializing_if = "is_zero_f64")]
+    pub pan: f64,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub mute: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Drum {
+    Kick,
+    Snare,
+    Hat,
+    Block,
+    Shaker,
+}
+
+impl Emitter {
+    pub fn domain(&self) -> Domain {
+        match self {
+            Emitter::Events(_) => Domain::EventStream,
+            _ => Domain::CalendarGrid,
+        }
+    }
+    pub fn name(&self) -> &'static str {
+        match self {
+            Emitter::Series(_) => "series",
+            Emitter::Pattern(_) => "pattern",
+            Emitter::Events(_) => "events",
+            Emitter::Hold(_) => "hold",
+            Emitter::Kernel(_) => "kernel",
+            Emitter::Drums(_) => "drums",
+        }
+    }
+}
+
+/// Fixed (`{"fixed": -0.3}`) or spread (`{"spread": {"order": "lon", "width": 0.8}}`): voices
+/// evenly by rank in `order` across +-`width` (west left by `lon`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Pan {
+    Fixed(f64),
+    Spread(Spread),
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Spread {
+    pub order: Order,
+    pub width: f64,
+}
+
+/// The track's desk strip.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct Strip {
+    /// Multiplies note velocity and held level.
+    pub level: f64,
+    pub pan: Option<Pan>,
+    pub mute: bool,
+    pub solo: bool,
+}
+
+impl Default for Strip {
+    fn default() -> Self {
+        Strip {
+            level: 1.0,
+            pan: None,
+            mute: false,
+            solo: false,
+        }
+    }
+}
+
+/// Cooldown and cap (tier 1 `cap`): at least `min_gap_seconds` between kept notes (per voice if
+/// asked), and at most `max_per_step` per step.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Cap {
+    #[serde(default)]
+    pub min_gap_seconds: f64,
+    #[serde(default)]
+    pub max_per_step: Option<u32>,
+    #[serde(default)]
+    pub per_voice: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Track {
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+    /// The render kind (`course`, `flow`, `drone`): which instrument the render spec gives it.
+    pub kind: String,
+    pub emitter: Emitter,
+    #[serde(default)]
+    pub strip: Strip,
+    /// Emit only where this holds.
+    #[serde(default)]
+    pub when: Option<Predicate>,
+    #[serde(default)]
+    pub cap: Option<Cap>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<Origin>,
+    /// The layer this track plays: when that layer is unloaded, the track is not compiled.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layer: Option<String>,
+    /// A series colour slot, 0 to 5: kept, so removing another track repaints nothing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<u8>,
+    /// Regions: a track with regions plays only inside them, as clips. Empty: the
+    /// whole take, as before.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub regions: Vec<Region>,
+}
+
+/// A span of a track, from one step label to another (both inclusive), with its own mute,
+/// level, voice and harmony. Voice and harmony apply to `series`, `pattern` and `hold` tracks.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Region {
+    pub id: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub name: String,
+    pub from: String,
+    pub to: String,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub mute: bool,
+    #[serde(default = "one", skip_serializing_if = "is_one")]
+    pub level: f64,
+    /// A render kind for the span's notes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
+    /// The span's own root (semitones from the take's) and scale, in place of the lane's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub harmony: Option<RegionHarmony>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RegionHarmony {
+    #[serde(default)]
+    pub root_offset: i8,
+    pub scale: Vec<u8>,
+}
+
+fn is_one(x: &f64) -> bool {
+    *x == 1.0
+}
+
+/// A layer: the field `of` through its transform steps, in order, compiled into a
+/// field named by the layer's `id`. Switching `loaded` off takes its tracks off the lay-down
+/// without losing their settings.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Layer {
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+    pub of: String,
+    #[serde(default)]
+    pub steps: Vec<Step>,
+    #[serde(default = "yes")]
+    pub loaded: bool,
+    /// A series colour slot, 0 to 5.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<u8>,
+}
+
+fn yes() -> bool {
+    true
+}
+
+/// One transform step of a layer: the Sound Channel Brewer's set.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
+pub enum Step {
+    /// Per voice, 0 to 1 between the lowest and highest value, on a log scale if asked.
+    Fit {
+        #[serde(default)]
+        log: bool,
+        #[serde(default)]
+        over: Over,
+    },
+    /// Per voice, each value's place among the voice's values, 0 to 1.
+    Rank {
+        #[serde(default)]
+        over: Over,
+    },
+    /// Per voice, only values at or above the `above` quantile (0 to 1) stay; the rest rest.
+    Slice { above: f64 },
+    /// Per voice, each value over the voice's usual (its median, or `stat`, over the record).
+    Usual {
+        #[serde(default = "median")]
+        stat: Stat,
+    },
+    /// The mean over `window` steps.
+    Smooth {
+        window: usize,
+        #[serde(default)]
+        centred: bool,
+    },
+    /// One statistic over each measure (`clock.measure_steps`), held at every step of it.
+    Measure {
+        stat: Stat,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        min_count: Option<u32>,
+    },
+    /// The change over `lag` steps.
+    Diff { lag: usize },
+    /// Each voice quieter in a crowd: divided by how many voices sound at the step (at or above
+    /// `above` of the field's range), to the power `exp` (0.5, the square root, by default).
+    Crowd {
+        above: f64,
+        #[serde(default = "half")]
+        exp: f64,
+    },
+}
+
+fn half() -> f64 {
+    0.5
+}
+
+fn median() -> Stat {
+    Stat::Median
+}
+
+impl Layer {
+    /// The derive steps this layer compiles to: each step reads the one before; the last is
+    /// named by the layer's id, the ones between `<id>__<k>`. No steps: a copy of `of`.
+    pub fn derives(&self) -> Vec<Derive> {
+        let n = self.steps.len();
+        let name = |k: usize| {
+            if k + 1 == n {
+                self.id.clone()
+            } else {
+                format!("{}__{k}", self.id)
+            }
+        };
+        if n == 0 {
+            return vec![Derive::Affine {
+                id: self.id.clone(),
+                of: self.of.clone(),
+                mul: 1.0,
+                add: 0.0,
+            }];
+        }
+        let mut out = Vec::new();
+        let mut of = self.of.clone();
+        for (k, st) in self.steps.iter().enumerate() {
+            let id = name(k);
+            match st {
+                Step::Fit { log, over } => out.push(Derive::Rescale {
+                    id: id.clone(),
+                    of: of.clone(),
+                    log: *log,
+                    over: *over,
+                    digits: None,
+                }),
+                Step::Rank { over } => out.push(Derive::Rank {
+                    id: id.clone(),
+                    of: of.clone(),
+                    over: *over,
+                }),
+                Step::Slice { above } => out.push(Derive::Slice {
+                    id: id.clone(),
+                    of: of.clone(),
+                    above: *above,
+                }),
+                Step::Crowd { above, exp } => out.push(Derive::Crowd {
+                    id: id.clone(),
+                    of: of.clone(),
+                    above: *above,
+                    exp: *exp,
+                }),
+                Step::Usual { stat } => {
+                    let base = format!("{}__{k}u", self.id);
+                    out.push(Derive::Baseline {
+                        id: base.clone(),
+                        of: of.clone(),
+                        stat: *stat,
+                        over: Over::All,
+                    });
+                    out.push(Derive::Ratio {
+                        id: id.clone(),
+                        of: of.clone(),
+                        to: base,
+                        on_zero: None,
+                    });
+                }
+                Step::Smooth { window, centred } => out.push(Derive::Smooth {
+                    id: id.clone(),
+                    of: of.clone(),
+                    window: *window,
+                    centred: *centred,
+                    stat: None,
+                }),
+                Step::Measure { stat, min_count } => out.push(Derive::Measure {
+                    id: id.clone(),
+                    of: of.clone(),
+                    stat: *stat,
+                    min_count: *min_count,
+                }),
+                Step::Diff { lag } => out.push(Derive::Diff {
+                    id: id.clone(),
+                    of: of.clone(),
+                    lag: *lag,
+                }),
+            }
+            of = id;
+        }
+        out
+    }
+}
+
+/// What the bars show: a value per voice, coverage, the one-number summary and the baselines.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BarsSpec {
+    pub values: String,
+    pub coverage: String,
+    #[serde(default)]
+    pub summary: Option<String>,
+    #[serde(default)]
+    pub baselines: Option<String>,
+}
+
+fn check_derive(path: &str, list: &[Derive], names: &[&str]) -> Result<(), Error> {
+    if list.len() > 64 {
+        return Err(bad(path, "at most 64 steps"));
+    }
+    for (i, d) in list.iter().enumerate() {
+        let p = format!("{path}[{i}]");
+        valid_id(&format!("{p}.id"), d.id())?;
+        if d.id().contains('.') || names.contains(&d.id()) {
+            return Err(bad(
+                format!("{p}.id"),
+                "a derived id has no dot and is not a shaper id",
+            ));
+        }
+        match d {
+            Derive::Slice { above, .. } if !(0.0..=1.0).contains(above) => {
+                return Err(bad(format!("{p}.above"), "must be 0 to 1"));
+            }
+            Derive::Crowd { above, exp, .. }
+                if !(0.0..=1.0).contains(above) || !(0.0..=2.0).contains(exp) =>
+            {
+                return Err(bad(&p, "above must be 0 to 1 and exp 0 to 2"));
+            }
+            Derive::Smooth { window, .. } if !(1..=366).contains(window) => {
+                return Err(bad(format!("{p}.window"), "must be 1 to 366"));
+            }
+            Derive::Smooth {
+                stat: Some(Stat::Count),
+                ..
+            } => {
+                return Err(bad(
+                    format!("{p}.stat"),
+                    "a window's stat is mean, median, min or max",
+                ));
+            }
+            Derive::Diff { lag, .. } if !(1..=366).contains(lag) => {
+                return Err(bad(format!("{p}.lag"), "must be 1 to 366"));
+            }
+            Derive::Affine { mul, add, .. } if !mul.is_finite() || !add.is_finite() => {
+                return Err(bad(&p, "mul and add must be finite"));
+            }
+            Derive::Ratio {
+                on_zero: Some(z), ..
+            } if z.iter().any(|x| !x.is_finite()) => {
+                return Err(bad(format!("{p}.on_zero"), "must be finite"));
+            }
+            Derive::Crossings {
+                above, refractory, ..
+            } if !above.is_finite() || *refractory > 366 => {
+                return Err(bad(&p, "above must be finite and refractory at most 366"));
+            }
+            Derive::Rescale {
+                digits: Some(n), ..
+            } if *n > 12 => {
+                return Err(bad(format!("{p}.digits"), "must be at most 12"));
+            }
+            Derive::OnDay { month, day, .. }
+                if !(1..=12).contains(month) || !(1..=31).contains(day) =>
+            {
+                return Err(bad(&p, "month 1 to 12, day 1 to 31"));
+            }
+            Derive::Sum { mul, .. } if !mul.is_finite() => {
+                return Err(bad(format!("{p}.mul"), "must be finite"));
+            }
+            Derive::Measure {
+                min_count: Some(n), ..
+            } if !(1..=64).contains(n) => {
+                return Err(bad(format!("{p}.min_count"), "must be 1 to 64"));
+            }
+            _ => {}
+        }
+        if list[..i].iter().any(|e| e.id() == d.id()) {
+            return Err(bad(format!("{p}.id"), "derived ids must be distinct"));
+        }
+    }
+    Ok(())
+}
+
+fn bad(path: impl Into<String>, why: impl Into<String>) -> Error {
+    Error::invalid(path, why)
+}
+
+fn check_scale(path: &str, s: &[u8]) -> Result<(), Error> {
+    if s.is_empty() || s.len() > 12 || s.iter().any(|x| *x >= 12) {
+        return Err(bad(path, "must hold 1 to 12 steps below 12"));
+    }
+    Ok(())
+}
+
+fn check_rising(path: &str, e: &[f64]) -> Result<(), Error> {
+    if e.len() > 32 || e.iter().any(|x| !x.is_finite()) || e.windows(2).any(|w| w[0] > w[1]) {
+        return Err(bad(path, "edges must be at most 32 finite values, rising"));
+    }
+    Ok(())
+}
+
+/// A number's values must stay in `lo..=hi` (velocity, level and brightness 0 to 1; degrees 0
+/// to 127), and a binding's widths must be finite.
+fn check_num(path: &str, n: &Num, lo: f64, hi: f64) -> Result<(), Error> {
+    match n {
+        Num::Fixed(x) => check_range(&format!("{path}.fixed"), *x, lo, hi),
+        Num::Bind(b) => {
+            let w = [b.domain[1] - b.domain[0], b.range[1] - b.range[0]];
+            if b.domain
+                .iter()
+                .chain(&b.range)
+                .chain(&w)
+                .any(|x| !x.is_finite())
+            {
+                return Err(bad(
+                    path,
+                    "domain and range must be finite, with finite widths",
+                ));
+            }
+            if b.domain[0] == b.domain[1] {
+                return Err(bad(format!("{path}.bind.domain"), "must span a width"));
+            }
+            if let Some(k) = b.levels
+                && !(2..=12).contains(&k)
+            {
+                return Err(bad(format!("{path}.bind.levels"), "must be 2 to 12"));
+            }
+            if let Some(c) = b.curve {
+                check_range(&format!("{path}.bind.curve"), c, 0.2, 5.0)?;
+            }
+            for (k, x) in b.range.iter().enumerate() {
+                check_range(&format!("{path}.bind.range[{k}]"), *x, lo, hi)?;
+            }
+            Ok(())
+        }
+    }
+}
+
+fn max_count(c: &Count) -> u32 {
+    match c {
+        Count::Fixed(k) => *k,
+        Count::Levels(l) => l
+            .base
+            .saturating_add(l.edges.len().min(u32::MAX as usize) as u32),
+    }
+}
+
+fn check_ids<'a>(path: &str, ids: impl Iterator<Item = &'a String>) -> Result<(), Error> {
+    let mut seen: Vec<&str> = Vec::new();
+    for (i, id) in ids.enumerate() {
+        valid_id(&format!("{path}[{i}].id"), id)?;
+        if seen.contains(&id.as_str()) {
+            return Err(bad(format!("{path}[{i}].id"), "ids must be distinct"));
+        }
+        seen.push(id);
+    }
+    Ok(())
+}
+
+fn check_count(path: &str, c: &Count, most: u32) -> Result<(), Error> {
+    if let Count::Levels(l) = c {
+        check_rising(&format!("{path}.levels.edges"), &l.edges)?;
+    }
+    if max_count(c) > most {
+        return Err(bad(path, format!("at most {most} notes a step here")));
+    }
+    Ok(())
+}
+
+fn check_drums(e: &str, d: &Drums) -> Result<(), Error> {
+    if !(1..=64).contains(&d.length) {
+        return Err(bad(format!("{e}.length"), "a pattern is 1 to 64 cells"));
+    }
+    match d.cell {
+        Cell::Steps(n) if !(1..=64).contains(&n) => {
+            return Err(bad(format!("{e}.cell.steps"), "a cell is 1 to 64 steps"));
+        }
+        Cell::PerStep(n) if !(2..=16).contains(&n) => {
+            return Err(bad(format!("{e}.cell.per_step"), "2 to 16 cells a step"));
+        }
+        _ => {}
+    }
+    if d.rows.is_empty() || d.rows.len() > 8 {
+        return Err(bad(format!("{e}.rows"), "a pattern has 1 to 8 rows"));
+    }
+    check_ids(&format!("{e}.rows"), d.rows.iter().map(|r| &r.id))?;
+    for (j, r) in d.rows.iter().enumerate() {
+        let q = format!("{e}.rows[{j}]");
+        crate::source::valid_id(&format!("{q}.id"), &r.id)?;
+        if r.steps.chars().count() != d.length as usize {
+            return Err(bad(
+                format!("{q}.steps"),
+                format!("needs exactly {} characters, one a cell", d.length),
+            ));
+        }
+        if let Some(c) = r.steps.chars().find(|c| !matches!(c, '.' | 'x' | 'X')) {
+            return Err(bad(
+                format!("{q}.steps"),
+                format!("'{c}' is not a cell: use '.' rest, 'x' hit or 'X' accent"),
+            ));
+        }
+        check_range(&format!("{q}.level_db"), r.level_db, -24.0, 6.0)?;
+        check_range(&format!("{q}.pan"), r.pan, -1.0, 1.0)?;
+    }
+    for (k, n, lo, hi) in [
+        ("accent", &d.accent, -24.0, 0.0),
+        ("decay", &d.decay, 0.02, 1.0),
+        ("chance", &d.chance, 0.0, 1.0),
+        ("tuning", &d.tuning, -12.0, 12.0),
+    ] {
+        if let Some(n) = n {
+            check_num(&format!("{e}.{k}"), n, lo, hi)?;
+        }
+    }
+    Ok(())
+}
+
+fn check_range(path: &str, x: f64, lo: f64, hi: f64) -> Result<(), Error> {
+    if !(lo..=hi).contains(&x) {
+        return Err(bad(path, format!("must be {lo} to {hi}")));
+    }
+    Ok(())
+}
+
+fn check_pred(path: &str, p: &Predicate) -> Result<(), Error> {
+    if !p.value.is_finite() {
+        return Err(bad(format!("{path}.value"), "must be finite"));
+    }
+    Ok(())
+}
+
+impl Take {
+    /// Every check that needs no data. Field names are resolved by the compiler, with paths.
+    pub fn validate(&self) -> Result<(), Error> {
+        if self.schema != SCHEMA {
+            return Err(bad("take.schema", format!("expected {SCHEMA}")));
+        }
+        valid_id("take.id", &self.id)?;
+        if self.shapers.is_empty() || self.shapers.len() > 8 {
+            return Err(bad("take.shapers", "name 1 to 8 shapers"));
+        }
+        let mut names: Vec<&str> = Vec::new();
+        for (i, s) in self.shapers.iter().enumerate() {
+            let p = format!("take.shapers[{i}]");
+            valid_id(&format!("{p}.id"), s.id())?;
+            valid_id(&format!("{p}.source"), s.source())?;
+            if names.contains(&s.id()) {
+                return Err(bad(format!("{p}.id"), "shaper ids must be distinct"));
+            }
+            names.push(s.id());
+            if i == 0 && s.align().is_some() {
+                return Err(bad(
+                    format!("{p}.align"),
+                    "the first shaper sets the clock; it is not aligned",
+                ));
+            }
+            if let Some(a) = s.align() {
+                if !(1..=12).contains(&a.year_start_month) {
+                    return Err(bad(
+                        format!("{p}.align.year_start_month"),
+                        "must be 1 to 12",
+                    ));
+                }
+                let md_ok = a.at.as_deref().is_none_or(|m| {
+                    m.len() == 5
+                        && m.as_bytes()[2] == b'-'
+                        && m[..2].parse::<u8>().is_ok_and(|x| (1..=12).contains(&x))
+                        && m[3..].parse::<u8>().is_ok_and(|x| (1..=31).contains(&x))
+                });
+                if !md_ok || (a.hold == a.at.is_some()) {
+                    return Err(bad(
+                        format!("{p}.align"),
+                        "hold, or at a day (MM-DD), not both",
+                    ));
+                }
+            }
+            check_derive(&format!("{p}.derive"), s.derive(), &names)?;
+            for (j, d) in s.derive().iter().enumerate() {
+                if matches!(d, Derive::Measure { .. }) {
+                    return Err(bad(
+                        format!("{p}.derive[{j}]"),
+                        "a shaper's derive runs on its own record, before the clock: put a measure step in take.derive",
+                    ));
+                }
+                if let Derive::Baseline {
+                    over: Over::Play, ..
+                }
+                | Derive::Rescale {
+                    over: Over::Play, ..
+                }
+                | Derive::Rank {
+                    over: Over::Play, ..
+                } = d
+                {
+                    return Err(bad(
+                        format!("{p}.derive[{j}].over"),
+                        "a shaper's derive runs on its own record, before the clock: use all",
+                    ));
+                }
+            }
+            match s {
+                Shaper::SnowCourse(x) => {
+                    if x.voices.is_empty() || x.voices.len() > 16 {
+                        return Err(bad(format!("{p}.voices"), "name 1 to 16 voices"));
+                    }
+                    check_ids(&format!("{p}.voices"), x.voices.iter().map(|v| &v.id))?;
+                    if x.voices
+                        .iter()
+                        .any(|v| v.stations.is_empty() || v.stations.len() > 254)
+                    {
+                        return Err(bad(
+                            format!("{p}.voices"),
+                            "a voice names 1 to 254 stations",
+                        ));
+                    }
+                    crate::snow_course::check_survey_days(
+                        &format!("{p}.survey_days"),
+                        &x.survey_days,
+                    )?;
+                    if !(0..=120).contains(&x.window_days) {
+                        return Err(bad(format!("{p}.window_days"), "must be 0 to 120"));
+                    }
+                    if !(1..=9999).contains(&x.record_first_year)
+                        || !(1..=9999).contains(&x.record_last_year)
+                        || x.record_first_year > x.record_last_year
+                        || i64::from(x.record_last_year) - i64::from(x.record_first_year) >= 2000
+                    {
+                        return Err(bad(
+                            format!("{p}.record_first_year"),
+                            "record years must run forward, under 2000 winters",
+                        ));
+                    }
+                }
+                Shaper::DailySeries(x) => {
+                    let g = &x.gauges;
+                    if g.is_empty()
+                        || g.len() > 16
+                        || g.iter().enumerate().any(|(i, a)| g[..i].contains(a))
+                    {
+                        return Err(bad(format!("{p}.gauges"), "name 1 to 16 distinct gauges"));
+                    }
+                    if !(1..=12).contains(&x.start_month) {
+                        return Err(bad(format!("{p}.start_month"), "must be 1 to 12"));
+                    }
+                    if !(1..=9999).contains(&x.year) {
+                        return Err(bad(format!("{p}.year"), "must be 1 to 9999"));
+                    }
+                }
+            }
+        }
+        let c = &self.clock;
+        check_range("take.clock.step_seconds", c.step_seconds, 0.05, 60.0)?;
+        check_range("take.clock.lead_in_seconds", c.lead_in_seconds, 0.0, 60.0)?;
+        if let Some(k) = c.measure_steps {
+            if !(2..=64).contains(&k) {
+                return Err(bad(
+                    "take.clock.measure_steps",
+                    "must be 2 to 64 steps; leave it out for one step a measure",
+                ));
+            }
+            if c.step_seconds * f64::from(k) > 240.0 {
+                return Err(bad(
+                    "take.clock.measure_steps",
+                    "a measure may last at most 240 seconds: shorten the step or the measure",
+                ));
+            }
+        }
+        let h = &self.harmony;
+        if h.root_midi > 96 {
+            return Err(bad("take.harmony.root_midi", "must be at most 96"));
+        }
+        check_scale("take.harmony.scale", &h.scale)?;
+        if let Some(ch) = &h.changes {
+            check_rising("take.harmony.changes.edges", &ch.edges)?;
+            check_ids("take.harmony.changes.modes", ch.modes.iter().map(|m| &m.id))?;
+            if ch.modes.len() != ch.edges.len() + 1 {
+                return Err(bad(
+                    "take.harmony.changes.modes",
+                    "need one more mode than edges",
+                ));
+            }
+            for (i, m) in ch.modes.iter().enumerate() {
+                check_scale(&format!("take.harmony.changes.modes[{i}].scale"), &m.scale)?;
+                if !(-24..=24).contains(&m.root_offset) {
+                    return Err(bad(
+                        format!("take.harmony.changes.modes[{i}].root_offset"),
+                        "must be -24 to 24",
+                    ));
+                }
+            }
+        }
+        if !h.progression.is_empty() {
+            if h.changes.is_some() {
+                return Err(bad(
+                    "take.harmony.progression",
+                    "a take with changes takes no progression: swap one for the other",
+                ));
+            }
+            if h.progression.len() > 64 {
+                return Err(bad("take.harmony.progression", "at most 64 blocks"));
+            }
+            check_ids(
+                "take.harmony.progression",
+                h.progression.iter().map(|c| &c.id),
+            )?;
+            for (i, c) in h.progression.iter().enumerate() {
+                let p = format!("take.harmony.progression[{i}]");
+                valid_id(&format!("{p}.id"), &c.id)?;
+                if !(-11..=11).contains(&c.root_offset) {
+                    return Err(bad(format!("{p}.root_offset"), "must be -11 to 11"));
+                }
+                if let Some(sc) = &c.scale {
+                    check_scale(&format!("{p}.scale"), sc)?;
+                }
+            }
+        }
+        check_derive("take.derive", &self.derive, &names)?;
+        // A double underscore is kept for a layer's compiled steps.
+        for (j, d) in self.derive.iter().enumerate() {
+            if d.id().contains("__") {
+                return Err(bad(
+                    format!("take.derive[{j}].id"),
+                    "a derive id has no double underscore",
+                ));
+            }
+        }
+        if self.layers.len() > 64 {
+            return Err(bad("take.layers", "at most 64 layers"));
+        }
+        check_ids("take.layers", self.layers.iter().map(|l| &l.id))?;
+        for (i, l) in self.layers.iter().enumerate() {
+            let p = format!("take.layers[{i}]");
+            if l.steps.len() > 16 {
+                return Err(bad(format!("{p}.steps"), "at most 16 steps"));
+            }
+            if l.id.contains("__") {
+                return Err(bad(
+                    format!("{p}.id"),
+                    "a layer id has no double underscore",
+                ));
+            }
+            if l.color.is_some_and(|c| c > 5) {
+                return Err(bad(format!("{p}.color"), "a colour slot is 0 to 5"));
+            }
+            for (k, st) in l.steps.iter().enumerate() {
+                match st {
+                    Step::Slice { above } if !(0.0..=1.0).contains(above) => {
+                        return Err(bad(format!("{p}.steps[{k}].above"), "must be 0 to 1"));
+                    }
+                    Step::Crowd { above, exp }
+                        if !(0.0..=1.0).contains(above) || !(0.0..=2.0).contains(exp) =>
+                    {
+                        return Err(bad(
+                            format!("{p}.steps[{k}]"),
+                            "a crowd's above must be 0 to 1 and exp 0 to 2",
+                        ));
+                    }
+                    Step::Smooth { window, .. } if !(1..=366).contains(window) => {
+                        return Err(bad(format!("{p}.steps[{k}].window"), "must be 1 to 366"));
+                    }
+                    Step::Diff { lag } if !(1..=366).contains(lag) => {
+                        return Err(bad(format!("{p}.steps[{k}].lag"), "must be 1 to 366"));
+                    }
+                    _ => {}
+                }
+            }
+            check_derive(&format!("{p}.compiled"), &l.derives(), &names)?;
+            if self.derive.iter().any(|d| d.id() == l.id) {
+                return Err(bad(format!("{p}.id"), "a derive step already has this id"));
+            }
+        }
+        for (i, tr) in self.tracks.iter().enumerate() {
+            if let Some(l) = &tr.layer
+                && !self.layers.iter().any(|x| &x.id == l)
+            {
+                return Err(bad(format!("take.tracks[{i}].layer"), "names no layer"));
+            }
+        }
+        if self.tracks.is_empty() || self.tracks.len() > 64 {
+            return Err(bad("take.tracks", "name 1 to 64 tracks"));
+        }
+        for (i, t) in self.tracks.iter().enumerate() {
+            let p = format!("take.tracks[{i}]");
+            valid_id(&format!("{p}.id"), &t.id)?;
+            valid_id(&format!("{p}.kind"), &t.kind)?;
+            if self.tracks[..i].iter().any(|u| u.id == t.id) {
+                return Err(bad(format!("{p}.id"), "track ids must be distinct"));
+            }
+            check_range(&format!("{p}.strip.level"), t.strip.level, 0.0, 4.0)?;
+            if t.color.is_some_and(|c| c > 5) {
+                return Err(bad(format!("{p}.color"), "a colour slot is 0 to 5"));
+            }
+            if t.regions.len() > 32 {
+                return Err(bad(format!("{p}.regions"), "at most 32 regions"));
+            }
+            check_ids(&format!("{p}.regions"), t.regions.iter().map(|r| &r.id))?;
+            let pitched = matches!(
+                t.emitter,
+                Emitter::Series(_) | Emitter::Pattern(_) | Emitter::Hold(_)
+            );
+            for (j, r) in t.regions.iter().enumerate() {
+                let q = format!("{p}.regions[{j}]");
+                valid_id(&format!("{q}.id"), &r.id)?;
+                check_range(&format!("{q}.level"), r.level, 0.0, 4.0)?;
+                if let Some(k) = &r.kind {
+                    valid_id(&format!("{q}.kind"), k)?;
+                }
+                if !pitched && (r.kind.is_some() || r.harmony.is_some()) {
+                    return Err(bad(
+                        q.clone(),
+                        "a region sets voice or harmony on series, pattern and hold tracks only",
+                    ));
+                }
+                if matches!(t.emitter, Emitter::Hold(_)) && r.kind.is_some() {
+                    return Err(bad(format!("{q}.kind"), "a drone's voice is its own"));
+                }
+                if let Some(h) = &r.harmony {
+                    check_scale(&format!("{q}.harmony.scale"), &h.scale)?;
+                    if !(-11..=11).contains(&h.root_offset) {
+                        return Err(bad(format!("{q}.harmony.root_offset"), "must be -11 to 11"));
+                    }
+                }
+            }
+            match &t.strip.pan {
+                Some(Pan::Fixed(x)) => check_range(&format!("{p}.strip.pan.fixed"), *x, -1.0, 1.0)?,
+                Some(Pan::Spread(sp)) => {
+                    check_range(&format!("{p}.strip.pan.spread.width"), sp.width, 0.0, 1.0)?
+                }
+                None => {}
+            }
+            let held = matches!(t.emitter, Emitter::Hold(_) | Emitter::Kernel(_));
+            if held && (t.cap.is_some() || t.strip.pan.is_some()) {
+                return Err(bad(&p, "a hold or kernel track takes no cap or pan"));
+            }
+            if matches!(t.emitter, Emitter::Drums(_)) && (t.cap.is_some() || t.strip.pan.is_some())
+            {
+                return Err(bad(
+                    &p,
+                    "a drum track takes no cap or pan: its rows carry pan",
+                ));
+            }
+            if matches!(t.emitter, Emitter::Kernel(_)) && t.strip.level != 1.0 {
+                return Err(bad(
+                    format!("{p}.strip.level"),
+                    "a kernel track plays at level 1",
+                ));
+            }
+            if let Some(w) = &t.when {
+                check_pred(&format!("{p}.when"), w)?;
+            }
+            if let Some(c) = &t.cap {
+                check_range(
+                    &format!("{p}.cap.min_gap_seconds"),
+                    c.min_gap_seconds,
+                    0.0,
+                    60.0,
+                )?;
+                if c.max_per_step == Some(0) {
+                    return Err(bad(format!("{p}.cap.max_per_step"), "must be at least 1"));
+                }
+            }
+            let e = format!("{p}.emitter");
+            match &t.emitter {
+                Emitter::Drums(d) => check_drums(&e, d)?,
+                Emitter::Series(s) => {
+                    check_num(&format!("{e}.velocity"), &s.velocity, 0.0, 1.0)?;
+                    if let Some(d) = &s.degree {
+                        check_num(&format!("{e}.degree"), d, 0.0, 127.0)?;
+                    }
+                    if let Some(b) = &s.bright {
+                        check_num(&format!("{e}.bright"), b, 0.0, 1.0)?;
+                    }
+                    check_range(&format!("{e}.sub_steps"), s.sub_steps, 1.0, 64.0)?;
+                    // A figure fits its step: no more notes than slots.
+                    let most = (s.sub_steps.floor() as u32).min(16);
+                    check_count(&format!("{e}.count"), &s.count, most)?;
+                    check_range(&format!("{e}.stagger"), s.stagger, 0.0, 1.0)?;
+                    check_range(&format!("{e}.ring_slots"), s.ring_slots, 0.01, 16.0)?;
+                    check_range(&format!("{e}.attack"), s.attack, 0.0, 0.9)?;
+                    if s.glide && !s.tie {
+                        return Err(bad(
+                            format!("{e}.glide"),
+                            "a note can follow the data only while it is carried; set tie as well",
+                        ));
+                    }
+                    if let Some(w) = &s.walk_down_when {
+                        check_pred(&format!("{e}.walk_down_when"), w)?;
+                    }
+                    check_ids(&format!("{e}.variants"), s.variants.iter().map(|v| &v.id))?;
+                    for (j, v) in s.variants.iter().enumerate() {
+                        let q = format!("{e}.variants[{j}]");
+                        check_pred(&format!("{q}.when"), &v.when)?;
+                        if v.count.is_some_and(|k| k > most) {
+                            return Err(bad(format!("{q}.count"), "no more notes than slots"));
+                        }
+                        if let Some(x) = v.velocity {
+                            check_range(&format!("{q}.velocity"), x, 0.0, 1.0)?;
+                        }
+                        if let Some(x) = v.ring_slots {
+                            check_range(&format!("{q}.ring_slots"), x, 0.01, 16.0)?;
+                        }
+                        if let Some(k) = &v.kind {
+                            valid_id(&format!("{q}.kind"), k)?;
+                        }
+                        if !(-48..=48).contains(&v.semitones) {
+                            return Err(bad(format!("{q}.semitones"), "must be -48 to 48"));
+                        }
+                    }
+                }
+                Emitter::Pattern(s) => {
+                    check_num(&format!("{e}.velocity"), &s.velocity, 0.0, 1.0)?;
+                    if let Some(d) = &s.degree {
+                        check_num(&format!("{e}.degree"), d, 0.0, 127.0)?;
+                    }
+                    if let Some(b) = &s.bright {
+                        check_num(&format!("{e}.bright"), b, 0.0, 1.0)?;
+                    }
+                    if !(1..=64).contains(&s.grid) {
+                        return Err(bad(format!("{e}.grid"), "must be 1 to 64"));
+                    }
+                    if s.rotate >= s.grid {
+                        return Err(bad(format!("{e}.rotate"), "must be below grid"));
+                    }
+                    check_count(&format!("{e}.hits"), &s.hits, s.grid)?;
+                    check_range(&format!("{e}.ring_slots"), s.ring_slots, 0.01, 16.0)?;
+                    check_range(&format!("{e}.stagger"), s.stagger, 0.0, 1.0)?;
+                }
+                Emitter::Events(s) => {
+                    check_num(&format!("{e}.velocity"), &s.velocity, 0.0, 1.0)?;
+                    if let Some(d) = &s.degree {
+                        check_num(&format!("{e}.degree"), d, 0.0, 127.0)?;
+                    }
+                    if let Some(b) = &s.bright {
+                        check_num(&format!("{e}.bright"), b, 0.0, 1.0)?;
+                    }
+                    check_range(&format!("{e}.ring_seconds"), s.ring_seconds, 0.01, 60.0)?;
+                }
+                Emitter::Hold(s) => {
+                    if let Some(w) = &s.sway {
+                        if !(2..=512).contains(&w.steps) {
+                            return Err(bad(
+                                format!("{e}.sway.steps"),
+                                "breathing lasts 2 to 512 steps",
+                            ));
+                        }
+                        check_range(&format!("{e}.sway.depth"), w.depth, 0.0, 1.0)?;
+                    }
+                    if s.midi > 127 {
+                        return Err(bad(format!("{e}.midi"), "must be a MIDI note"));
+                    }
+                    check_num(&format!("{e}.level"), &s.level, 0.0, 1.0)?;
+                    if let Some(b) = &s.bright {
+                        check_num(&format!("{e}.bright"), b, 0.0, 1.0)?;
+                    }
+                    check_ids(&format!("{e}.variants"), s.variants.iter().map(|v| &v.id))?;
+                    for (j, v) in s.variants.iter().enumerate() {
+                        check_pred(&format!("{e}.variants[{j}].when"), &v.when)?;
+                        if v.midi.is_some_and(|m| m > 127) {
+                            return Err(bad(
+                                format!("{e}.variants[{j}].midi"),
+                                "must be a MIDI note",
+                            ));
+                        }
+                        if let Some(x) = v.level {
+                            check_range(&format!("{e}.variants[{j}].level"), x, 0.0, 1.0)?;
+                        }
+                    }
+                }
+                Emitter::Kernel(k) => {
+                    let Some(spec) = KERNELS.iter().find(|x| x.name == k.kernel) else {
+                        return Err(bad(
+                            format!("{e}.kernel"),
+                            format!(
+                                "unknown kernel; known: {}",
+                                KERNELS
+                                    .iter()
+                                    .map(|x| x.name)
+                                    .collect::<Vec<_>>()
+                                    .join(", ")
+                            ),
+                        ));
+                    };
+                    match k.params.as_object() {
+                        Some(m) => {
+                            if let Some(key) = m
+                                .keys()
+                                .find(|key| !spec.params.iter().any(|q| q.0 == key.as_str()))
+                            {
+                                return Err(bad(
+                                    format!("{e}.params.{key}"),
+                                    format!(
+                                        "{} takes {}",
+                                        spec.name,
+                                        spec.params
+                                            .iter()
+                                            .map(|q| q.0)
+                                            .collect::<Vec<_>>()
+                                            .join(", ")
+                                    ),
+                                ));
+                            }
+                        }
+                        None if k.params.is_null() => {}
+                        None => {
+                            return Err(bad(
+                                format!("{e}.params"),
+                                "an object of named parameters",
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+        if let Some(m) = &self.map {
+            if m.layers.len() > 32 {
+                return Err(bad("take.map.layers", "at most 32 map layers"));
+            }
+            check_ids("take.map.layers", m.layers.iter().map(|l| &l.id))?;
+            for (i, l) in m.layers.iter().enumerate() {
+                let p = format!("take.map.layers[{i}]");
+                valid_id(&format!("{p}.id"), &l.id)?;
+                check_range(&format!("{p}.radius"), l.radius, 2.0, 40.0)?;
+                check_range(&format!("{p}.opacity"), l.opacity, 0.0, 1.0)?;
+                if l.color.is_some_and(|c| c > 5) {
+                    return Err(bad(format!("{p}.color"), "a colour slot is 0 to 5"));
+                }
+                if let Some(t) = &l.lit_by
+                    && !self.tracks.iter().any(|x| &x.id == t)
+                {
+                    return Err(bad(format!("{p}.lit_by"), "names no track"));
+                }
+            }
+        }
+        Ok(())
+    }
+}

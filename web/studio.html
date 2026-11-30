@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Studio · Topophone</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<link rel="stylesheet" href="studio.css">
+</head>
+<body>
+<header class="top">
+  <div class="toprow">
+  <span class="brand">Topophone <span id="ver" class="mute small"></span></span>
+  <div role="tablist" aria-label="Workspace" class="tabs">
+    <button role="tab" id="tab-studio" aria-controls="panel-studio" aria-selected="true">Studio</button>
+    <button role="tab" id="tab-map" aria-controls="panel-map" aria-selected="false" tabindex="-1">Map</button>
+    <button role="tab" id="tab-sources" aria-controls="panel-sources" aria-selected="false" tabindex="-1" title="Every source in the Sources file: weave any of it into this take">Sources</button>
+    <button role="tab" id="tab-composer" aria-controls="panel-composer" aria-selected="false" tabindex="-1">Composer</button>
+    <button role="tab" disabled title="What an agent did over MCP, in order (later)">Agent</button>
+  </div>
+  <label class="pick">Pack <select id="entry"></select></label>
+  <label class="pick">Take <select id="take"></select></label>
+  <span id="rev" class="mono mute" title="The take's revision: every edit is an op in its history"></span>
+  <span class="grow"></span>
+  <label class="check" title="Values hidden: the engine hides every value (lines, numbers, the catalogue's fields); you work by ear (H)"><input id="hide" type="checkbox"> Values hidden</label>
+  <button id="guidebtn" type="button" aria-expanded="false" aria-controls="guide" title="The pack's tutorial, a step at a time (G)">Guide</button>
+  </div>
+  <div class="toprow">
+  <button id="undo" type="button" title="Undo the last edit to this take">Undo</button>
+  <button id="play" type="button" class="primary" disabled title="Play or pause (Space). Edits keep playing: the take rebuilds and swaps in.">Loading…</button>
+  <button id="loop" type="button" aria-pressed="false" title="Loop the span set under the tracks (L)">Loop</button>
+  <output id="now" class="mono" aria-live="off"></output>
+  <span id="transport-extra" class="row0"></span>
+  <span class="grow"></span>
+  <label class="vol" title="Master volume: the whole mix, after every track's level. The meter shows the output peak."><span>Vol</span><input id="vol" type="range" min="0" max="2" step="0.05" value="1"><span id="meter" class="meter" aria-hidden="true"><span></span></span></label>
+  </div>
+</header>
+
+<main class="panels">
+<div id="panel-studio" role="tabpanel" aria-labelledby="tab-studio" class="studio">
+  <aside class="left" aria-label="Catalogue and layers">
+    <section aria-labelledby="cat-h">
+      <h2 id="cat-h">Catalogue</h2>
+      <div id="catalogue"></div>
+    </section>
+    <section aria-labelledby="lay-h">
+      <h2 id="lay-h">Layers <span id="laycount" class="mute"></span></h2>
+      <div id="layers"></div>
+    </section>
+  </aside>
+
+  <section class="centre" aria-labelledby="ld-h">
+    <div id="hud" class="hud" aria-label="Heads-up display">
+      <div class="hudtop"><output id="hudnow" class="mono" aria-live="off"></output><button id="explain" type="button" aria-pressed="false" title="What you hear at this step, in words">Explain</button></div>
+      <div id="hudrows"></div>
+      <p id="hudwords" class="hudwords" hidden></p>
+    </div>
+    <section id="guide" class="guide" aria-label="Guide" aria-live="off" hidden></section>
+    <h2 id="ld-h">Lay-down</h2>
+    <div id="ruler" class="ruler" aria-hidden="true"></div>
+    <div class="chordrow"><span class="chordhead">Chords <button id="chordadd" type="button" title="Split the chord under the playhead (S on the lane)" aria-label="Add a chord at the playhead">+</button></span><div id="chords" class="chords" role="listbox" tabindex="0" aria-label="Chord lane: Left and Right move, Enter opens, S splits at the playhead, Delete merges"></div></div>
+    <div id="tracks"></div>
+    <div id="loopset" class="loopset">
+      <label>Loop from <input id="loopa" type="range" min="0" max="0" value="0"> <output id="loopaout" class="mono" aria-live="off"></output></label>
+      <label>to <input id="loopb" type="range" min="0" max="0" value="0"> <output id="loopbout" class="mono" aria-live="off"></output></label>
+      <button id="window" type="button" aria-pressed="false" title="Keep the loop's span as the take's own window, saved with it">Keep as window</button>
+    </div>
+    <div id="panetabs" role="tablist" aria-label="Bottom pane" class="docktabs panetabs">
+      <button role="tab" id="pt-eda" aria-controls="eda" aria-selected="true" title="The selected track's data (4)">EDA</button>
+      <button role="tab" id="pt-drums" aria-controls="drumspane" aria-selected="false" tabindex="-1" title="The drum pattern (5)">Drums</button>
+      <button role="tab" id="pt-drones" aria-controls="dronespane" aria-selected="false" tabindex="-1" title="The drone set (6)">Drones</button>
+    </div>
+    <section id="eda" class="eda" role="tabpanel" aria-labelledby="pt-eda">
+      <h2 id="eda-h">EDA</h2>
+      <div id="edastats" class="edahead"></div>
+      <div class="edafigs"><svg id="edahist" viewBox="0 0 300 180" role="img"></svg><svg id="edaseries" viewBox="0 0 900 180" role="img"></svg></div>
+    </section>
+    <section id="drumspane" class="eda pane" role="tabpanel" aria-labelledby="pt-drums" hidden></section>
+    <section id="dronespane" class="eda pane" role="tabpanel" aria-labelledby="pt-drones" hidden></section>
+  </section>
+
+  <aside id="dock" class="right" aria-labelledby="dock-h">
+    <div class="dockhead">
+      <h2 id="dock-h">Layer styling</h2>
+      <button id="dockwide" type="button" aria-expanded="false" title="Widen the styling dock to a third of the screen (D)">Expand</button>
+    </div>
+    <p id="dockname" class="dockname"></p>
+    <div id="docktabs" role="tablist" aria-label="Styling section" class="docktabs">
+      <button role="tab" id="dt-transform" aria-controls="ds-transform" aria-selected="true" title="Transform: what the layer's steps do to its field (1)">Transform</button>
+      <button role="tab" id="dt-sound" aria-controls="ds-sound" aria-selected="false" tabindex="-1" title="Sound: the selected track's voice and channels (2)">Sound</button>
+      <button role="tab" id="dt-harmony" aria-controls="ds-harmony" aria-selected="false" tabindex="-1" title="Harmony: the take's key, mode and drone bed (3)">Harmony</button>
+    </div>
+    <section id="ds-transform" role="tabpanel" aria-labelledby="dt-transform" class="dsec">
+      <div class="row"><button id="tfprev" type="button" aria-label="Previous transform">&lt;</button><button id="tfnext" type="button" aria-label="Next transform">&gt;</button><span class="mute small">heard live while looping</span></div>
+      <div id="presets" class="presets"></div>
+      <div id="measuregap"></div>
+      <p id="chain" class="mute small"></p>
+      <div id="levelbars"></div>
+    </section>
+    <section id="ds-sound" role="tabpanel" aria-labelledby="dt-sound" class="dsec" hidden>
+      <div id="sound" class="sound"></div>
+    </section>
+    <section id="ds-harmony" role="tabpanel" aria-labelledby="dt-harmony" class="dsec" hidden>
+      <div id="harmony" class="harm"></div>
+    </section>
+  </aside>
+</div>
+
+<div id="panel-map" role="tabpanel" aria-labelledby="tab-map" class="studio" hidden>
+  <aside class="left" aria-label="Map layers">
+    <h2>Map layers</h2>
+    <div id="maplayers"></div>
+    <p class="mute small">The top layer draws on top. Drag a grip, or use Alt+Up and Alt+Down, to change the order. A site lights when its track sounds there.</p>
+  </aside>
+  <section class="centre" aria-labelledby="map-h">
+    <h2 id="map-h">Map</h2>
+    <figure class="mapfig"><svg id="mapsvg" role="img"></svg><figcaption id="mapcap" class="mute small"></figcaption></figure>
+  </section>
+  <aside class="right" aria-label="Map styling">
+    <h2>Map styling</h2>
+    <p id="mapselname" class="dockname"></p>
+    <div id="mapstyle"></div>
+  </aside>
+</div>
+
+<div id="panel-sources" role="tabpanel" aria-labelledby="tab-sources" class="studio" hidden>
+  <aside class="left" aria-label="Sources browser">
+    <h2>Sources file</h2>
+    <p id="srcfile" class="mute small"></p>
+    <div id="srctree" role="tree" aria-label="Sources, their variables and stations"></div>
+  </aside>
+  <section class="centre" aria-labelledby="src-h">
+    <h2 id="src-h">Source</h2>
+    <div id="srccard"></div>
+    <figure class="srcfig"><svg id="srcchart" role="img" viewBox="0 0 900 220"></svg><figcaption id="srccap" class="mute small"></figcaption></figure>
+    <div id="srcstations"></div>
+  </section>
+  <aside class="right" aria-label="Weave into this take">
+    <h2>Weave into this take</h2>
+    <div id="srcweave"></div>
+  </aside>
+</div>
+
+<div id="panel-composer" role="tabpanel" aria-labelledby="tab-composer" class="composer" hidden>
+  <aside class="left" aria-label="Presentation blocks">
+    <h2>Presentation blocks</h2>
+    <div id="blocks"></div>
+    <h2>Take</h2>
+    <div class="row"><button id="exporttake" type="button" title="Save this take (its layers and tracks) as a JSON file">Save take (JSON)</button></div>
+    <label class="stack small">Open a take (JSON) <input id="importtake" type="file" accept=".json,application/json"></label>
+    <!-- Hidden in 0.1: a roll plays no drum hits and not at the measured level. -->
+    <div id="rollbox" hidden><h2>Export</h2>
+    <div class="row"><button id="exportroll" type="button" title="One HTML file that plays this take from disk, with nothing fetched: the score, the samples, the words for every step and a chart">Export roll (HTML)</button></div></div>
+  </aside>
+  <section class="centre"><p class="mute">Preview of the published page: the blocks reflow by width, and the take plays as a player piano.</p><div id="preview" class="preview"></div></section>
+</div>
+</main>
+<footer class="status">
+  <button id="logbtn" type="button" aria-expanded="false" aria-controls="log" title="Every message this session, newest first">Log <span id="logn" class="mono mute"></span></button>
+  <span id="busy" class="busy" hidden><progress max="100"></progress><span></span></span>
+  <output id="toast" aria-live="off"></output>
+</footer>
+<section id="log" class="log" aria-label="Log" hidden><ol id="logl"></ol></section>
+<p id="live" class="sr" aria-live="polite"></p>
+<script type="module" src="studio.js"></script>
+</body>
+</html>

@@ -1,0 +1,845 @@
+{
+ "schema": "sg-catalogue/1",
+ "about": "What the workbench page can open: each entry names its source and how to read it, the variable to explore, plan templates, the map, and credits. Data, not code: a new data set is a new entry (interface spec, done-test 2).",
+ "entries": [
+  {
+   "id": "snow",
+   "title": "Snow Course",
+   "lede": "Seventy-seven winters of April snow at six snow courses in the Kettle and Granby headwaters, measured by people on snowshoes, and from 1997 by a snow pillow that weighs the snow every day.",
+   "source": {
+    "id": "canswe",
+    "format": "netcdf",
+    "url": "data/kettle2e.nc",
+    "zarr_url": "data/kettle2e.zarr",
+    "zarr_keys_url": "data/kettle2e_zarr_keys.json",
+    "time": "time",
+    "variable": "snw",
+    "units": "kg m-2",
+    "sites_url": "data/kettle2e_stations.json",
+    "path_hint": "data/kettle2e.nc"
+   },
+   "variable": "snw",
+   "year_start_month": 1,
+   "plans": [
+    {
+     "name": "plan",
+     "label": "Six courses (as measured)",
+     "kind": "snow_course/1",
+     "url": "data/plan.json"
+    },
+    {
+     "name": "plan_cast3",
+     "label": "Constant cast: Monashee, Carmi, Big White, 1966–2025",
+     "kind": "snow_course/1",
+     "url": "data/plan_cast3.json"
+    },
+    {
+     "name": "plan_dronelevel",
+     "label": "Drone by loudness instead of pitch",
+     "kind": "snow_course/1",
+     "url": "data/plan_dronelevel.json"
+    },
+    {
+     "name": "take_snow_starter",
+     "label": "Starter: Snow Course in layers",
+     "kind": "take/1",
+     "url": "data/take_snow_starter.json"
+    },
+    {
+     "name": "take_plan",
+     "label": "Six courses, as a take",
+     "kind": "take/1",
+     "url": "data/take_plan.json"
+    }
+   ],
+   "map": {
+    "crs": "EPSG:3005",
+    "basemap": {
+     "meta": "data/basemap.json",
+     "src1x": "data/basemap_1x.png",
+     "src2x": "data/basemap.png"
+    },
+    "marks": [
+     {
+      "lon": -118.67729949951172,
+      "lat": 49.551971435546875,
+      "label": "Grano Creek pillow"
+     }
+    ],
+    "caption": "Hillshade with the larger rivers, drawn with RustGIS from the Canadian DEM and the BC Freshwater Atlas. Each voice lights as it plays, larger for more than its usual; a hollow ring is a step with no value. The square is the snow pillow, heard as the breath."
+   },
+   "media": "media/engine_a.json",
+   "credits": "Data: CanSWE v8 (Vionnet et al. 2021, ESSD), Open Government Licence – Canada. BC Freshwater Atlas, Open Government Licence – British Columbia. Canadian DEM, Open Government Licence – Canada. Samples: VSCO 2 Community Edition (CC0).",
+   "test_bar": 75,
+   "tutorial": {
+    "take": "take_snow_starter",
+    "steps": [
+     {
+      "say": "Press Play, or Space. Each year from 1949 to 2025 lasts two seconds. Six snow courses in the Kettle uplands strike more notes when their April 1 snow is above their own median, and walk down the scale when it is below.",
+      "at": "play"
+     },
+     {
+      "say": "The first layer is each course's April 1 snow as a share of its median, read as it is; its levels set how many notes a course strikes. The second is the courses' median share, held as the drone.",
+      "at": "layers"
+     },
+     {
+      "say": "The hiss under it all is the snow pillow's winter, drawn as a band of noise that swells with the water held in the pack.",
+      "at": "laydown"
+     },
+     {
+      "say": "Switch on the third layer to hear each course's April 1 snow by its rank among the years, as a pizzicato line: the deep years ring high whatever the course's own scale.",
+      "at": "layers",
+      "try": {
+       "label": "Load the rank layer",
+       "ops": [
+        {
+         "op": "replace",
+         "path": "/layers/@apr1_rank/loaded",
+         "value": true
+        }
+       ]
+      }
+     },
+     {
+      "say": "Try Root + 5th on the harmony dial's inner ring: with only two notes to choose from, the courses' counts carry the year.",
+      "at": "harmony"
+     },
+     {
+      "say": "The EDA under the lay-down shows the selected track's layer: its spread of values and one line per course.",
+      "at": "eda"
+     },
+     {
+      "say": "Strike, Carry and Swell in Sound (press 2) set how each note starts. Carry holds a note while its pitch stays the same, so a steady stretch becomes one long tone; Swell lets each note rise.",
+      "at": "sound"
+     },
+     {
+      "say": "The chord lane under the ruler holds a progression. In Harmony, pick a starter such as I IV V I: every pitched track follows the chords, and drones follow when Drones follow the chords is on.",
+      "at": "harmony"
+     },
+     {
+      "say": "Regions let a track play only part of the take. Set the loop, then press Region from loop in Sound; select the region to give it its own key, voice or level. S splits a track at the playhead.",
+      "at": "sound"
+     },
+     {
+      "say": "The EDA's Style button sets how its charts draw (a log scale, bins by pitch level) without touching the take, and Table lists the same numbers.",
+      "at": "eda"
+     },
+     {
+      "say": "The Drums pane (press 5) holds a drum lane: a grid of cells that repeats under the take. Arrows move between cells, Enter or Space turns a hit on or off, and A marks it as an accent.",
+      "at": "panes",
+      "try": {
+       "label": "Add a drum track",
+       "ops": [
+        {
+         "op": "add",
+         "path": "/tracks/-",
+         "value": {
+          "id": "drums_guide",
+          "name": "Drums",
+          "kind": "kit",
+          "emitter": {
+           "type": "drums",
+           "rows": [
+            {
+             "id": "kick",
+             "drum": "kick",
+             "steps": "x...x...x...x..."
+            },
+            {
+             "id": "snare",
+             "drum": "snare",
+             "steps": "....X.......X..."
+            },
+            {
+             "id": "hat",
+             "drum": "hat",
+             "steps": "x.x.x.x.x.x.x.x."
+            }
+           ]
+          },
+          "strip": {
+           "level": 1,
+           "mute": false,
+           "solo": false
+          }
+         }
+        }
+       ]
+      }
+     },
+     {
+      "say": "Select the drum track and open its Sound. Hit chance can follow a layer, so the data thins the plain hits or fills them in; accents always sound. Shuffle draws again.",
+      "at": "sound"
+     },
+     {
+      "say": "The Drones pane (press 6) holds the drone bed and every drone. Breathing makes the drones swell and ease back every few steps, on the take's own clock.",
+      "at": "panes"
+     }
+    ]
+   }
+  },
+  {
+   "id": "granby",
+   "title": "Granby River at Grand Forks, water year 2024",
+   "lede": "Daily flow at two Water Survey of Canada gauges, the Granby River at Grand Forks and Burrell Creek upstream, from October 2023 to September 2024. Each day is set against the median of the same calendar day over the complete water years 2011 to 2024, this one included.",
+   "source": {
+    "id": "granby",
+    "format": "sg-source-json/1",
+    "url": "data/granby_2010_2024.json"
+   },
+   "variable": "discharge",
+   "year_start_month": 10,
+   "plans": [
+    {
+     "name": "wy2024",
+     "label": "Water year 2024 (usual: the same day, WY2011 to 2024)",
+     "kind": "daily_series/1",
+     "plan": {
+      "variable": "discharge",
+      "gauges": [
+       "08NN002",
+       "08NN023"
+      ],
+      "year": 2024,
+      "usual": "record_day"
+     }
+    },
+    {
+     "name": "take_granby_starter",
+     "label": "Starter: Granby WY2024 in layers",
+     "kind": "take/1",
+     "url": "data/take_granby_starter.json"
+    },
+    {
+     "name": "take_granby_drums",
+     "label": "Starter: Granby WY2024 with a drum lane",
+     "kind": "take/1",
+     "url": "data/take_granby_drums.json"
+    },
+    {
+     "name": "take_wy2024",
+     "label": "Water year 2024, as a take",
+     "kind": "take/1",
+     "url": "data/take_wy2024.json"
+    }
+   ],
+   "map": {
+    "crs": "EPSG:3005",
+    "caption": "A plain projected frame (BC Albers) with the two gauges; the Kettle basemap stops north of Grand Forks, so none is drawn."
+   },
+   "credits": "Data: Water Survey of Canada daily means (HYDAT via the ECCC OGC API), Open Government Licence – Canada. Ice-condition, estimated and partial-day days are flagged in the charts and keep their values. Organ voice: the Sound Channel Brewer's synth deck.",
+   "test_bar": 230,
+   "tutorial": {
+    "take": "take_granby_starter",
+    "steps": [
+     {
+      "say": "Press Play, or Space. Each day of the 2024 water year lasts a quarter of a second, and each of the two gauges sounds one organ note a day, higher and louder as more water passes.",
+      "at": "play"
+     },
+     {
+      "say": "The Flow layer is the river's daily flow placed on a log scale, so the spring flood and the winter low both stay audible. A layer's switch loads it on the lay-down or takes it off.",
+      "at": "layers"
+     },
+     {
+      "say": "With Flow selected, step through the transforms on the right while it plays. Rank places each day among the year's days, so the quiet winter spreads out and the flood flattens.",
+      "at": "dock",
+      "try": {
+       "label": "Hear Flow by rank",
+       "ops": [
+        {
+         "op": "replace",
+         "path": "/layers/@flow/steps",
+         "value": [
+          {
+           "op": "rank"
+          }
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "say": "Switch on the second layer. A pizzicato line now says how each day compares with the same day over the water years 2011 to 2024: it climbs when the river runs above its usual.",
+      "at": "layers",
+      "try": {
+       "label": "Load the share of the usual day",
+       "ops": [
+        {
+         "op": "replace",
+         "path": "/layers/@vs_usual/loaded",
+         "value": true
+        }
+       ]
+      }
+     },
+     {
+      "say": "Select a track and open its Sound. Pick a voice, send brightness from a layer, or snap pitch to a few levels: a handful of steps is easier to hear apart than a smooth glide.",
+      "at": "sound"
+     },
+     {
+      "say": "Set the loop around the freshet, April to June, with the two sliders, and turn it on with L. Every edit keeps playing, so the before and after sit side by side.",
+      "at": "loop"
+     },
+     {
+      "say": "The harmony dial (press 3) sets the root on its outer ring and the mode on its inner ring for every pitched track at once; with Drones follow the root on, drones move to the new root.",
+      "at": "harmony"
+     },
+     {
+      "say": "Strike, Carry and Swell in Sound (press 2) set how each note starts. Carry holds a note while its pitch stays the same, so a steady stretch becomes one long tone; Swell lets each note rise.",
+      "at": "sound"
+     },
+     {
+      "say": "The chord lane under the ruler holds a progression. In Harmony, pick a starter such as I IV V I: every pitched track follows the chords, and drones follow when Drones follow the chords is on.",
+      "at": "harmony"
+     },
+     {
+      "say": "Regions let a track play only part of the take. Set the loop, then press Region from loop in Sound; select the region to give it its own key, voice or level. S splits a track at the playhead.",
+      "at": "sound"
+     },
+     {
+      "say": "The EDA's Style button sets how its charts draw (a log scale, bins by pitch level) without touching the take, and Table lists the same numbers.",
+      "at": "eda"
+     },
+     {
+      "say": "The Drums pane (press 5) holds a drum lane: a grid of cells that repeats under the take. Arrows move between cells, Enter or Space turns a hit on or off, and A marks it as an accent.",
+      "at": "panes",
+      "try": {
+       "label": "Add a drum track",
+       "ops": [
+        {
+         "op": "add",
+         "path": "/tracks/-",
+         "value": {
+          "id": "drums_guide",
+          "name": "Drums",
+          "kind": "kit",
+          "emitter": {
+           "type": "drums",
+           "rows": [
+            {
+             "id": "kick",
+             "drum": "kick",
+             "steps": "x...x...x...x..."
+            },
+            {
+             "id": "snare",
+             "drum": "snare",
+             "steps": "....X.......X..."
+            },
+            {
+             "id": "hat",
+             "drum": "hat",
+             "steps": "x.x.x.x.x.x.x.x."
+            }
+           ]
+          },
+          "strip": {
+           "level": 1,
+           "mute": false,
+           "solo": false
+          }
+         }
+        }
+       ]
+      }
+     },
+     {
+      "say": "Select the drum track and open its Sound. Hit chance can follow a layer, so the data thins the plain hits or fills them in; accents always sound. Shuffle draws again.",
+      "at": "sound"
+     },
+     {
+      "say": "The Drones pane (press 6) holds the drone bed and every drone. Breathing makes the drones swell and ease back every few steps, on the take's own clock.",
+      "at": "panes"
+     }
+    ]
+   }
+  },
+  {
+   "id": "granby-snow",
+   "title": "Granby River and the snow above it, water year 2024",
+   "lede": "The Granby River's daily flow in water year 2024, fused with the snow courses of the Kettle uplands. A low drone holds the water year's median April 1 snow, as a share of each course's own median, under the whole year; on April 1 each course rings once, louder where its snow was above its usual. The snow is placed on the days, never interpolated.",
+   "source": {
+    "id": "granby",
+    "format": "sg-source-json/1",
+    "url": "data/granby_2010_2024.json"
+   },
+   "variable": "discharge",
+   "year_start_month": 10,
+   "plans": [
+    {
+     "name": "take_fused",
+     "label": "Flow over snow (a fused take)",
+     "kind": "take/1",
+     "url": "data/take_fused.json"
+    },
+    {
+     "name": "take_fused_drone48",
+     "label": "Pair: the snowpack drone an octave up (MIDI 48)",
+     "kind": "take/1",
+     "url": "data/take_fused_drone48.json"
+    },
+    {
+     "name": "take_fused_roll",
+     "label": "Pair: April 1 strummed (three notes per course, louder)",
+     "kind": "take/1",
+     "url": "data/take_fused_roll.json"
+    }
+   ],
+   "map": {
+    "crs": "EPSG:3005",
+    "caption": "A plain projected frame (BC Albers) with the two gauges and the snow courses above them; no basemap is drawn."
+   },
+   "credits": "Data: Water Survey of Canada daily means (HYDAT via the ECCC OGC API), Open Government Licence – Canada. Ice-condition, estimated and partial-day days are flagged in the charts and keep their values. Organ voice: the Sound Channel Brewer's synth deck. Snow: Data: CanSWE v8 (Vionnet et al. 2021, ESSD), Open Government Licence – Canada. BC Freshwater Atlas, Open Government Licence – British Columbia. Canadian DEM, Open Government Licence – Canada. Samples: VSCO 2 Community Edition (CC0).",
+   "test_bar": 183,
+   "also": [
+    {
+     "id": "canswe",
+     "format": "netcdf",
+     "url": "data/kettle2e.nc",
+     "zarr_url": "data/kettle2e.zarr",
+     "zarr_keys_url": "data/kettle2e_zarr_keys.json",
+     "time": "time",
+     "variable": "snw",
+     "units": "kg m-2",
+     "sites_url": "data/kettle2e_stations.json",
+     "path_hint": "data/kettle2e.nc"
+    }
+   ]
+  },
+  {
+   "id": "river-fixture",
+   "title": "Synthetic Creek (invented test data)",
+   "lede": "An invented river year at two invented gauges, for tests and demonstrations only. None of these values were measured.",
+   "source": {
+    "id": "river",
+    "format": "sg-source-json/1",
+    "url": "data/river_wy2024_synthetic.json"
+   },
+   "variable": "discharge",
+   "year_start_month": 10,
+   "plans": [
+    {
+     "name": "wy2024",
+     "label": "Water year 2024",
+     "kind": "daily_series/1",
+     "plan": {
+      "variable": "discharge",
+      "gauges": [
+       "SYN-UP",
+       "SYN-LO"
+      ],
+      "year": 2024
+     }
+    }
+   ],
+   "map": {
+    "crs": "EPSG:3005",
+    "caption": "A plain projected frame (BC Albers) with the gauges; no basemap for invented data."
+   },
+   "credits": "Invented values (scripts/make_river_fixture.py). Organ voice: the Sound Channel Brewer's synth deck.",
+   "test_bar": 200
+  },
+  {
+   "id": "models",
+   "title": "Data models: eight idealised shapes (invented)",
+   "lede": "The Sound Channel Brewer's eight data models, laid out as a year of invented daily values so they play like a record: uniform, normal, skewed, bimodal, random walk, seasonal cycle, trend and rare spikes. Each pair lets you hear one idea: where values cluster, how they change over time, drift against surprise, and structure against none. Nothing here was measured.",
+   "source": {
+    "id": "models",
+    "format": "sg-source-json/1",
+    "url": "data/model_pack.json"
+   },
+   "variable": "idealised",
+   "year_start_month": 10,
+   "plans": [
+    {
+     "name": "shape",
+     "label": "Normal against skewed: where the values cluster",
+     "kind": "daily_series/1",
+     "plan": {
+      "variable": "idealised",
+      "gauges": [
+       "NORMAL",
+       "SKEWED"
+      ],
+      "year": 2024,
+      "spec": {
+       "log_scale": false
+      }
+     }
+    },
+    {
+     "name": "time",
+     "label": "Trend against seasonal cycle: change over the year",
+     "kind": "daily_series/1",
+     "plan": {
+      "variable": "idealised",
+      "gauges": [
+       "TREND",
+       "SEASONAL"
+      ],
+      "year": 2024,
+      "spec": {
+       "log_scale": false
+      }
+     }
+    },
+    {
+     "name": "events",
+     "label": "Random walk against rare spikes: drift and surprise",
+     "kind": "daily_series/1",
+     "plan": {
+      "variable": "idealised",
+      "gauges": [
+       "WALK",
+       "SPIKES"
+      ],
+      "year": 2024,
+      "spec": {
+       "log_scale": false
+      }
+     }
+    },
+    {
+     "name": "states",
+     "label": "Uniform against bimodal: no structure and two states",
+     "kind": "daily_series/1",
+     "plan": {
+      "variable": "idealised",
+      "gauges": [
+       "UNIFORM",
+       "BIMODAL"
+      ],
+      "year": 2024,
+      "spec": {
+       "log_scale": false
+      }
+     }
+    }
+   ],
+   "map": {
+    "crs": "EPSG:3005",
+    "caption": "A plain frame. The models have no place; they sit on one invented line only so their voices pan apart."
+   },
+   "credits": "Models and their formulas: the Sound Channel Brewer (sonify-viz), seed 1028, invented values. Organ voice: the Brewer's synth deck.",
+   "test_bar": 200
+  },
+  {
+   "id": "okanagan",
+   "title": "Okanagan Lake and River, water year 2024",
+   "lede": "A regulated lake and river: daily flow on the Okanagan River at Penticton (the lake's outlet dam) and near Oliver, the level of Okanagan Lake at Kelowna, and the air at Summerland, from October 2023 to September 2024. The lake is held and released, so the river follows the dam as much as the weather.",
+   "source": {
+    "id": "okanagan",
+    "format": "sg-source-json/1",
+    "url": "data/okanagan_2010_2024.json"
+   },
+   "also": [
+    {
+     "id": "summerland",
+     "format": "sg-source-json/1",
+     "url": "data/summerland_climate_2010_2024.json"
+    },
+    {
+     "id": "daylight",
+     "format": "sg-source-json/1",
+     "url": "data/okanagan_daylength_2010_2024.json"
+    }
+   ],
+   "variable": "discharge",
+   "year_start_month": 10,
+   "map": {
+    "crs": "EPSG:3005",
+    "caption": "A plain projected frame (BC Albers) with the two river gauges, the lake gauge and the Summerland climate station; no basemap is drawn."
+   },
+   "credits": "Data: Water Survey of Canada daily means (HYDAT via the ECCC OGC API) and ECCC daily climate (MSC GeoMet), Open Government Licence – Canada. Day length is modelled, not measured: computed from the latitude and the date. Samples: VSCO 2 Community Edition (CC0).",
+   "test_bar": 240,
+   "plans": [
+    {
+     "name": "take_okanagan_starter",
+     "label": "Starter: Okanagan WY2024 in layers",
+     "kind": "take/1",
+     "url": "data/take_okanagan_starter.json"
+    }
+   ],
+   "tutorial": {
+    "take": "take_okanagan_starter",
+    "steps": [
+     {
+      "say": "Press Play, or Space. Each day of the 2024 water year lasts a quarter of a second. The harp is the Okanagan River below the lake, at Penticton and near Oliver; the drone is the level of Okanagan Lake at Kelowna; the pizzicato is the air at Summerland, a week's mean.",
+      "at": "play"
+     },
+     {
+      "say": "Okanagan Lake is held by a dam at Penticton, so the river follows the dam as much as the weather. Listen in spring for the drone rising as the lake fills while the river stays steadier than a free river would.",
+      "at": "laydown"
+     },
+     {
+      "say": "The air layer is smoothed over a week. Set it to Fit 0-1 to hear the day-to-day weather instead, then Undo to go back.",
+      "at": "dock",
+      "try": {
+       "label": "Hear the air day by day",
+       "ops": [
+        {
+         "op": "replace",
+         "path": "/layers/@warmth/steps",
+         "value": [
+          {
+           "op": "fit"
+          }
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "say": "Switch on the share of the usual day: a second pizzicato line climbs when the river runs above its median for that day over 2011 to 2024.",
+      "at": "layers",
+      "try": {
+       "label": "Load the share of the usual day",
+       "ops": [
+        {
+         "op": "replace",
+         "path": "/layers/@vs_usual/loaded",
+         "value": true
+        }
+       ]
+      }
+     },
+     {
+      "say": "Solo the lake level (S on its track) to hear the reservoir alone, then turn the solo off again.",
+      "at": "laydown"
+     },
+     {
+      "say": "The Map tab places the gauges and the climate station; the river gauges light as the river sounds there.",
+      "at": "map"
+     },
+     {
+      "say": "Strike, Carry and Swell in Sound (press 2) set how each note starts. Carry holds a note while its pitch stays the same, so a steady stretch becomes one long tone; Swell lets each note rise.",
+      "at": "sound"
+     },
+     {
+      "say": "The chord lane under the ruler holds a progression. In Harmony, pick a starter such as I IV V I: every pitched track follows the chords, and drones follow when Drones follow the chords is on.",
+      "at": "harmony"
+     },
+     {
+      "say": "Regions let a track play only part of the take. Set the loop, then press Region from loop in Sound; select the region to give it its own key, voice or level. S splits a track at the playhead.",
+      "at": "sound"
+     },
+     {
+      "say": "The EDA's Style button sets how its charts draw (a log scale, bins by pitch level) without touching the take, and Table lists the same numbers.",
+      "at": "eda"
+     },
+     {
+      "say": "The Drums pane (press 5) holds a drum lane: a grid of cells that repeats under the take. Arrows move between cells, Enter or Space turns a hit on or off, and A marks it as an accent.",
+      "at": "panes",
+      "try": {
+       "label": "Add a drum track",
+       "ops": [
+        {
+         "op": "add",
+         "path": "/tracks/-",
+         "value": {
+          "id": "drums_guide",
+          "name": "Drums",
+          "kind": "kit",
+          "emitter": {
+           "type": "drums",
+           "rows": [
+            {
+             "id": "kick",
+             "drum": "kick",
+             "steps": "x...x...x...x..."
+            },
+            {
+             "id": "snare",
+             "drum": "snare",
+             "steps": "....X.......X..."
+            },
+            {
+             "id": "hat",
+             "drum": "hat",
+             "steps": "x.x.x.x.x.x.x.x."
+            }
+           ]
+          },
+          "strip": {
+           "level": 1,
+           "mute": false,
+           "solo": false
+          }
+         }
+        }
+       ]
+      }
+     },
+     {
+      "say": "Select the drum track and open its Sound. Hit chance can follow a layer, so the data thins the plain hits or fills them in; accents always sound. Shuffle draws again.",
+      "at": "sound"
+     },
+     {
+      "say": "The Drones pane (press 6) holds the drone bed and every drone. Breathing makes the drones swell and ease back every few steps, on the take's own clock.",
+      "at": "panes"
+     }
+    ]
+   }
+  },
+  {
+   "id": "superior",
+   "title": "Lake Superior's ice year, 2025/26",
+   "lede": "Daily ice cover in eight regions of Lake Superior from November 2025 to mid-June 2026, with the whole lake's cover against its median day over the seventeen winters 2008/09 to 2024/25, and the air over each region. The western arm and the bays freeze first; the open centre, last or not at all.",
+   "source": {
+    "id": "superior",
+    "format": "sg-source-json/1",
+    "url": "data/superior_2025_26.json"
+   },
+   "variable": "ice",
+   "year_start_month": 11,
+   "map": {
+    "crs": "EPSG:3175",
+    "caption": "A plain projected frame (Great Lakes Albers) with the eight regions at their centroids and the whole lake at its area-weighted centre; no basemap is drawn."
+   },
+   "credits": "Data: NOAA GLERL and CoastWatch Great Lakes Node (GLSEA ice concentration and surface temperature; lake-average ice cover), US public domain. Weather: ERA5 reanalysis (Copernicus Climate Change Service, ECMWF) via the Open-Meteo archive API, CC BY 4.0. Samples: VSCO 2 Community Edition (CC0).",
+   "test_bar": 120,
+   "plans": [
+    {
+     "name": "take_superior_starter",
+     "label": "Starter: Superior's ice year in layers",
+     "kind": "take/1",
+     "url": "data/take_superior_starter.json"
+    }
+   ],
+   "tutorial": {
+    "take": "take_superior_starter",
+    "steps": [
+     {
+      "say": "Press Play, or Space. Each day from November 2025 to mid-June 2026 lasts 0.3 seconds. Each of eight regions plucks once it holds some ice, higher with more ice; the low drone swells with the whole lake's cover.",
+      "at": "play"
+     },
+     {
+      "say": "The western arm and the sheltered bays freeze first; the open centre comes last or not at all. Pan spreads the regions from west to east.",
+      "at": "laydown"
+     },
+     {
+      "say": "Switch on the cover against the usual day: a second drone, a fifth above, swells where the lake's cover runs ahead of its median day over the winters 2008/09 to 2024/25.",
+      "at": "layers",
+      "try": {
+       "label": "Load the cover against the usual",
+       "ops": [
+        {
+         "op": "replace",
+         "path": "/layers/@ahead/loaded",
+         "value": true
+        }
+       ]
+      }
+     },
+     {
+      "say": "Switch on the air over the regions, a week's mean, on the harp: the cold spells that set the ice come before it.",
+      "at": "layers",
+      "try": {
+       "label": "Load the air over the regions",
+       "ops": [
+        {
+         "op": "replace",
+         "path": "/layers/@cold/loaded",
+         "value": true
+        }
+       ]
+      }
+     },
+     {
+      "say": "Select Ice by region and try Top quarter: only the heaviest ice days sound, so the peak of the season stands out.",
+      "at": "dock",
+      "try": {
+       "label": "Hear only the top quarter",
+       "ops": [
+        {
+         "op": "replace",
+         "path": "/layers/@region_ice/steps",
+         "value": [
+          {
+           "op": "slice",
+           "above": 0.75
+          },
+          {
+           "op": "fit"
+          }
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "say": "The Map tab places the regions; each lights as it sounds, and its size follows its ice.",
+      "at": "map"
+     },
+     {
+      "say": "Strike, Carry and Swell in Sound (press 2) set how each note starts. Carry holds a note while its pitch stays the same, so a steady stretch becomes one long tone; Swell lets each note rise.",
+      "at": "sound"
+     },
+     {
+      "say": "The chord lane under the ruler holds a progression. In Harmony, pick a starter such as I IV V I: every pitched track follows the chords, and drones follow when Drones follow the chords is on.",
+      "at": "harmony"
+     },
+     {
+      "say": "Regions let a track play only part of the take. Set the loop, then press Region from loop in Sound; select the region to give it its own key, voice or level. S splits a track at the playhead.",
+      "at": "sound"
+     },
+     {
+      "say": "The EDA's Style button sets how its charts draw (a log scale, bins by pitch level) without touching the take, and Table lists the same numbers.",
+      "at": "eda"
+     },
+     {
+      "say": "The Drums pane (press 5) holds a drum lane: a grid of cells that repeats under the take. Arrows move between cells, Enter or Space turns a hit on or off, and A marks it as an accent.",
+      "at": "panes",
+      "try": {
+       "label": "Add a drum track",
+       "ops": [
+        {
+         "op": "add",
+         "path": "/tracks/-",
+         "value": {
+          "id": "drums_guide",
+          "name": "Drums",
+          "kind": "kit",
+          "emitter": {
+           "type": "drums",
+           "rows": [
+            {
+             "id": "kick",
+             "drum": "kick",
+             "steps": "x...x...x...x..."
+            },
+            {
+             "id": "snare",
+             "drum": "snare",
+             "steps": "....X.......X..."
+            },
+            {
+             "id": "hat",
+             "drum": "hat",
+             "steps": "x.x.x.x.x.x.x.x."
+            }
+           ]
+          },
+          "strip": {
+           "level": 1,
+           "mute": false,
+           "solo": false
+          }
+         }
+        }
+       ]
+      }
+     },
+     {
+      "say": "Select the drum track and open its Sound. Hit chance can follow a layer, so the data thins the plain hits or fills them in; accents always sound. Shuffle draws again.",
+      "at": "sound"
+     },
+     {
+      "say": "The Drones pane (press 6) holds the drone bed and every drone. Breathing makes the drones swell and ease back every few steps, on the take's own clock.",
+      "at": "panes"
+     }
+    ]
+   }
+  }
+ ]
+}

@@ -1,0 +1,38 @@
+{
+  "about": "Studio S6 starter pack: Okanagan WY2024 (WSC daily means at Penticton, Oliver and the lake at Kelowna; ECCC daily air temperature at Summerland). Run: sg batch data/batches/okanagan.json <outdir>",
+  "sources": [
+    {
+      "id": "okanagan",
+      "path": "../okanagan_2010_2024.json"
+    },
+    {
+      "id": "summerland",
+      "path": "../summerland_climate_2010_2024.json"
+    },
+    {
+      "id": "daylight",
+      "path": "../okanagan_daylength_2010_2024.json"
+    }
+  ],
+  "commands": [
+    {
+      "id": "plan.set",
+      "params": {
+        "name": "take_okanagan_starter",
+        "plan": {
+          "$file": "../take_okanagan_starter.json",
+          "$merge": {
+            "kind": "take/1"
+          }
+        }
+      }
+    },
+    {
+      "id": "score.build",
+      "params": {
+        "plan": "take_okanagan_starter"
+      },
+      "out": "take_okanagan_starter_score.json"
+    }
+  ]
+}

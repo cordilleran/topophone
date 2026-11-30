@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sonification workbench</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-7iLAHTQLNtu5yjLL2ZnxnZzSQq7FRBVEM4DHlN/XNuI='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<link rel="stylesheet" href="workbench.css">
+<script type="importmap">{"imports": {"vega-util": "./vendor/vega/vega-util/index.js"}}</script>
+<script src="vendor/vega/vega.min.js"></script>
+<script src="vendor/vega/vega-lite.min.js"></script>
+</head>
+<body>
+<header>
+  <p class="kicker">TOPOPHONE · WORKBENCH</p>
+  <h1 id="title">Workbench</h1>
+  <p class="lede" id="lede"></p>
+  <div class="sourcebar">
+    <label>Source <select id="source"></select></label>
+    <label class="file">Open a source file (sg-source-json/1) <input id="file" type="file" accept=".json,application/json"></label>
+    <p id="sourcenote" class="note"></p>
+  </div>
+</header>
+
+<section id="transport" aria-label="Playback">
+  <button id="play" type="button" disabled>Loading…</button>
+  <button id="prev" type="button" aria-label="Previous step" title="Left arrow">◀</button>
+  <button id="next" type="button" aria-label="Next step" title="Right arrow">▶</button>
+  <label class="seek"><span id="seeklabel">Step</span> <input id="seek" type="range" min="0" max="0" step="1" value="0"> <output id="seekout"></output></label>
+  <label>Version <select id="version"></select></label>
+  <button id="share" type="button" hidden title="Share this take over the bench's live link, so an agent's edits are heard here">Share with an agent</button>
+  <span id="linkstate" class="note" hidden></span>
+  <label>Solo <select id="solo"><option value="">All</option></select></label>
+  <button id="say" type="button" title="S">Say this step</button>
+  <button id="mark" type="button" title="L">Mark</button>
+  <label class="blind"><input id="hide" type="checkbox" disabled> Mark by ear (hide the numbers)</label>
+  <span id="modebadge" class="badge" hidden>Numbers hidden: marking by ear</span>
+  <label><input id="keys" type="checkbox" checked> Single-key shortcuts</label>
+  <details><summary>Keys</summary>
+    <p>Space plays or pauses. Left and right arrows step. Home goes to the start. 1 to 9 solo a voice, and 0 plays them all. S says this step. L marks it. Shortcuts never act inside a control, and the tabs use the arrows only when a tab has focus. Every action also has a control.</p>
+  </details>
+</section>
+
+<section id="desk" aria-labelledby="deskhead" hidden>
+  <h2 id="deskhead" class="kicker">Desk</h2>
+  <p class="note">Each row is one of the take's tracks. A change is an edit to the take, kept in its history; when the take is shared, it goes through the link, so the agent hears it too.</p>
+  <table id="desktable"><thead><tr><th scope="col">Track</th><th scope="col">Level</th><th scope="col">Mute</th><th scope="col">Solo</th></tr></thead><tbody></tbody></table>
+  <div class="deskbar">
+    <button id="deskundo" type="button">Undo my last change</button>
+    <button id="ab" type="button" aria-pressed="false" title="Switch between the take as edited and as it was loaded, at the same step">Hear it as loaded</button>
+    <span id="deskstate" class="note" aria-live="polite"></span>
+  </div>
+</section>
+
+<div role="tablist" aria-label="Workbench views" id="tabs">
+  <button role="tab" id="tab-eda" aria-controls="panel-eda" aria-selected="true" tabindex="0">Intake and EDA</button>
+  <button role="tab" id="tab-canvas" aria-controls="panel-canvas" aria-selected="false" tabindex="-1">Canvas</button>
+</div>
+
+<section role="tabpanel" id="panel-eda" aria-labelledby="tab-eda" tabindex="0">
+  <p id="catalogue" class="note"></p>
+  <div id="views"></div>
+</section>
+
+<section role="tabpanel" id="panel-canvas" aria-labelledby="tab-canvas" tabindex="0" hidden>
+  <section id="card" aria-labelledby="card-h">
+    <h2 id="card-h">What you hear</h2>
+    <ul id="legend"></ul>
+  </section>
+  <main>
+    <figure id="mapfig">
+      <div id="map">
+        <img id="basemap" alt="" hidden>
+        <svg id="overlay" aria-hidden="true"></svg>
+      </div>
+      <figcaption id="mapcap"></figcaption>
+    </figure>
+    <aside id="panel" aria-label="This step">
+      <p class="year" id="year" aria-hidden="true"></p>
+      <p id="cast" class="cast"></p>
+      <table id="now">
+        <caption id="nowcap"></caption>
+        <thead><tr><th scope="col" id="c0"></th><th scope="col" id="c1"></th><th scope="col" id="c2"></th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <p id="extra" class="cast"></p>
+    </aside>
+  </main>
+  <section id="marks" aria-labelledby="marks-h">
+    <h2 id="marks-h">Your marks</h2>
+    <p id="marklist">None yet. Press L to mark a step.</p>
+    <button id="export" type="button">Download marks (JSON)</button>
+  </section>
+  <section id="enginea" aria-labelledby="a-h" hidden>
+    <h2 id="a-h">Engine A, for the A/B</h2>
+    <p>The page plays engine B: Web Audio in this browser, an uncalibrated preview of engine A, the Python renderer that writes these files.</p>
+    <ul id="alist"></ul>
+  </section>
+</section>
+
+<div id="live" class="sr" aria-live="polite" aria-atomic="true"></div>
+
+<details id="diag"><summary>Diagnostics</summary><pre id="diagout">loading…</pre></details>
+
+<footer><p id="credits"></p></footer>
+<script type="module" src="app.js"></script>
+</body>
+</html>

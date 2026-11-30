@@ -1,0 +1,36 @@
+# Data, samples and third-party files
+
+The code is licensed under Apache-2.0 (`LICENSE`). The documentation, the tutorials and the example takes are licensed under CC BY 4.0. Everything else in this repository that the project did not write is listed here, with its licence and how it was made. Each pack's credits in `web/data/catalogue.json` repeat the attribution, and the page shows them.
+
+Retrieval dates are given as "by" a date where the exact day was not recorded.
+
+## Data
+
+| Files | Source | Licence | Retrieved | Made by |
+|---|---|---|---|---|
+| `data/kettle2e.nc`, `data/kettle2e.zarr/`, `data/kettle2e_stations.json` (copied to `web/data/`) | CanSWE v8, the Canadian historical snow water equivalent dataset (Vionnet et al. 2021, *Earth System Science Data*): eight stations in BC basin 2E | Open Government Licence – Canada, as the dataset's own licence statement says. That statement excepts Hydro-Québec's data (CC BY-NC-SA 4.0); none is here: all eight stations come from British Columbia Environment | by 2026-11-28 | `scripts/subset_canswe.py`; Zarr by `terrio mdconvert` |
+| `data/granby_2010_2024.json`, `data/okanagan_2010_2024.json` | Water Survey of Canada daily means (HYDAT), ECCC OGC API `hydrometric-daily-mean` | Open Government Licence – Canada | by 2026-11-28 | `scripts/wsc_to_source.py` |
+| `data/summerland_climate_2010_2024.json` | ECCC daily climate, MSC GeoMet OGC API `climate-daily` | Open Government Licence – Canada | by 2026-11-29 | `scripts/eccc_climate_to_source.py` |
+| `data/okanagan_daylength_2010_2024.json` | Modelled, not measured: hours of daylight at 49.6° N, computed from the date | CC BY 4.0 (this project) | — | `scripts/daylength_to_source.py` |
+| `data/superior_2025_26.json` | NOAA GLERL and CoastWatch Great Lakes Node (GLSEA ice concentration and surface temperature; lake-average ice cover) | US public domain | by 2026-11-29 | `scripts/superior_to_source.py` |
+| the same file, weather series | ERA5 reanalysis (Copernicus Climate Change Service, ECMWF), through the Open-Meteo archive API | CC BY 4.0 | by 2026-11-29 | `scripts/superior_to_source.py` |
+| `web/data/basemap.png`, `web/data/basemap_1x.png` | Rendered with RustGIS from the Canadian Digital Elevation Model and the BC Freshwater Atlas streams | Open Government Licence – Canada; Open Government Licence – British Columbia | by 2026-11-28 | `scripts/prepare_map_data.py`, `scripts/build_map.sh`, `scripts/fit_basemap.py` |
+| `data/fixtures/*.json` | Invented values, seeded | CC BY 4.0 (this project) | — | `scripts/make_river_fixture.py`, `scripts/make_model_pack.py` |
+
+**Attribution statements.** "Contains information licensed under the Open Government Licence – Canada." "Contains information licensed under the Open Government Licence – British Columbia." ERA5: "Contains modified Copernicus Climate Change Service information (2026). Neither the European Commission nor ECMWF is responsible for any use that may be made of the Copernicus information or data it contains." Weather data by [Open-Meteo.com](https://open-meteo.com/), from its archive API (CC BY 4.0); this project selected the series and rewrote them as a source file. Hersbach, H., et al. (2020), The ERA5 global reanalysis, *Quarterly Journal of the Royal Meteorological Society* 146, 1999–2049, [doi:10.1002/qj.3803](https://doi.org/10.1002/qj.3803).
+
+## Sound
+
+| Files | Source | Licence | Notes |
+|---|---|---|---|
+| `web/samples/*.ogg` (116 files) and `web/samples/hall_ir.wav` | VSCO 2 Community Edition (Versilian Studios): harp, cello pizzicato and cello section; violin section, flute, tuba, marimba, glockenspiel and upright piano (loaded when a take uses them); the hall impulse response | CC0 | Cut and converted to Ogg Vorbis by `scripts/prepare_web_assets.py`. `web/samples/manifest.json` names the source file of each sample |
+| `web/synth.js`, the organ partials in `web/engine_b.js` | The Sound Channel Brewer's synth deck, by the same author as this project | Apache-2.0 (this project) | Copied in from the author's own earlier code |
+
+## Third-party code in `web/vendor/`
+
+| Folder | What | Version | Licence |
+|---|---|---|---|
+| `web/vendor/vega/` | Vega, Vega-Lite, vega-interpreter and vega-util (University of Washington Interactive Data Lab) | vega 6.4.0, vega-lite 6.5.0, vega-interpreter 2.3.2, vega-util 2.1.3 | BSD-3-Clause; licence files beside the code |
+| `web/vendor/terrio/` | terrio-js, the WebAssembly build of terrio (Qiusheng Wu and the terrio contributors) | commit `92be754d` (v0.10.0) | MIT; `LICENSE`, `NOTICE` and `LICENSE-THIRD-PARTY.md` beside the code |
+
+The Rust dependencies and their licences are in `Cargo.lock`. `cargo deny check licenses` checks them against `deny.toml`.

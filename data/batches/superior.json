@@ -1,0 +1,30 @@
+{
+  "about": "Studio S6 starter pack: Lake Superior's ice year 2025/26 (NOAA GLERL ice and SST by region, ERA5 air over each region). Run: sg batch data/batches/superior.json <outdir>",
+  "sources": [
+    {
+      "id": "superior",
+      "path": "../superior_2025_26.json"
+    }
+  ],
+  "commands": [
+    {
+      "id": "plan.set",
+      "params": {
+        "name": "take_superior_starter",
+        "plan": {
+          "$file": "../take_superior_starter.json",
+          "$merge": {
+            "kind": "take/1"
+          }
+        }
+      }
+    },
+    {
+      "id": "score.build",
+      "params": {
+        "plan": "take_superior_starter"
+      },
+      "out": "take_superior_starter_score.json"
+    }
+  ]
+}

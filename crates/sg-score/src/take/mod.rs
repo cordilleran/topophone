@@ -1,0 +1,2015 @@
+//! The take compiler: shaped parts in, a score out (`sg-score/4`). Shapers
+//! make a step table (`shape`); the take's `derive` list adds fields to it; each track's emitter
+//! turns fields into events, pitched through the harmony lane; the strip sets level, pan, mute
+//! and solo, and the cap thins what is left. `lift` writes today's piece plans as takes, and
+//! their heard events are the gate: a lifted plan must sound as the piece does.
+pub mod lift;
+pub mod shape;
+
+use crate::util::{degree_midi, ranks};
+use serde_json::{Value, json};
+use sg_core::Error;
+use sg_core::score::{
+    Bar, Drone, Hit, Note, SCHEMA_TAKE, Score, Texture, TrackInfo, VoiceInfo, f32_dec,
+};
+use sg_core::take::{
+    Binding, Count, Derive, Emitter, Num, Order, Over, Pan, Predicate, Stat, Take,
+};
+use sg_timeseries::median;
+use std::collections::BTreeMap;
+
+/// One event of an event table: its step, its place within the step (0 to 1), its voice (a
+/// score voice index, or none) and its own fields.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Event {
+    pub step: usize,
+    pub frac: f64,
+    pub voice: Option<usize>,
+    pub fields: BTreeMap<String, f64>,
+}
+
+/// A field of the step table: per voice (`data[local voice][step]`, for the voices from
+/// `first_voice`), or one value per step.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Field {
+    Voice {
+        first_voice: usize,
+        data: Vec<Vec<Option<f64>>>,
+    },
+    Step(Vec<Option<f64>>),
+}
+
+/// What one shaper hands the compiler.
+#[derive(Debug, Clone)]
+pub struct Part {
+    pub id: String,
+    pub plan_kind: &'static str,
+    pub labels: Vec<String>,
+    pub voices: Vec<VoiceInfo>,
+    /// By local name (`apr1`); the compiler names them `<id>.<name>`.
+    pub voice_fields: BTreeMap<String, Vec<Vec<Option<f64>>>>,
+    pub step_fields: BTreeMap<String, Vec<Option<f64>>>,
+    /// A curve per step (the pillow's daily snow), NaN where unobserved.
+    pub curves: BTreeMap<String, Vec<Option<Vec<f32>>>>,
+    pub value_words: String,
+    pub summary_words: String,
+    pub voice_noun: String,
+    pub piece: serde_json::Map<String, Value>,
+    pub sources: BTreeMap<String, String>,
+}
+
+/// Per voice, per step.
+type Rows = [Vec<Option<f64>>];
+/// A field's rows with its first voice (`None` for a step field).
+type OwnedRows = (Option<usize>, Vec<Vec<Option<f64>>>);
+
+/// The step table every derive step and track reads.
+#[derive(Debug, Clone, Default)]
+pub struct Table {
+    pub labels: Vec<String>,
+    pub voices: Vec<VoiceInfo>,
+    pub fields: BTreeMap<String, Field>,
+    pub curves: BTreeMap<String, Vec<Option<Vec<f32>>>>,
+    pub events: BTreeMap<String, Vec<Event>>,
+    /// Per event table: the voices its events belong to (first, count), and its field names.
+    pub event_meta: BTreeMap<String, ((usize, usize), Vec<String>)>,
+    /// Steps in a measure, when the take's clock has measures.
+    pub measure: Option<usize>,
+}
+
+fn names(t: &Table) -> String {
+    let mut v: Vec<&str> = t
+        .fields
+        .keys()
+        .chain(t.events.keys())
+        .map(|s| s.as_str())
+        .collect();
+    v.truncate(40);
+    v.join(", ")
+}
+
+impl Table {
+    fn field(&self, path: &str, name: &str) -> Result<&Field, Error> {
+        self.fields.get(name).ok_or_else(|| {
+            Error::invalid(
+                path,
+                format!("no field {name}; the table has: {}", names(self)),
+            )
+        })
+    }
+    fn voice_field(&self, path: &str, name: &str) -> Result<(usize, &Rows), Error> {
+        match self.field(path, name)? {
+            Field::Voice { first_voice, data } => Ok((*first_voice, data)),
+            Field::Step(_) => Err(Error::invalid(
+                path,
+                format!("{name} is one value per step; this needs a value per voice"),
+            )),
+        }
+    }
+    /// A field as rows: a voice field's rows, or a step field as one row (`None` voice), so a
+    /// layer's Fit or Usual works on a step field too.
+    fn rows(&self, path: &str, name: &str) -> Result<OwnedRows, Error> {
+        Ok(match self.field(path, name)? {
+            Field::Voice { first_voice, data } => (Some(*first_voice), data.clone()),
+            Field::Step(d) => (None, vec![d.clone()]),
+        })
+    }
+    fn step_field(&self, path: &str, name: &str) -> Result<&[Option<f64>], Error> {
+        match self.field(path, name)? {
+            Field::Step(d) => Ok(d),
+            Field::Voice { .. } => Err(Error::invalid(
+                path,
+                format!("{name} is per voice; this needs one value per step"),
+            )),
+        }
+    }
+    /// A value at a voice (score index) and step: a voice field at that voice, or a step field.
+    fn at(&self, name: &str, voice: Option<usize>, step: usize) -> Option<f64> {
+        match self.fields.get(name)? {
+            Field::Step(d) => d.get(step).copied().flatten(),
+            Field::Voice { first_voice, data } => {
+                let v = voice?.checked_sub(*first_voice)?;
+                data.get(v)?.get(step).copied().flatten()
+            }
+        }
+    }
+    /// Checks that a field can be read where it is used: a step field anywhere; a voice field
+    /// only over the same voices (`shape`), never in a step context.
+    fn check_shape(
+        &self,
+        path: &str,
+        name: &str,
+        shape: Option<(usize, usize)>,
+    ) -> Result<(), Error> {
+        match (self.field(path, name)?, shape) {
+            (Field::Step(_), _) => Ok(()),
+            (Field::Voice { first_voice, data }, Some(sh)) if (*first_voice, data.len()) == sh => {
+                Ok(())
+            }
+            (Field::Voice { .. }, Some(_)) => Err(Error::invalid(
+                path,
+                format!(
+                    "{name} belongs to other voices than this track's; read a step field, or a field of the same shaper"
+                ),
+            )),
+            (Field::Voice { .. }, None) => Err(Error::invalid(
+                path,
+                format!("{name} is per voice; this needs one value per step"),
+            )),
+        }
+    }
+}
+
+fn stat(s: Stat, xs: &[f64]) -> Option<f64> {
+    if xs.is_empty() {
+        return if s == Stat::Count { Some(0.0) } else { None };
+    }
+    Some(match s {
+        Stat::Median => median(xs)?,
+        Stat::Mean => xs.iter().sum::<f64>() / xs.len() as f64,
+        Stat::Min => xs.iter().copied().fold(f64::INFINITY, f64::min),
+        Stat::Max => xs.iter().copied().fold(f64::NEG_INFINITY, f64::max),
+        Stat::Count => xs.len() as f64,
+    })
+}
+
+/// Applies one field-to-field map to a voice or step field, keeping its shape.
+fn map_field(f: &Field, g: impl Fn(&[Option<f64>]) -> Vec<Option<f64>>) -> Field {
+    match f {
+        Field::Voice { first_voice, data } => Field::Voice {
+            first_voice: *first_voice,
+            data: data.iter().map(|r| g(r)).collect(),
+        },
+        Field::Step(d) => Field::Step(g(d)),
+    }
+}
+
+/// Rows back into a field: per voice, or the one row of a step field.
+fn from_rows(fv: Option<usize>, mut out: Vec<Vec<Option<f64>>>) -> Field {
+    match fv {
+        Some(first_voice) => Field::Voice {
+            first_voice,
+            data: out,
+        },
+        None => Field::Step(out.pop().unwrap_or_default()),
+    }
+}
+
+fn derive(
+    t: &mut Table,
+    d: &Derive,
+    path: &str,
+    play: &std::ops::Range<usize>,
+) -> Result<(), Error> {
+    let n = t.labels.len();
+    let steps = |o: Over| if o == Over::Play { play.clone() } else { 0..n };
+    match d {
+        Derive::Baseline {
+            id,
+            of,
+            stat: s,
+            over,
+        } => {
+            let (fv, data) = t.rows(&format!("{path}.of"), of)?;
+            let r = steps(*over);
+            let out = data
+                .iter()
+                .map(|row| {
+                    let xs: Vec<f64> = row[r.clone()].iter().flatten().copied().collect();
+                    vec![stat(*s, &xs); n]
+                })
+                .collect();
+            t.fields.insert(id.clone(), from_rows(fv, out));
+        }
+        Derive::Ratio {
+            id,
+            of,
+            to,
+            on_zero,
+        } => {
+            let f = t.field(&format!("{path}.of"), of)?.clone();
+            let shape = match &f {
+                Field::Voice { first_voice, data } => Some((*first_voice, data.len())),
+                Field::Step(_) => None,
+            };
+            t.check_shape(&format!("{path}.to"), to, shape)?;
+            let out = match &f {
+                Field::Voice { first_voice, data } => Field::Voice {
+                    first_voice: *first_voice,
+                    data: (0..data.len())
+                        .map(|v| {
+                            (0..n)
+                                .map(|i| {
+                                    ratio(data[v][i], t.at(to, Some(first_voice + v), i), *on_zero)
+                                })
+                                .collect()
+                        })
+                        .collect(),
+                },
+                Field::Step(data) => Field::Step(
+                    (0..n)
+                        .map(|i| ratio(data[i], t.at(to, None, i), *on_zero))
+                        .collect(),
+                ),
+            };
+            t.fields.insert(id.clone(), out);
+        }
+        Derive::Sum { id, of, to, mul } => {
+            let f = t.field(&format!("{path}.of"), of)?.clone();
+            let shape = match &f {
+                Field::Voice { first_voice, data } => Some((*first_voice, data.len())),
+                Field::Step(_) => None,
+            };
+            t.check_shape(&format!("{path}.to"), to, shape)?;
+            let add = |x: Option<f64>, v: Option<usize>, i: usize| Some(x? + t.at(to, v, i)? * mul);
+            let out = match &f {
+                Field::Voice { first_voice, data } => Field::Voice {
+                    first_voice: *first_voice,
+                    data: data
+                        .iter()
+                        .enumerate()
+                        .map(|(v, r)| {
+                            (0..n)
+                                .map(|i| add(r[i], Some(first_voice + v), i))
+                                .collect()
+                        })
+                        .collect(),
+                },
+                Field::Step(data) => Field::Step((0..n).map(|i| add(data[i], None, i)).collect()),
+            };
+            t.fields.insert(id.clone(), out);
+        }
+        Derive::Reduce { id, of, stat: s } => {
+            let (_, data) = t.voice_field(&format!("{path}.of"), of)?;
+            let out = (0..n)
+                .map(|i| {
+                    let xs: Vec<f64> = data.iter().filter_map(|r| r[i]).collect();
+                    stat(*s, &xs)
+                })
+                .collect();
+            t.fields.insert(id.clone(), Field::Step(out));
+        }
+        Derive::Rescale {
+            id,
+            of,
+            log,
+            over,
+            digits,
+        } => {
+            let (fv, data) = t.rows(&format!("{path}.of"), of)?;
+            let place = |x: f64| {
+                if *log {
+                    x.max(f64::MIN_POSITIVE).ln()
+                } else {
+                    x
+                }
+            };
+            let r = steps(*over);
+            // ln can differ in the last bit across targets: a log scale is always rounded.
+            let digits = digits.or(log.then_some(9));
+            let mut out = Vec::with_capacity(data.len());
+            for row in &data {
+                let xs: Vec<f64> = row[r.clone()].iter().flatten().copied().collect();
+                if xs.is_empty() {
+                    out.push(vec![None; n]);
+                    continue;
+                }
+                if *log && row.iter().flatten().any(|x| *x <= 0.0) {
+                    return Err(Error::invalid(
+                        format!("{path}.log"),
+                        "a voice has values at or below 0; use log false",
+                    ));
+                }
+                let lo = xs.iter().map(|x| place(*x)).fold(f64::INFINITY, f64::min);
+                let hi = xs
+                    .iter()
+                    .map(|x| place(*x))
+                    .fold(f64::NEG_INFINITY, f64::max);
+                let span = hi - lo;
+                let mut o = Vec::with_capacity(n);
+                for x in row {
+                    let Some(x) = x else {
+                        o.push(None);
+                        continue;
+                    };
+                    if !span.is_finite() {
+                        return Err(Error::invalid(
+                            path,
+                            "the range is too wide to place values",
+                        ));
+                    }
+                    let v = if span > 0.0 {
+                        ((place(*x) - lo) / span).clamp(0.0, 1.0)
+                    } else {
+                        0.5
+                    };
+                    o.push(Some(match digits {
+                        Some(k) => {
+                            let p = 10f64.powi(i32::from(k));
+                            (v * p).round() / p
+                        }
+                        None => v,
+                    }));
+                }
+                out.push(o);
+            }
+            t.fields.insert(id.clone(), from_rows(fv, out));
+        }
+        Derive::Smooth {
+            id,
+            of,
+            window,
+            centred,
+            stat: st,
+        } => {
+            let f = t.field(&format!("{path}.of"), of)?;
+            let (w, st) = (*window, st.unwrap_or(Stat::Mean));
+            let out = map_field(f, |r| {
+                (0..r.len())
+                    .map(|i| {
+                        r[i]?;
+                        let (a, b) = if *centred {
+                            (i.saturating_sub(w / 2), (i + w - w / 2).min(r.len()))
+                        } else {
+                            ((i + 1).saturating_sub(w), i + 1)
+                        };
+                        let xs: Vec<f64> = r[a..b].iter().flatten().copied().collect();
+                        stat(st, &xs)
+                    })
+                    .collect()
+            });
+            t.fields.insert(id.clone(), out);
+        }
+        Derive::Rank { id, of, over } => {
+            let f = t.field(&format!("{path}.of"), of)?;
+            let r = steps(*over);
+            let out = map_field(f, |row| {
+                let mut xs: Vec<f64> = row[r.clone()].iter().flatten().copied().collect();
+                xs.sort_by(f64::total_cmp);
+                let m = xs.len();
+                row.iter()
+                    .map(|x| {
+                        let x = (*x)?;
+                        // No values in the steps ranked over: a gap, as Rescale gives.
+                        if m == 0 {
+                            return None;
+                        }
+                        if m < 2 {
+                            return Some(0.5);
+                        }
+                        // Mid-rank, so ties share a place and a level voice sits at 0.5.
+                        let below = xs.partition_point(|y| *y < x);
+                        let upto = xs.partition_point(|y| *y <= x);
+                        let r = (below + upto) as f64 / 2.0 - 0.5;
+                        // Rounded so every target agrees, as a log rescale is.
+                        Some(((r / (m - 1) as f64).clamp(0.0, 1.0) * 1e9).round() / 1e9)
+                    })
+                    .collect()
+            });
+            t.fields.insert(id.clone(), out);
+        }
+        Derive::Slice { id, of, above } => {
+            let f = t.field(&format!("{path}.of"), of)?;
+            let out = map_field(f, |row| {
+                let mut xs: Vec<f64> = row.iter().flatten().copied().collect();
+                xs.sort_by(f64::total_cmp);
+                let Some(cut) =
+                    (!xs.is_empty()).then(|| xs[((xs.len() - 1) as f64 * above).floor() as usize])
+                else {
+                    return vec![None; row.len()];
+                };
+                row.iter().map(|x| x.filter(|v| *v >= cut)).collect()
+            });
+            t.fields.insert(id.clone(), out);
+        }
+        Derive::Crowd { id, of, above, exp } => {
+            let p = format!("{path}.of");
+            let Field::Voice { first_voice, data } = t.field(&p, of)?.clone() else {
+                return Err(Error::invalid(
+                    p,
+                    "a crowd is counted across voices; read a per-voice field",
+                ));
+            };
+            // A voice sounds at a step when its value is at or above `above` of the way from the
+            // field's lowest value to its highest, over every voice and the whole record.
+            let all = data.iter().flatten().flatten().copied();
+            let (lo, hi) = all.fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), x| {
+                (a.min(x), b.max(x))
+            });
+            let cut = lo + above * (hi - lo);
+            let n = data.first().map_or(0, Vec::len);
+            let count: Vec<usize> = (0..n)
+                .map(|i| {
+                    data.iter()
+                        .filter(|r| r[i].is_some_and(|x| x >= cut))
+                        .count()
+                })
+                .collect();
+            let out = data
+                .iter()
+                .map(|r| {
+                    (0..n)
+                        .map(|i| {
+                            let d = (count[i].max(1) as f64).powf(*exp);
+                            r[i].map(|x| ((x / d) * 1e9).round() / 1e9)
+                                .filter(|v| v.is_finite())
+                        })
+                        .collect()
+                })
+                .collect();
+            t.fields.insert(
+                id.clone(),
+                Field::Voice {
+                    first_voice,
+                    data: out,
+                },
+            );
+        }
+        Derive::Diff { id, of, lag } => {
+            let f = t.field(&format!("{path}.of"), of)?;
+            let out = map_field(f, |r| {
+                (0..r.len())
+                    .map(|i| Some(r[i]? - r[i.checked_sub(*lag)?]?).filter(|v| v.is_finite()))
+                    .collect()
+            });
+            t.fields.insert(id.clone(), out);
+        }
+        Derive::Affine { id, of, mul, add } => {
+            let f = t.field(&format!("{path}.of"), of)?;
+            let out = map_field(f, |r| {
+                r.iter()
+                    .map(|x| x.map(|x| x * mul + add).filter(|v| v.is_finite()))
+                    .collect()
+            });
+            t.fields.insert(id.clone(), out);
+        }
+        Derive::Crossings {
+            id,
+            of,
+            above,
+            refractory,
+        } => {
+            let f = t.field(&format!("{path}.of"), of)?;
+            let rows: Vec<(Option<usize>, &[Option<f64>])> = match f {
+                Field::Voice { first_voice, data } => data
+                    .iter()
+                    .enumerate()
+                    .map(|(v, r)| (Some(first_voice + v), r.as_slice()))
+                    .collect(),
+                Field::Step(d) => vec![(None, d.as_slice())],
+            };
+            let mut ev = Vec::new();
+            for (voice, r) in rows {
+                let mut last: Option<usize> = None;
+                for i in 1..r.len() {
+                    let (Some(a), Some(b)) = (r[i - 1], r[i]) else {
+                        continue;
+                    };
+                    if a < *above && b >= *above && last.is_none_or(|l| i - l >= *refractory) {
+                        last = Some(i);
+                        ev.push(Event {
+                            step: i,
+                            frac: 0.0,
+                            voice,
+                            fields: BTreeMap::from([("value".to_string(), b)]),
+                        });
+                    }
+                }
+            }
+            ev.sort_by_key(|e| (e.step, e.voice));
+            let owner = match f {
+                Field::Voice { first_voice, data } => (*first_voice, data.len()),
+                Field::Step(_) => (0, 0),
+            };
+            t.events.insert(id.clone(), ev);
+            t.event_meta
+                .insert(id.clone(), (owner, vec!["value".to_string()]));
+        }
+        Derive::Bin { id, events } => {
+            let ev = t.events.get(events).ok_or_else(|| {
+                Error::invalid(
+                    format!("{path}.events"),
+                    format!("no event table {events}; the table has: {}", names(t)),
+                )
+            })?;
+            let mut c = vec![0.0; n];
+            for e in ev {
+                if let Some(x) = c.get_mut(e.step) {
+                    *x += 1.0;
+                }
+            }
+            t.fields
+                .insert(id.clone(), Field::Step(c.into_iter().map(Some).collect()));
+        }
+        Derive::OnDay { id, month, day } => {
+            let md = format!("-{month:02}-{day:02}");
+            let out = t
+                .labels
+                .iter()
+                .map(|l| (l.len() == 10 && l.ends_with(&md)).then_some(1.0))
+                .collect();
+            t.fields.insert(id.clone(), Field::Step(out));
+        }
+        Derive::Measure {
+            id,
+            of,
+            stat: s,
+            min_count,
+        } => {
+            let ms = t.measure.ok_or_else(|| {
+                Error::invalid(path, "a measure step needs take.clock.measure_steps")
+            })?;
+            let f = t.field(&format!("{path}.of"), of)?;
+            let out = map_field(f, |r| {
+                r.chunks(ms)
+                    .flat_map(|c| {
+                        let xs: Vec<f64> = c.iter().flatten().copied().collect();
+                        let need = min_count.map_or(c.len(), |n| n as usize);
+                        let v = if xs.len() >= need {
+                            stat(*s, &xs)
+                        } else {
+                            None
+                        };
+                        std::iter::repeat_n(v, c.len())
+                    })
+                    .collect()
+            });
+            t.fields.insert(id.clone(), out);
+        }
+    }
+    Ok(())
+}
+
+fn ratio(x: Option<f64>, b: Option<f64>, on_zero: Option<[f64; 2]>) -> Option<f64> {
+    let (x, b) = (x?, b?);
+    if b > 0.0 {
+        let r = x / b;
+        r.is_finite().then_some(r)
+    } else {
+        on_zero.map(|[pos, zero]| if x > 0.0 { pos } else { zero })
+    }
+}
+
+/// `range[0] + (range[1] - range[0]) * t`, `t` the value's clamped place in the domain (flipped,
+/// then raised to `curve`, then snapped to `levels`).
+fn bind(b: &Binding, x: f64) -> f64 {
+    let [d0, d1] = b.domain;
+    let [r0, r1] = b.range;
+    let mut u = ((x - d0) / (d1 - d0)).clamp(0.0, 1.0);
+    if b.flip {
+        u = 1.0 - u;
+    }
+    if let Some(c) = b.curve {
+        // Rounded so every target agrees (powf may differ in the last bit).
+        u = (u.powf(c) * 1e9).round() / 1e9;
+    }
+    if let Some(k) = b.levels.filter(|k| *k >= 2) {
+        let k = f64::from(k - 1);
+        u = (u * k).round() / k;
+    }
+    let v = r0 + (r1 - r0) * u;
+    if b.round { v.round() } else { v }
+}
+
+struct Ctx<'a> {
+    t: &'a Table,
+    /// Event fields, read before the table's (an events emitter).
+    ev: Option<&'a BTreeMap<String, f64>>,
+    voice: Option<usize>,
+    step: usize,
+}
+
+impl Ctx<'_> {
+    fn get(&self, name: &str) -> Option<f64> {
+        if let Some(x) = self.ev.and_then(|e| e.get(name)) {
+            return Some(*x);
+        }
+        self.t.at(name, self.voice, self.step)
+    }
+    fn num(&self, n: &Num) -> Option<f64> {
+        match n {
+            Num::Fixed(x) => Some(*x),
+            Num::Bind(b) => self.get(&b.field).map(|x| bind(b, x)),
+        }
+    }
+    fn count(&self, c: &Count) -> Option<u32> {
+        match c {
+            Count::Fixed(k) => Some(*k),
+            Count::Levels(l) => {
+                let x = self.get(&l.field)?;
+                Some(
+                    l.base
+                        .saturating_add(l.edges.iter().filter(|e| x >= **e).count() as u32),
+                )
+            }
+        }
+    }
+    fn holds(&self, p: &Option<Predicate>) -> bool {
+        p.as_ref().is_none_or(|p| p.test(self.get(&p.field)))
+    }
+}
+
+/// The voices a track reads (first, count), or none for a step context (a hold, a kernel).
+type Shape = Option<(usize, usize)>;
+
+fn check_num(t: &Table, path: &str, n: &Option<Num>, shape: Shape) -> Result<(), Error> {
+    if let Some(Num::Bind(b)) = n {
+        t.check_shape(&format!("{path}.bind.field"), &b.field, shape)?;
+    }
+    Ok(())
+}
+fn check_pred(t: &Table, path: &str, p: &Option<Predicate>, shape: Shape) -> Result<(), Error> {
+    if let Some(p) = p {
+        t.check_shape(&format!("{path}.field"), &p.field, shape)?;
+    }
+    Ok(())
+}
+fn check_count(t: &Table, path: &str, c: &Count, shape: Shape) -> Result<(), Error> {
+    if let Count::Levels(l) = c {
+        t.check_shape(&format!("{path}.levels.field"), &l.field, shape)?;
+    }
+    Ok(())
+}
+
+/// Ranks of a run of voices in an order (ties keep the listed order). A voice with no
+/// elevation cannot be ranked by elevation.
+fn order_ranks(voices: &[VoiceInfo], o: Order, path: &str) -> Result<Vec<usize>, Error> {
+    if o == Order::Elevation && voices.iter().any(|v| v.elevation_m.is_none()) {
+        return Err(Error::invalid(
+            path,
+            "a voice has no elevation; order by listed, lon or lat",
+        ));
+    }
+    let key = |v: &VoiceInfo| match o {
+        Order::Listed => 0.0,
+        Order::Elevation => v.elevation_m.unwrap_or(0.0),
+        Order::Lon => v.lon,
+        Order::Lat => v.lat,
+    };
+    Ok(ranks(&voices.iter().map(key).collect::<Vec<_>>()))
+}
+
+fn pans(voices: &[VoiceInfo], p: &Option<Pan>, path: &str) -> Result<Vec<f64>, Error> {
+    let n = voices.len();
+    Ok(match p {
+        None => vec![0.0; n],
+        Some(Pan::Fixed(x)) => vec![*x; n],
+        Some(Pan::Spread(sp)) => order_ranks(voices, sp.order, path)?
+            .into_iter()
+            .map(|r| {
+                if n > 1 {
+                    sp.width * (2.0 * r as f64 / (n - 1) as f64 - 1.0)
+                } else {
+                    0.0
+                }
+            })
+            .collect(),
+    })
+}
+
+/// The scale and root at each step: the take's harmony, or the mode its changes pick.
+fn harmony(take: &Take, t: &Table) -> Result<Vec<(u8, Vec<u8>)>, Error> {
+    let h = &take.harmony;
+    let n = t.labels.len();
+    if !h.progression.is_empty() {
+        // Each block from its step label to the next block's, in step order.
+        let mut out = vec![(h.root_midi, h.scale.clone()); n];
+        let mut last: Option<usize> = None;
+        for (i, c) in h.progression.iter().enumerate() {
+            let p = format!("take.harmony.progression[{i}].from");
+            let at = t
+                .labels
+                .iter()
+                .position(|l| l == &c.from)
+                .ok_or_else(|| Error::invalid(&p, format!("no step is labelled {}", c.from)))?;
+            if last.is_some_and(|q| at <= q) {
+                return Err(Error::invalid(
+                    &p,
+                    "blocks run in step order, one per step at most",
+                ));
+            }
+            last = Some(at);
+            let end = h
+                .progression
+                .get(i + 1)
+                .and_then(|d| t.labels.iter().position(|l| l == &d.from))
+                .unwrap_or(n);
+            let root = (i16::from(h.root_midi) + i16::from(c.root_offset)).clamp(0, 127) as u8;
+            let sc = c.scale.clone().unwrap_or_else(|| h.scale.clone());
+            for x in out.iter_mut().take(end.max(at)).skip(at) {
+                *x = (root, sc.clone());
+            }
+        }
+        return Ok(out);
+    }
+    let Some(ch) = &h.changes else {
+        return Ok(vec![(h.root_midi, h.scale.clone()); n]);
+    };
+    let f = t.step_field("take.harmony.changes.field", &ch.field)?;
+    Ok(f.iter()
+        .map(|x| {
+            let i = x.map_or(0, |x| ch.edges.iter().filter(|e| x >= **e).count());
+            let m = &ch.modes[i];
+            let root = (i16::from(h.root_midi) + i16::from(m.root_offset)).clamp(0, 127) as u8;
+            (root, m.scale.clone())
+        })
+        .collect())
+}
+
+fn shift(midi: u8, semis: i8) -> u8 {
+    (i16::from(midi) + i16::from(semis)).clamp(0, 127) as u8
+}
+
+/// The voices a voice field covers: their score indices and info.
+fn voices_of<'a>(t: &'a Table, path: &str, gate: &str) -> Result<(usize, &'a [VoiceInfo]), Error> {
+    let (fv, data) = t.voice_field(path, gate)?;
+    Ok((fv, &t.voices[fv..fv + data.len()]))
+}
+
+/// The step range the clock plays, by label.
+/// Where the first played step falls in its measure (0 when it starts one), for a take with
+/// measures: the page counts measures from it.
+pub fn measure_place(take: &Take, parts: &[Part]) -> Result<Option<(u32, usize)>, Error> {
+    let Some(k) = take.clock.measure_steps else {
+        return Ok(None);
+    };
+    let (_, play) = table_for(take, parts)?;
+    Ok(Some((k, play.start)))
+}
+
+fn play_range(take: &Take, labels: &[String]) -> Result<std::ops::Range<usize>, Error> {
+    let Some([a, b]) = &take.clock.play else {
+        return Ok(0..labels.len());
+    };
+    let find = |x: &str, p: &str| {
+        labels.iter().position(|l| l == x).ok_or_else(|| {
+            Error::invalid(
+                p,
+                format!(
+                    "no step labelled {x}; steps run {} to {}",
+                    labels.first().map_or("", |s| s.as_str()),
+                    labels.last().map_or("", |s| s.as_str())
+                ),
+            )
+        })
+    };
+    let (i, j) = (
+        find(a, "take.clock.play[0]")?,
+        find(b, "take.clock.play[1]")?,
+    );
+    if j < i {
+        return Err(Error::invalid("take.clock.play", "must run forward"));
+    }
+    Ok(i..j + 1)
+}
+
+/// One part's table, its voice fields from score voice `fv`. Checks the part's lengths, so no
+/// slice can fall outside it.
+fn part_table(p: &Part, fv: usize) -> Result<Table, Error> {
+    let n = p.labels.len();
+    let nv = p.voices.len();
+    let bad = |what: &str| {
+        Error::invalid(
+            "take.shapers",
+            format!("shaper {} made a {what} of the wrong length", p.id),
+        )
+    };
+    let mut t = Table {
+        labels: p.labels.clone(),
+        voices: p.voices.clone(),
+        ..Default::default()
+    };
+    for (k, d) in &p.voice_fields {
+        if d.len() != nv || d.iter().any(|r| r.len() != n) {
+            return Err(bad("voice field"));
+        }
+        t.fields.insert(
+            format!("{}.{k}", p.id),
+            Field::Voice {
+                first_voice: fv,
+                data: d.clone(),
+            },
+        );
+    }
+    for (k, d) in &p.step_fields {
+        if d.len() != n {
+            return Err(bad("step field"));
+        }
+        t.fields
+            .insert(format!("{}.{k}", p.id), Field::Step(d.clone()));
+    }
+    for (k, c) in &p.curves {
+        if c.len() != n {
+            return Err(bad("curve"));
+        }
+        t.curves.insert(format!("{}.{k}", p.id), c.clone());
+    }
+    Ok(t)
+}
+
+/// Merges parts that share the clock (no shaper derive or align): tests and simple takes.
+pub fn table(parts: &[Part]) -> Result<Table, Error> {
+    let mut tabs = Vec::new();
+    let mut fv = 0;
+    for p in parts {
+        tabs.push(part_table(p, fv)?);
+        fv += p.voices.len();
+    }
+    fuse(tabs, &vec![None; parts.len()])
+}
+
+fn date_of(l: &str) -> Option<(i32, u8, u8)> {
+    let b = l.as_bytes();
+    if l.len() != 10 || b[4] != b'-' || b[7] != b'-' {
+        return None;
+    }
+    Some((
+        l[..4].parse().ok()?,
+        l[5..7].parse().ok()?,
+        l[8..].parse().ok()?,
+    ))
+}
+
+/// For each clock step, the step of `part` that lands on it (years onto days).
+fn align_map(
+    clock: &[String],
+    part: &[String],
+    a: &sg_core::take::Align,
+    who: &str,
+) -> Result<Vec<Option<usize>>, Error> {
+    let path = format!("take.shapers.{who}.align");
+    let years: BTreeMap<i32, usize> = part
+        .iter()
+        .enumerate()
+        .map(|(i, l)| {
+            l.parse::<i32>().map(|y| (y, i)).map_err(|_| {
+                Error::invalid(
+                    &path,
+                    "the aligned shaper steps by year (annual onto daily)",
+                )
+            })
+        })
+        .collect::<Result<_, _>>()?;
+    let at =
+        a.at.as_ref()
+            .and_then(|m| Some((m[..2].parse::<u8>().ok()?, m[3..].parse::<u8>().ok()?)));
+    let m0 = a.year_start_month;
+    let mut out = Vec::with_capacity(clock.len());
+    for l in clock {
+        let (y, mo, d) = date_of(l)
+            .ok_or_else(|| Error::invalid(&path, "the clock steps by day (YYYY-MM-DD labels)"))?;
+        let year = if m0 != 1 && mo >= m0 { y + 1 } else { y };
+        let day_ok = a.hold || at == Some((mo, d));
+        out.push(if day_ok {
+            years.get(&year).copied()
+        } else {
+            None
+        });
+    }
+    if out.iter().all(Option::is_none) {
+        return Err(Error::invalid(&path, "the shapers share no year"));
+    }
+    Ok(out)
+}
+
+fn remap(row: &[Option<f64>], map: &[Option<usize>]) -> Vec<Option<f64>> {
+    map.iter().map(|m| m.and_then(|i| row[i])).collect()
+}
+
+/// Fuses per-shaper tables onto the first one's clock. A table with the same steps merges as
+/// is; one with other steps needs its shaper's `align`.
+fn fuse(
+    mut tabs: Vec<Table>,
+    aligns: &[Option<(&sg_core::take::Align, &str)>],
+) -> Result<Table, Error> {
+    if tabs.is_empty() {
+        return Err(Error::invalid("take.shapers", "name at least one shaper"));
+    }
+    let mut t = tabs.remove(0);
+    for (k, o) in tabs.into_iter().enumerate() {
+        let map: Vec<Option<usize>> = match (
+            o.labels == t.labels,
+            aligns.get(k + 1).copied().flatten(),
+        ) {
+            (_, Some((a, who))) => align_map(&t.labels, &o.labels, a, who)?,
+            (true, None) => (0..t.labels.len()).map(Some).collect(),
+            (false, None) => {
+                return Err(Error::invalid(
+                    "take.shapers",
+                    "a shaper steps differently from the clock; give it an align (hold, or at a day)",
+                ));
+            }
+        };
+        t.voices.extend(o.voices);
+        for (name, f) in o.fields {
+            let f = match f {
+                Field::Voice { first_voice, data } => Field::Voice {
+                    first_voice,
+                    data: data.iter().map(|r| remap(r, &map)).collect(),
+                },
+                Field::Step(d) => Field::Step(remap(&d, &map)),
+            };
+            t.fields.insert(name, f);
+        }
+        for (name, c) in o.curves {
+            t.curves.insert(
+                name,
+                map.iter().map(|m| m.and_then(|i| c[i].clone())).collect(),
+            );
+        }
+        for (name, ev) in o.events {
+            // An event lands on the first clock step its step maps to.
+            let moved = ev
+                .into_iter()
+                .filter_map(|e| {
+                    let s = map.iter().position(|m| *m == Some(e.step))?;
+                    Some(Event { step: s, ..e })
+                })
+                .collect();
+            t.events.insert(name, moved);
+        }
+        t.event_meta.extend(o.event_meta);
+    }
+    Ok(t)
+}
+
+/// Compiles a take over its shapers' parts into a score: each shaper's own derive steps on its
+/// own steps, then the fuse onto the clock, then the take's derive steps and its tracks.
+pub fn compile(take: &Take, parts: Vec<Part>) -> Result<Score, Error> {
+    let (t, play) = table_for(take, &parts)?;
+    compile_table(take, &t, play, &parts)
+}
+
+/// One field of a take's table over the steps the clock plays (the studio's layer view):
+/// the step labels, and per voice (global index, values) or one row for a step field.
+pub type FieldView = (Vec<String>, Vec<(Option<usize>, Vec<Option<f64>>)>);
+
+pub fn field_view(take: &Take, parts: &[Part], name: &str) -> Result<FieldView, Error> {
+    let (t, play) = table_for(take, parts)?;
+    let labels = t.labels[play.clone()].to_vec();
+    let rows = match t.field("field", name)? {
+        Field::Voice { first_voice, data } => data
+            .iter()
+            .enumerate()
+            .map(|(v, r)| (Some(first_voice + v), r[play.clone()].to_vec()))
+            .collect(),
+        Field::Step(d) => vec![(None, d[play.clone()].to_vec())],
+    };
+    Ok((labels, rows))
+}
+
+/// A field's name and shape: the first voice and voice count, or None for a step field.
+pub type FieldShape = (String, Option<(usize, usize)>);
+
+/// Every field of a take's table, after its layers: (name, the first voice and voice count of a
+/// voice field, or None for a step field). Intermediate layer steps (`__`) are left out.
+pub fn field_list(take: &Take, parts: &[Part]) -> Result<Vec<FieldShape>, Error> {
+    let (t, _) = table_for(take, parts)?;
+    Ok(t.fields
+        .iter()
+        .filter(|(k, _)| !k.contains("__"))
+        .map(|(k, f)| {
+            let shape = match f {
+                Field::Voice { first_voice, data } => Some((*first_voice, data.len())),
+                Field::Step(_) => None,
+            };
+            (k.clone(), shape)
+        })
+        .collect())
+}
+
+/// The take's table up to its tracks: each shaper's derive, the fuse, the take's derive and its
+/// layers; and the steps the clock plays.
+fn table_for(take: &Take, parts: &[Part]) -> Result<(Table, std::ops::Range<usize>), Error> {
+    take.validate()?;
+    if parts.len() != take.shapers.len() {
+        return Err(Error::invalid("take.shapers", "one part per shaper"));
+    }
+    let mut tabs = Vec::new();
+    let mut fv = 0;
+    for (i, (sh, p)) in take.shapers.iter().zip(parts).enumerate() {
+        let mut pt = part_table(p, fv)?;
+        fv += p.voices.len();
+        let all = 0..pt.labels.len();
+        // A shaper's derive steps read its fields and each other by local id; the results are
+        // named `<shaper>.<id>` once all have run.
+        for (j, d) in sh.derive().iter().enumerate() {
+            derive(&mut pt, d, &format!("take.shapers[{i}].derive[{j}]"), &all)?;
+        }
+        for (j, d) in sh.derive().iter().enumerate() {
+            let local = d.id().to_string();
+            let full = format!("{}.{local}", sh.id());
+            if pt.fields.contains_key(&full) || pt.events.contains_key(&full) {
+                return Err(Error::invalid(
+                    format!("take.shapers[{i}].derive[{j}].id"),
+                    format!("{full} is already one of the shaper's own fields"),
+                ));
+            }
+            if let Some(f) = pt.fields.remove(&local) {
+                pt.fields.insert(full.clone(), f);
+            }
+            if let Some(e) = pt.events.remove(&local) {
+                pt.events.insert(full.clone(), e);
+            }
+            if let Some(m) = pt.event_meta.remove(&local) {
+                pt.event_meta.insert(full, m);
+            }
+        }
+        tabs.push(pt);
+    }
+    let aligns: Vec<_> = take
+        .shapers
+        .iter()
+        .map(|s| s.align().map(|a| (a, s.id())))
+        .collect();
+    let mut t = fuse(tabs, &aligns)?;
+    t.measure = take.clock.measure_steps.map(|k| k as usize);
+    let play = play_range(take, &t.labels)?;
+    for (i, d) in take.derive.iter().enumerate() {
+        derive(&mut t, d, &format!("take.derive[{i}]"), &play)?;
+    }
+    for (i, l) in take.layers.iter().enumerate() {
+        for d in l.derives() {
+            derive(&mut t, &d, &format!("take.layers[{i}]"), &play)?;
+        }
+    }
+    Ok((t, play))
+}
+
+/// Compiles over a ready table (tests and fused tables build their own).
+pub fn compile_table(
+    take: &Take,
+    t: &Table,
+    play: std::ops::Range<usize>,
+    parts: &[Part],
+) -> Result<Score, Error> {
+    if parts.is_empty() || play.end > t.labels.len() || play.start >= play.end {
+        return Err(Error::invalid(
+            "take.clock.play",
+            "the steps to play fall outside the table",
+        ));
+    }
+    let c = &take.clock;
+    let step_s = c.step_seconds;
+    let t0 = |b: usize| c.lead_in_seconds + b as f64 * step_s;
+    // Measures: `ms` steps each, counted from the table's first step, so a play window moves
+    // none of them. A slot belongs to the step it starts in, and only a played step sounds.
+    let ms = c.measure();
+    let measures = play.start / ms..play.end.div_ceil(ms);
+    let tm = |g: usize| c.lead_in_seconds + ((g * ms) as f64 - play.start as f64) * step_s;
+    let step_of = |g: usize, j: usize, slots: f64| {
+        g * ms + ((j as f64 * ms as f64 / slots + 1e-9) as usize).min(ms - 1)
+    };
+    let modes_all = harmony(take, t)?;
+    let unloaded = |tr: &sg_core::take::Track| {
+        tr.layer
+            .as_ref()
+            .is_some_and(|l| take.layers.iter().any(|x| &x.id == l && !x.loaded))
+    };
+    let solo = take.tracks.iter().any(|x| x.strip.solo && !unloaded(x));
+    let mut notes: Vec<Note> = Vec::new();
+    let mut drone: Vec<Drone> = Vec::new();
+    let mut texture: Vec<Texture> = Vec::new();
+    let mut hits: Vec<Hit> = Vec::new();
+    let mut infos = Vec::new();
+    for (ti, tr) in take.tracks.iter().enumerate() {
+        let p = format!("take.tracks[{ti}]");
+        let e = format!("{p}.emitter");
+        // A track whose layer is unloaded is off the lay-down: not compiled at all.
+        // It is still checked, as a muted track is, so loading it again cannot fail.
+        let off = unloaded(tr);
+        // Notes, drones and textures name their track by its place in score.tracks, which skips
+        // unloaded tracks, not by its place in take.tracks.
+        let ci = infos.len();
+        let silent = off || tr.strip.mute || (solo && !tr.strip.solo);
+        let level = tr.strip.level;
+        // Regions: each played step's region, if the track has regions; the track's own
+        // modes, with a region's harmony over its span.
+        let reg_at = regions_at(tr, t, &play, &p)?;
+        let modes: std::borrow::Cow<[(u8, Vec<u8>)]> =
+            if tr.regions.iter().any(|r| r.harmony.is_some()) {
+                let mut m = modes_all.clone();
+                for (b, step) in play.clone().enumerate() {
+                    if let Some(h) = reg_at[b].and_then(|r| tr.regions[r].harmony.as_ref()) {
+                        let root = (i16::from(take.harmony.root_midi) + i16::from(h.root_offset))
+                            .clamp(0, 127) as u8;
+                        m[step] = (root, h.scale.clone());
+                    }
+                }
+                std::borrow::Cow::Owned(m)
+            } else {
+                std::borrow::Cow::Borrowed(&modes_all[..])
+            };
+        let inside =
+            |b: usize| tr.regions.is_empty() || reg_at[b].is_some_and(|r| !tr.regions[r].mute);
+        let mut mine: Vec<Note> = Vec::new();
+        let mut held = 0usize;
+        match &tr.emitter {
+            Emitter::Series(s) => {
+                // A gate with one value per step plays as one voice: it takes the
+                // first voice's place in the score, centred, and reads step fields only.
+                let stepwise = matches!(t.fields.get(&s.gate), Some(Field::Step(_)));
+                let (fv, vs) = if stepwise {
+                    let one = t.voices.get(0..1).ok_or_else(|| {
+                        Error::invalid(
+                            format!("{e}.gate"),
+                            "this take has no voices to play a step field on",
+                        )
+                    })?;
+                    (0, one)
+                } else {
+                    voices_of(t, &format!("{e}.gate"), &s.gate)?
+                };
+                let sh = if stepwise { None } else { Some((fv, vs.len())) };
+                check_pred(t, &format!("{p}.when"), &tr.when, sh)?;
+                check_num(t, &format!("{e}.degree"), &s.degree, sh)?;
+                check_num(t, &format!("{e}.velocity"), &Some(s.velocity.clone()), sh)?;
+                check_num(t, &format!("{e}.bright"), &s.bright, sh)?;
+                check_count(t, &format!("{e}.count"), &s.count, sh)?;
+                check_pred(t, &format!("{e}.walk_down_when"), &s.walk_down_when, sh)?;
+                for (j, v) in s.variants.iter().enumerate() {
+                    check_pred(
+                        t,
+                        &format!("{e}.variants[{j}].when"),
+                        &Some(v.when.clone()),
+                        sh,
+                    )?;
+                }
+                let reg = order_ranks(vs, s.register.order, &format!("{e}.register.order"))?;
+                let pan = pans(vs, &tr.strip.pan, &format!("{p}.strip.pan"))?;
+                let nv = vs.len();
+                let slots = s.sub_steps.max(1.0);
+                let slot = step_s * ms as f64 / slots;
+                // Carry: per voice, the last note struck (its place in `mine`, measure, bar, pitch).
+                let mut last: Vec<Option<(usize, usize, usize, u8)>> = vec![None; nv];
+                for g in measures.clone() {
+                    for v in 0..nv {
+                        let at = |step: usize| Ctx {
+                            t,
+                            ev: None,
+                            voice: Some(fv + v),
+                            step,
+                        };
+                        // The measure's first step says how many notes and which way they walk;
+                        // each slot's own step says whether it sounds, how high and how loud.
+                        let cx = at(g * ms);
+                        let var = s
+                            .variants
+                            .iter()
+                            .find(|x| x.when.test(cx.get(&x.when.field)));
+                        let base = reg[v] * s.register.spacing_degrees as usize;
+                        let Some(k) = var.and_then(|x| x.count).or_else(|| cx.count(&s.count))
+                        else {
+                            continue;
+                        };
+                        let ring = var.and_then(|x| x.ring_slots).unwrap_or(s.ring_slots);
+                        let semis = var.map_or(0, |x| x.semitones);
+                        let kind = var
+                            .and_then(|x| x.kind.clone())
+                            .unwrap_or_else(|| tr.kind.clone());
+                        let falling = s
+                            .walk_down_when
+                            .as_ref()
+                            .is_some_and(|w| w.test(cx.get(&w.field)));
+                        let phase = (reg[v] as f64 / nv.max(1) as f64) * slot * s.stagger;
+                        let k = k as usize;
+                        let mut tied = false;
+                        for j in 0..k {
+                            let step = step_of(g, j, slots);
+                            if !play.contains(&step) {
+                                continue;
+                            }
+                            let b = step - play.start;
+                            let cx = at(step);
+                            if cx.get(&s.gate).is_none() || !cx.holds(&tr.when) {
+                                continue;
+                            }
+                            let off = match (&s.degree, var.is_some_and(|x| x.base_degree_only)) {
+                                // Clamped before the cast: a degree past 127 is above MIDI anyway,
+                                // and a huge one must not wrap differently on wasm32.
+                                (Some(d), false) => match cx.num(d) {
+                                    Some(x) => x.clamp(0.0, 127.0) as usize,
+                                    None => continue,
+                                },
+                                _ => 0,
+                            };
+                            let Some(vel) =
+                                var.and_then(|x| x.velocity).or_else(|| cx.num(&s.velocity))
+                            else {
+                                continue;
+                            };
+                            let (root, scale) = &modes[step];
+                            let walk = if falling { k - 1 - j } else { j };
+                            let midi = shift(degree_midi(*root, scale, base + off + walk), semis);
+                            if s.tie && k == 1 {
+                                tied = true;
+                                if let Some((ix, pg, pb, pm)) = last[v]
+                                    && pg + 1 == g
+                                    && reg_at[pb] == reg_at[b]
+                                    && pm == midi
+                                    && mine[ix].kind == kind
+                                {
+                                    let n = &mut mine[ix];
+                                    n.dur = tm(g) + phase + slot * ring - n.t;
+                                    if s.glide {
+                                        n.levels
+                                            .get_or_insert_with(|| vec![(n.t, n.vel)])
+                                            .push((tm(g) + phase, vel));
+                                    }
+                                    last[v] = Some((ix, g, b, midi));
+                                    continue;
+                                }
+                                last[v] = Some((mine.len(), g, b, midi));
+                            }
+                            mine.push(Note {
+                                t: tm(g) + phase + j as f64 * slot,
+                                dur: slot * ring,
+                                midi,
+                                vel,
+                                pan: pan[v],
+                                voice: fv + v,
+                                bar: b,
+                                kind: kind.clone(),
+                                gain: None,
+                                attack: (s.attack > 0.0).then_some(slot * ring * s.attack),
+                                levels: None,
+                                track: Some(ci),
+                                bright: s.bright.as_ref().and_then(|x| cx.num(x)),
+                            });
+                        }
+                        if !tied {
+                            last[v] = None;
+                        }
+                    }
+                }
+            }
+            Emitter::Pattern(s) => {
+                let (fv, vs) = voices_of(t, &format!("{e}.gate"), &s.gate)?;
+                let sh = Some((fv, vs.len()));
+                check_pred(t, &format!("{p}.when"), &tr.when, sh)?;
+                check_num(t, &format!("{e}.degree"), &s.degree, sh)?;
+                check_num(t, &format!("{e}.velocity"), &Some(s.velocity.clone()), sh)?;
+                check_num(t, &format!("{e}.bright"), &s.bright, sh)?;
+                check_count(t, &format!("{e}.hits"), &s.hits, sh)?;
+                let reg = order_ranks(vs, s.register.order, &format!("{e}.register.order"))?;
+                let pan = pans(vs, &tr.strip.pan, &format!("{p}.strip.pan"))?;
+                let nv = vs.len();
+                let n = s.grid as usize;
+                let slot = step_s * ms as f64 / n as f64;
+                for g in measures.clone() {
+                    for v in 0..nv {
+                        let at = |step: usize| Ctx {
+                            t,
+                            ev: None,
+                            voice: Some(fv + v),
+                            step,
+                        };
+                        let Some(k) = at(g * ms).count(&s.hits) else {
+                            continue;
+                        };
+                        let phase = (reg[v] as f64 / nv.max(1) as f64) * slot * s.stagger;
+                        for i in euclid((k as usize).min(n), n, s.rotate as usize) {
+                            let step = step_of(g, i, n as f64);
+                            if !play.contains(&step) {
+                                continue;
+                            }
+                            let cx = at(step);
+                            if cx.get(&s.gate).is_none() || !cx.holds(&tr.when) {
+                                continue;
+                            }
+                            let Some(vel) = cx.num(&s.velocity) else {
+                                continue;
+                            };
+                            let off = match &s.degree {
+                                Some(d) => match cx.num(d) {
+                                    Some(x) => x.clamp(0.0, 127.0) as usize,
+                                    None => continue,
+                                },
+                                None => 0,
+                            };
+                            let (root, scale) = &modes[step];
+                            mine.push(Note {
+                                t: tm(g) + phase + i as f64 * slot,
+                                dur: slot * s.ring_slots,
+                                midi: degree_midi(
+                                    *root,
+                                    scale,
+                                    reg[v] * s.register.spacing_degrees as usize + off,
+                                ),
+                                vel,
+                                pan: pan[v],
+                                voice: fv + v,
+                                bar: step - play.start,
+                                kind: tr.kind.clone(),
+                                gain: None,
+                                attack: None,
+                                levels: None,
+                                track: Some(ci),
+                                bright: s.bright.as_ref().and_then(|x| cx.num(x)),
+                            });
+                        }
+                    }
+                }
+            }
+            Emitter::Events(s) => {
+                let ev = t.events.get(&s.table).ok_or_else(|| {
+                    Error::invalid(
+                        format!("{e}.table"),
+                        format!("no event table {}; the table has: {}", s.table, names(t)),
+                    )
+                })?;
+                let ((fv, nv), fields) = t
+                    .event_meta
+                    .get(&s.table)
+                    .cloned()
+                    .unwrap_or(((0, 0), vec![]));
+                if nv == 0 && !ev.is_empty() {
+                    return Err(Error::invalid(
+                        format!("{e}.table"),
+                        "this table's events have no voice; an events track plays voice events",
+                    ));
+                }
+                let sh = Some((fv, nv));
+                // A binding reads the event's own fields first, then the table's.
+                let check_ev = |path: String, n: &Option<Num>| -> Result<(), Error> {
+                    match n {
+                        Some(Num::Bind(b)) if fields.contains(&b.field) => Ok(()),
+                        _ => check_num(t, &path, n, sh),
+                    }
+                };
+                check_ev(format!("{e}.velocity"), &Some(s.velocity.clone()))?;
+                check_ev(format!("{e}.degree"), &s.degree)?;
+                check_ev(format!("{e}.bright"), &s.bright)?;
+                if let Some(w) = &tr.when
+                    && !fields.contains(&w.field)
+                {
+                    check_pred(t, &format!("{p}.when"), &tr.when, sh)?;
+                }
+                let vs = &t.voices[fv..fv + nv];
+                let reg = match &s.register {
+                    Some(r) => Some((r, order_ranks(vs, r.order, &format!("{e}.register.order"))?)),
+                    None => None,
+                };
+                let pan = pans(vs, &tr.strip.pan, &format!("{p}.strip.pan"))?;
+                for x in ev {
+                    if !play.contains(&x.step) {
+                        continue;
+                    }
+                    let Some(v) = x.voice.and_then(|v| v.checked_sub(fv)).filter(|v| *v < nv)
+                    else {
+                        continue;
+                    };
+                    let b = x.step - play.start;
+                    let cx = Ctx {
+                        t,
+                        ev: Some(&x.fields),
+                        voice: x.voice,
+                        step: x.step,
+                    };
+                    if !cx.holds(&tr.when) {
+                        continue;
+                    }
+                    let Some(vel) = cx.num(&s.velocity) else {
+                        continue;
+                    };
+                    let base = reg
+                        .as_ref()
+                        .map_or(0, |(r, rk)| rk[v] * r.spacing_degrees as usize);
+                    let off = match &s.degree {
+                        Some(d) => match cx.num(d) {
+                            Some(y) => y.clamp(0.0, 127.0) as usize,
+                            None => continue,
+                        },
+                        None => 0,
+                    };
+                    let (root, scale) = &modes[x.step];
+                    mine.push(Note {
+                        t: t0(b) + x.frac.clamp(0.0, 1.0) * step_s,
+                        dur: s.ring_seconds,
+                        midi: degree_midi(*root, scale, base + off),
+                        vel,
+                        pan: pan[v],
+                        voice: fv + v,
+                        bar: b,
+                        kind: tr.kind.clone(),
+                        gain: None,
+                        attack: None,
+                        levels: None,
+                        track: Some(ci),
+                        bright: s.bright.as_ref().and_then(|y| cx.num(y)),
+                    });
+                }
+            }
+            Emitter::Hold(s) => {
+                if let Some(f) = &s.field {
+                    t.step_field(&format!("{e}.field"), f)?;
+                }
+                check_pred(t, &format!("{p}.when"), &tr.when, None)?;
+                check_num(t, &format!("{e}.level"), &Some(s.level.clone()), None)?;
+                check_num(t, &format!("{e}.bright"), &s.bright, None)?;
+                for (j, v) in s.variants.iter().enumerate() {
+                    check_pred(
+                        t,
+                        &format!("{e}.variants[{j}].when"),
+                        &Some(v.when.clone()),
+                        None,
+                    )?;
+                }
+                if !silent {
+                    for (b, step) in play.clone().enumerate() {
+                        let cx = Ctx {
+                            t,
+                            ev: None,
+                            voice: None,
+                            step,
+                        };
+                        let on = s.field.as_ref().is_none_or(|f| cx.get(f).is_some())
+                            && cx.holds(&tr.when)
+                            && inside(b);
+                        let rlv = reg_at[b].map_or(1.0, |r| tr.regions[r].level);
+                        let (midi, lv) = if on {
+                            let var = s
+                                .variants
+                                .iter()
+                                .find(|x| x.when.test(cx.get(&x.when.field)));
+                            let m = var.and_then(|x| x.midi).unwrap_or(s.midi);
+                            // A following drone moves by the step's root offset.
+                            let shift = if s.follow {
+                                i16::from(modes[step].0) - i16::from(take.harmony.root_midi)
+                            } else {
+                                0
+                            };
+                            (
+                                (i16::from(m) + shift).clamp(0, 127) as u8,
+                                var.and_then(|x| x.level)
+                                    .or_else(|| cx.num(&s.level))
+                                    .unwrap_or(0.0),
+                            )
+                        } else {
+                            (s.midi, 0.0)
+                        };
+                        drone.push(Drone {
+                            t: t0(b),
+                            dur: step_s,
+                            midi,
+                            level: lv * level * rlv,
+                            track: Some(ci),
+                            bright: if on {
+                                s.bright.as_ref().and_then(|x| cx.num(x))
+                            } else {
+                                None
+                            },
+                            // Phase-locked to the first played step.
+                            sway: s
+                                .sway
+                                .filter(|w| w.depth > 0.0)
+                                .map(|w| [f64::from(w.steps) * step_s, w.depth, t0(0)]),
+                        });
+                        held += 1;
+                    }
+                }
+            }
+            Emitter::Drums(d) => {
+                check_pred(t, &format!("{p}.when"), &tr.when, None)?;
+                // Drums read step fields only (one value a step), each with a path.
+                for (k, n) in [
+                    ("accent", &d.accent),
+                    ("decay", &d.decay),
+                    ("chance", &d.chance),
+                    ("tuning", &d.tuning),
+                ] {
+                    if let Some(Num::Bind(b)) = n {
+                        t.step_field(&format!("{e}.{k}.bind.field"), &b.field)?;
+                    }
+                }
+                let mine = drum_hits(d, t, &play, (step_s, &t0, ci), &reg_at, tr, |b| {
+                    !silent && inside(b)
+                });
+                held += mine.len();
+                hits.extend(mine.into_iter().map(|mut h| {
+                    let g = h.gain.unwrap_or(1.0) * level;
+                    h.gain = (g != 1.0).then_some(g);
+                    h
+                }));
+            }
+            Emitter::Kernel(k) => {
+                check_pred(t, &format!("{p}.when"), &tr.when, None)?;
+                // Run even when silent, so a muted kernel's params are checked now, not on unmute.
+                let mut tex = Vec::new();
+                let n = kernel(k, t, &play, &e, ci, (c, &tr.when, &modes[..]), &mut tex)?;
+                tex.retain(|x| inside(x.bar));
+                // A region's level scales its span's envelope.
+                for x in &mut tex {
+                    if let Some(r) = reg_at[x.bar].map(|r| tr.regions[r].level)
+                        && r != 1.0
+                    {
+                        for v in x.env.iter_mut().flatten() {
+                            *v = (*v * r).min(1.0);
+                        }
+                    }
+                }
+                let n = if tr.regions.is_empty() { n } else { tex.len() };
+                if !silent {
+                    held += n;
+                    texture.extend(tex);
+                }
+            }
+        }
+        if !tr.regions.is_empty() {
+            mine.retain(|n| inside(n.bar));
+            for n in &mut mine {
+                if let Some(r) = reg_at[n.bar].map(|r| &tr.regions[r]) {
+                    if let Some(k) = &r.kind {
+                        n.kind = k.clone();
+                    }
+                    if r.level != 1.0 {
+                        n.gain = Some(r.level);
+                    }
+                }
+            }
+        }
+        if let Some(cap) = &tr.cap {
+            mine = apply_cap(mine, cap);
+        }
+        if silent {
+            mine.clear();
+        }
+        // The strip level is a fader after the velocity law (level 0 still sounded at
+        // the law's floor when it scaled velocity), so a note's velocity stays the data's.
+        if level != 1.0 {
+            for n in &mut mine {
+                n.gain = Some(level * n.gain.unwrap_or(1.0));
+            }
+        }
+        if off {
+            continue;
+        }
+        infos.push(TrackInfo {
+            id: tr.id.clone(),
+            name: tr.name.clone(),
+            kind: tr.kind.clone(),
+            emitter: tr.emitter.name(),
+            domain: match tr.emitter.domain() {
+                sg_core::take::Domain::CalendarGrid => "calendar_grid",
+                sg_core::take::Domain::EventStream => "event_stream",
+            },
+            level,
+            mute: tr.strip.mute,
+            solo: tr.strip.solo,
+            events: mine.len() + held,
+        });
+        notes.extend(mine);
+    }
+    // Stable: equal times keep track, then voice, order.
+    notes.sort_by(|a, b| a.t.total_cmp(&b.t));
+    // Held layers too: a transport finds them by time; stable, so one track's
+    // order is unchanged.
+    drone.sort_by(|a, b| a.t.total_cmp(&b.t));
+    texture.sort_by(|a, b| a.t.total_cmp(&b.t));
+    let bs = &take.bars;
+    let (vfv, vdata) = t.voice_field("take.bars.values", &bs.values)?;
+    let (cfv, cdata) = t.voice_field("take.bars.coverage", &bs.coverage)?;
+    // Coverage and baselines speak for the same voices as the values.
+    let same = |path: &str, fv: usize, n: usize| {
+        if fv == vfv && n == vdata.len() {
+            Ok(())
+        } else {
+            Err(Error::invalid(
+                path,
+                "must cover the same voices as take.bars.values",
+            ))
+        }
+    };
+    same("take.bars.coverage", cfv, cdata.len())?;
+    let summary = match &bs.summary {
+        Some(f) => Some(t.step_field("take.bars.summary", f)?),
+        None => None,
+    };
+    let nvoices = t.voices.len();
+    let bars: Vec<Bar> = play
+        .clone()
+        .enumerate()
+        .map(|(b, step)| {
+            let mut values = vec![None; nvoices];
+            for (v, row) in vdata.iter().enumerate() {
+                values[vfv + v] = row[step];
+            }
+            Bar {
+                index: b,
+                label: t.labels[step].clone(),
+                t: t0(b),
+                dur: step_s,
+                values,
+                coverage: cdata.iter().filter(|r| r[step].is_some()).count(),
+                summary: summary.and_then(|s| s[step]),
+            }
+        })
+        .collect();
+    let baselines = match &bs.baselines {
+        Some(f) => {
+            let (fv, data) = t.voice_field("take.bars.baselines", f)?;
+            same("take.bars.baselines", fv, data.len())?;
+            let mut out = vec![None; nvoices];
+            for (v, row) in data.iter().enumerate() {
+                out[fv + v] = row.iter().flatten().next().copied();
+            }
+            out
+        }
+        None => vec![None; nvoices],
+    };
+    let mut piece = serde_json::Map::new();
+    for p in parts {
+        // The first shaper's words win a clash: its voice arrays are the ones
+        // indexed from voice 0. A later shaper's arrays are not yet shifted to its voices.
+        for (k, v) in &p.piece {
+            piece.entry(k.clone()).or_insert_with(|| v.clone());
+        }
+    }
+    for (k, f) in &take.exhibit {
+        let path = format!("take.exhibit.{k}");
+        let v = match t.field(&path, f)? {
+            Field::Step(d) => json!(play.clone().map(|i| d[i]).collect::<Vec<_>>()),
+            Field::Voice { first_voice, data } => json!(
+                play.clone()
+                    .map(|i| {
+                        let mut row = vec![None; nvoices];
+                        for (v, r) in data.iter().enumerate() {
+                            row[first_voice + v] = r[i];
+                        }
+                        row
+                    })
+                    .collect::<Vec<_>>()
+            ),
+        };
+        piece.insert(k.clone(), v);
+    }
+    piece.insert(
+        "take".into(),
+        json!({"id": take.id, "title": take.title, "origin": take.origin}),
+    );
+    let first = &parts[0];
+    let words = take.words.clone().unwrap_or(sg_core::take::Words {
+        value: None,
+        summary: None,
+        voice_noun: None,
+    });
+    let last = notes.iter().map(|n| n.t + n.dur).fold(0.0, f64::max);
+    let duration = (c.lead_in_seconds + bars.len() as f64 * step_s).max(last) + 3.0;
+    let mut sources = BTreeMap::new();
+    for p in parts {
+        sources.extend(p.sources.clone());
+    }
+    Ok(Score {
+        schema: SCHEMA_TAKE,
+        plan_kind: first.plan_kind,
+        value_words: words.value.unwrap_or_else(|| first.value_words.clone()),
+        summary_words: words.summary.unwrap_or_else(|| first.summary_words.clone()),
+        voice_noun: words.voice_noun.unwrap_or_else(|| first.voice_noun.clone()),
+        voices: t.voices.clone(),
+        baselines,
+        lead_in_seconds: c.lead_in_seconds,
+        duration,
+        bars,
+        notes,
+        drone,
+        texture,
+        hits: {
+            hits.sort_by(|a, b| a.t.total_cmp(&b.t));
+            hits
+        },
+        sources,
+        engine_version: env!("CARGO_PKG_VERSION"),
+        piece: Value::Object(piece),
+        tracks: infos,
+        bar_voices: (vdata.len() != t.voices.len()).then_some([vfv, vdata.len()]),
+    })
+}
+
+/// The hit positions of k evenly spread hits on n slots, rotated (Euclidean rhythm).
+pub fn euclid(k: usize, n: usize, rotate: usize) -> Vec<usize> {
+    if n == 0 || k == 0 {
+        return vec![];
+    }
+    let mut v: Vec<usize> = (0..n)
+        .filter(|i| (i * k) % n < k)
+        .map(|i| (i + rotate % n) % n)
+        .collect();
+    v.sort_unstable();
+    v
+}
+
+fn apply_cap(mut notes: Vec<Note>, cap: &sg_core::take::Cap) -> Vec<Note> {
+    notes.sort_by(|a, b| a.t.total_cmp(&b.t));
+    let mut last: BTreeMap<usize, f64> = BTreeMap::new();
+    let mut per: BTreeMap<(usize, usize), u32> = BTreeMap::new();
+    notes
+        .into_iter()
+        .filter(|n| {
+            let key = if cap.per_voice { n.voice } else { usize::MAX };
+            if last
+                .get(&key)
+                .is_some_and(|l| n.t - l + 1e-9 < cap.min_gap_seconds)
+            {
+                return false;
+            }
+            if let Some(m) = cap.max_per_step {
+                let c = per.entry((n.bar, key)).or_default();
+                if *c >= m {
+                    return false;
+                }
+                *c += 1;
+            }
+            last.insert(key, n.t);
+            true
+        })
+        .collect()
+}
+
+/// A 32-bit integer hash: the same take always draws the same hits.
+fn mix(mut h: u32, parts: &[u32]) -> u32 {
+    for &x in parts {
+        h ^= x.wrapping_mul(0x9e37_79b9);
+        h = h.rotate_left(13).wrapping_mul(0x85eb_ca6b);
+        h ^= h >> 16;
+        h = h.wrapping_mul(0xc2b2_ae35);
+        h ^= h >> 13;
+    }
+    h
+}
+
+fn fnv1a(s: &str) -> u32 {
+    s.bytes().fold(0x811c_9dc5_u32, |h, b| {
+        (h ^ u32::from(b)).wrapping_mul(0x0100_0193)
+    })
+}
+
+/// The hits of a drum track over the played steps: the pattern repeats from the first
+/// played step (from a region's first step inside a region); a cell reads the step it starts on;
+/// a bound channel with no value at that step drops the hit (a gap is silence).
+fn drum_hits(
+    d: &sg_core::take::Drums,
+    t: &Table,
+    play: &std::ops::Range<usize>,
+    (step_s, t0, ci): (f64, &dyn Fn(usize) -> f64, usize),
+    reg_at: &[Option<usize>],
+    tr: &sg_core::take::Track,
+    on: impl Fn(usize) -> bool,
+) -> Vec<Hit> {
+    use sg_core::take::Cell;
+    let mut out = Vec::new();
+    let (per, every) = match d.cell {
+        Cell::Steps(n) => (1u32, n.max(1)),
+        Cell::PerStep(n) => (n.max(1), 1u32),
+    };
+    let len = d.length.max(1) as u64;
+    let mut rel = 0u64; // steps since the pattern last restarted
+    for (b, step) in play.clone().enumerate() {
+        if b > 0 && reg_at[b] != reg_at[b - 1] {
+            rel = 0;
+        }
+        let here = rel;
+        rel += 1;
+        if !on(b) || !here.is_multiple_of(u64::from(every)) {
+            continue;
+        }
+        let cx = Ctx {
+            t,
+            ev: None,
+            voice: None,
+            step,
+        };
+        if !cx.holds(&tr.when) {
+            continue;
+        }
+        let val = |n: &Option<Num>, rest: f64| match n {
+            None => Some(rest),
+            Some(n) => cx.num(n),
+        };
+        let (Some(accent), Some(decay), Some(chance), Some(tune)) = (
+            val(&d.accent, -6.0),
+            val(&d.decay, 0.15),
+            val(&d.chance, 1.0),
+            val(&d.tuning, 0.0),
+        ) else {
+            continue;
+        };
+        let rlv = reg_at[b].map_or(1.0, |r| tr.regions[r].level);
+        for sub in 0..per {
+            let cell = here / u64::from(every) * u64::from(per) + u64::from(sub);
+            let j = (cell % len) as usize;
+            for r in d.rows.iter().filter(|r| !r.mute) {
+                let c = r.steps.as_bytes().get(j).copied().unwrap_or(b'.');
+                if c == b'.' {
+                    continue;
+                }
+                let u = f64::from(mix(d.seed, &[fnv1a(&r.id), step as u32, sub])) / 4_294_967_296.0;
+                if c != b'X' && u >= chance {
+                    continue;
+                }
+                let db = (accent + if c == b'X' { 6.0 } else { 0.0 } + r.level_db).min(6.0);
+                out.push(Hit {
+                    t: t0(b) + f64::from(sub) * step_s / f64::from(per),
+                    drum: r.drum,
+                    // Rounded to 1e-9: wasm and native powf can differ in the last bit (parity check).
+                    amp: (10f64.powf(db / 20.0) * 1e9).round() / 1e9,
+                    decay: decay.clamp(0.02, 1.0),
+                    tune: tune.round().clamp(-12.0, 12.0),
+                    pan: r.pan,
+                    bar: b,
+                    track: Some(ci),
+                    row: r.id.clone(),
+                    gain: (rlv != 1.0).then_some(rlv),
+                });
+            }
+        }
+    }
+    out
+}
+
+/// Each played step's region (its index in `tr.regions`), checked: labels exist, each region
+/// runs forward, and regions are in step order without overlap.
+fn regions_at(
+    tr: &sg_core::take::Track,
+    t: &Table,
+    play: &std::ops::Range<usize>,
+    p: &str,
+) -> Result<Vec<Option<usize>>, Error> {
+    let mut out = vec![None; play.len()];
+    let mut prev: Option<usize> = None;
+    for (j, r) in tr.regions.iter().enumerate() {
+        let q = format!("{p}.regions[{j}]");
+        let at = |l: &str, k: &str| {
+            t.labels.iter().position(|x| x == l).ok_or_else(|| {
+                Error::invalid(format!("{q}.{k}"), format!("no step is labelled {l}"))
+            })
+        };
+        let (a, z) = (at(&r.from, "from")?, at(&r.to, "to")?);
+        if z < a {
+            return Err(Error::invalid(&q, "a region ends at or after its start"));
+        }
+        if prev.is_some_and(|e| a <= e) {
+            return Err(Error::invalid(
+                &q,
+                "regions run in step order without overlap",
+            ));
+        }
+        prev = Some(z);
+        for (b, step) in play.clone().enumerate() {
+            if (a..=z).contains(&step) {
+                out[b] = Some(j);
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// What a kernel reads besides its table: the clock, the track's gate and each step's mode.
+type KernelCx<'a> = (
+    &'a sg_core::take::Clock,
+    &'a Option<Predicate>,
+    &'a [(u8, Vec<u8>)],
+);
+
+/// The kernel table's code. Each kernel reads typed parameters and returns its event count.
+fn kernel(
+    k: &sg_core::take::Kernel,
+    t: &Table,
+    play: &std::ops::Range<usize>,
+    path: &str,
+    ti: usize,
+    (c, when, modes): KernelCx,
+    out: &mut Vec<Texture>,
+) -> Result<usize, Error> {
+    let step_s = c.step_seconds;
+    let t0 = |b: usize| c.lead_in_seconds + b as f64 * step_s;
+    match k.kernel.as_str() {
+        "pillow_texture" => {
+            #[derive(serde::Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct P {
+                curve: String,
+                #[serde(default = "pts")]
+                points: usize,
+                #[serde(default)]
+                degree: Option<usize>,
+            }
+            fn pts() -> usize {
+                48
+            }
+            let p: P = sg_core::error::body(&format!("{path}.params"), &k.params)?;
+            if !(2..=1024).contains(&p.points) {
+                return Err(Error::invalid(
+                    format!("{path}.params.points"),
+                    "must be 2 to 1024",
+                ));
+            }
+            if p.degree.is_some_and(|d| d > 48) {
+                return Err(Error::invalid(
+                    format!("{path}.params.degree"),
+                    "must be 0 to 48",
+                ));
+            }
+            let curves = t.curves.get(&p.curve).ok_or_else(|| {
+                Error::invalid(
+                    format!("{path}.params.curve"),
+                    format!(
+                        "no curve {}; curves: {}",
+                        p.curve,
+                        t.curves.keys().cloned().collect::<Vec<_>>().join(", ")
+                    ),
+                )
+            })?;
+            let tex_max = play
+                .clone()
+                .filter_map(|i| curves[i].as_ref())
+                .flat_map(|c| c.iter().copied())
+                .filter(|x| x.is_finite())
+                .fold(0.0f32, f32::max);
+            let n0 = out.len();
+            let n = p.points.max(2);
+            for (b, step) in play.clone().enumerate() {
+                let cx = Ctx {
+                    t,
+                    ev: None,
+                    voice: None,
+                    step,
+                };
+                if !cx.holds(when) {
+                    continue;
+                }
+                let Some(curve) = curves[step]
+                    .as_ref()
+                    .filter(|c| c.iter().any(|x| x.is_finite()))
+                else {
+                    continue;
+                };
+                let env = (0..n)
+                    .map(|i| {
+                        let x = curve[i * (curve.len() - 1) / (n - 1)];
+                        (x.is_finite() && tex_max > 0.0)
+                            .then(|| f32_dec((x / tex_max).clamp(0.0, 1.0)))
+                    })
+                    .collect();
+                out.push(Texture {
+                    t: t0(b),
+                    dur: step_s,
+                    bar: b,
+                    env,
+                    track: Some(ti),
+                    midi: p.degree.map(|d| {
+                        let (root, scale) = &modes[step];
+                        degree_midi(*root, scale, d)
+                    }),
+                });
+            }
+            Ok(out.len() - n0)
+        }
+        other => Err(Error::invalid(
+            format!("{path}.kernel"),
+            format!("kernel {other} is not built"),
+        )),
+    }
+}
+
+#[cfg(test)]
+mod tests;

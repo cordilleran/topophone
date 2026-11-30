@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Roll</title>
+<!-- The roll (one template for scripts/roll.py and the studio's export, 11-28):
+     one file that plays from disk with nothing fetched. Every marker (a name in capitals between double at-signs) is
+     filled once, in a single pass, with JSON whose < and > are escaped. -->
+<style>
+:root { color-scheme: dark light; --bg: #0f1820; --ink: #e8edf2; --mute: #9aa8b5; --line: #2a3a48; --accent: #e8a04a; }
+@media (prefers-color-scheme: light) { :root { --bg: #fbfaf7; --ink: #1d2730; --mute: #55636f; --line: #d5dbe0; --accent: #a65f00; } }
+body { background: var(--bg); color: var(--ink); font: 1.05rem/1.55 "Noto Serif", Georgia, serif; max-width: 52rem; margin: 2rem auto; padding: 0 1.2rem; }
+h1 { font-size: 1.9rem; line-height: 1.2; margin: 0.2rem 0 0.8rem; }
+.kicker { font: 0.78rem "DejaVu Sans Mono", monospace; letter-spacing: 0.12em; color: var(--accent); text-transform: uppercase; }
+.note { color: var(--mute); font: 0.88rem/1.45 "Noto Sans", sans-serif; }
+#transport { display: flex; flex-wrap: wrap; gap: 0.7rem 1rem; align-items: center; padding: 0.8rem 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); font: 0.95rem "DejaVu Sans", sans-serif; }
+button { font: inherit; padding: 0.35rem 0.9rem; background: transparent; color: var(--ink); border: 1px solid var(--line); border-radius: 4px; cursor: pointer; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+#seek { width: 16rem; }
+#words { font: 1rem/1.5 "Noto Sans", sans-serif; min-height: 3em; }
+svg { width: 100%; height: auto; margin: 0.6rem 0; }
+.lab { fill: var(--ink); font: 12px "DejaVu Sans", sans-serif; }
+.tick { fill: var(--mute); font: 11px "DejaVu Sans", sans-serif; }
+.base { stroke: var(--line); stroke-width: 1; }
+.ln { fill: none; stroke: #6aa9d8; stroke-width: 1.5; }
+.dot { fill: #6aa9d8; }
+.cur { stroke: var(--accent); stroke-width: 1.5; }
+</style>
+</head>
+<body>
+<p class="kicker">Topophone · roll</p>
+<h1 id="title"></h1>
+<p id="lede"></p>
+<p class="note" id="version"></p>
+<section id="transport" aria-label="Playback">
+  <button id="play" type="button">Play</button>
+  <label>Step <input id="seek" type="range" min="0" max="0" step="1" value="0"> <output id="seekout"></output></label>
+</section>
+<p id="words" aria-live="polite"></p>
+<h2 class="kicker">What you hear</h2>
+<ul id="legend"></ul>
+<svg id="chart" role="img" aria-labelledby="charttitle"><title id="charttitle"></title></svg>
+<p class="note" id="credits"></p>
+<p class="note" id="made"></p>
+<script type="application/json" id="score">@@SCORE@@</script>
+<script type="application/json" id="words-data">@@WORDS@@</script>
+<script type="application/json" id="render">@@RENDER@@</script>
+<script type="application/json" id="assets">@@ASSETS@@</script>
+<script type="application/json" id="take">@@TAKE@@</script>
+<script type="application/json" id="meta">@@META@@</script>
+<script>
+@@ENGINE@@
+const $ = (id) => document.getElementById(id);
+const SCORE = JSON.parse($("score").textContent), WORDS = JSON.parse($("words-data").textContent), META = JSON.parse($("meta").textContent);
+for (const k of ["notes", "drone", "texture", "voices", "bars"]) SCORE[k] ||= [];
+const RENDER = checkRender(JSON.parse($("render").textContent));
+document.title = `${META.title} · roll`;
+$("title").textContent = META.title; $("lede").textContent = META.lede || "";
+$("version").textContent = `Version: ${META.version}. This file plays on its own, from disk, with nothing fetched.`;
+$("credits").textContent = META.credits || ""; $("made").textContent = META.made || "";
+for (const l of META.legend || []) { const li = document.createElement("li"); li.textContent = l; $("legend").append(li); }
+$("seek").max = String(SCORE.bars.length - 1);
+
+// A static chart: one small panel per voice the bars speak for, values over the steps.
+const NS = "http://www.w3.org/2000/svg", W = 760, PH = 92, L = 12, R_ = 12, T_ = 8;
+const svgEl = (tag, a, text) => { const n = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(a)) n.setAttribute(k, v); if (text != null) n.textContent = text; $("chart").append(n); return n; };
+(function chart() {
+  const bv = SCORE.bar_voices || [0, SCORE.voices.length], n = SCORE.bars.length;
+  const x = (i) => L + (W - L - R_) * (i / Math.max(1, n - 1));
+  const units = (String(SCORE.value_words || "").split(", ").slice(1).join(", "));
+  for (let row = 0; row < bv[1]; row++) {
+    const k = bv[0] + row, y0 = T_ + row * PH;
+    const vals = SCORE.bars.map((b) => (k < (b.values || []).length ? b.values[k] : null));
+    const got = vals.filter((v) => v != null);
+    svgEl("text", { x: L, y: y0 + 12, class: "lab" }, SCORE.voices[k]?.name ?? "");
+    svgEl("line", { x1: L, x2: W - R_, y1: y0 + PH - 16, y2: y0 + PH - 16, class: "base" });
+    if (!got.length) { svgEl("text", { x: L, y: y0 + PH / 2, class: "lab" }, "no values"); continue; }
+    const lo = Math.min(...got), hi = Math.max(...got);
+    const y = (v) => y0 + PH - 16 - (PH - 36) * (hi > lo ? (v - lo) / (hi - lo) : 0.5);
+    let run = [];
+    const flush = () => { if (run.length > 1) svgEl("polyline", { points: run.join(" "), class: "ln" }); else if (run.length === 1) { const [cx, cy] = run[0].split(","); svgEl("circle", { cx, cy, r: 2, class: "dot" }); } run = []; };
+    vals.forEach((v, i) => { if (v == null) flush(); else run.push(`${x(i).toFixed(1)},${y(v).toFixed(1)}`); });
+    flush();
+    const fmt = (v) => Number(v.toPrecision(3)).toString();
+    svgEl("text", { x: W - R_, y: y0 + 12, "text-anchor": "end", class: "tick" }, `${fmt(hi)}${units ? ` ${units}` : ""}`);
+    svgEl("text", { x: W - R_, y: y0 + PH - 20, "text-anchor": "end", class: "tick" }, fmt(lo));
+  }
+  const H = T_ + bv[1] * PH + 22, lab0 = SCORE.bars[0]?.label ?? "", lab1 = SCORE.bars[n - 1]?.label ?? "";
+  $("chart").setAttribute("viewBox", `0 0 ${W} ${H}`);
+  $("charttitle").textContent = `${SCORE.value_words || "Values"} for each ${SCORE.voice_noun || "voice"}, ${lab0} to ${lab1}; each panel has its own scale.`;
+  svgEl("text", { x: L, y: H - 6, class: "tick" }, lab0);
+  svgEl("text", { x: W - R_, y: H - 6, "text-anchor": "end", class: "tick" }, lab1);
+  svgEl("line", { id: "cursor", x1: L, x2: L, y1: T_, y2: H - 22, class: "cur" });
+})();
+
+// The wasm session's transport, in a few lines: what starts in [t0, t1), by binary search.
+const starts = (v, t0, t1) => { const p = (t) => { let a = 0, b = v.length; while (a < b) { const m = (a + b) >> 1; if (v[m].t < t) a = m + 1; else b = m; } return a; }; const out = []; for (let i = p(t0), j = p(t1); i < j; i++) out.push(i); return out; };
+const TR = { events: (t0, t1) => JSON.stringify(t1 > t0 ? { notes: starts(SCORE.notes, t0, t1), drone: starts(SCORE.drone, t0, t1), texture: starts(SCORE.texture, t0, t1), bars: starts(SCORE.bars, t0, t1) } : { notes: [], drone: [], texture: [], bars: [] }) };
+let CTX = null, PLAYER = null, last = -1, idleT = 0;
+const barAt = (t) => { let i = 0; while (i + 1 < SCORE.bars.length && SCORE.bars[i + 1].t <= t) i++; return i; };
+function show(i, speak) {
+  $("seek").value = String(i); $("seekout").textContent = SCORE.bars[i].label;
+  const cx = L + (W - L - R_) * (i / Math.max(1, SCORE.bars.length - 1));
+  $("cursor").setAttribute("x1", cx); $("cursor").setAttribute("x2", cx);
+  if (speak) $("words").textContent = WORDS[i];
+}
+async function ready() {
+  if (PLAYER) return;
+  CTX = new AudioContext();
+  const assets = await loadAssets(CTX);
+  const g = new Graph(CTX, assets, SCORE.voices.length, RENDER);
+  PLAYER = new Player(g, SCORE, TR);
+  PLAYER.offset = idleT; // a seek made before the first play
+  PLAYER.onEnd = () => ($("play").textContent = "Play");
+}
+$("play").addEventListener("click", async () => {
+  $("play").disabled = true;
+  try {
+    await ready(); if (CTX.state === "suspended") await CTX.resume();
+    if (PLAYER.playing) { PLAYER.stop(); $("play").textContent = "Play"; show(barAt(PLAYER.offset), true); }
+    else { if (PLAYER.offset >= SCORE.duration - 3) PLAYER.offset = 0; PLAYER.start(); $("play").textContent = "Pause"; }
+  } catch (e) { $("words").textContent = "Could not play: " + e.message; }
+  $("play").disabled = false;
+});
+$("seek").addEventListener("input", () => {
+  const i = Number($("seek").value), t = SCORE.bars[i].t;
+  if (PLAYER?.playing) { PLAYER.stop(); PLAYER.start(t); } else if (PLAYER) PLAYER.offset = t; else idleT = t;
+  show(i, !PLAYER?.playing);
+});
+(function tick() { if (PLAYER?.playing) { const i = barAt(PLAYER.now()); if (i !== last) { last = i; show(i, false); } } requestAnimationFrame(tick); })();
+show(0, true);
+window.__roll = { ready: async () => { await ready(); return true; }, bars: SCORE.bars.length, notes: SCORE.notes.length, kinds: Object.keys(JSON.parse($("assets").textContent).zones), words: (i) => WORDS[i] };
+</script>
+</body>
+</html>

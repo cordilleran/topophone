@@ -1,0 +1,32 @@
+# The SonificationGIS workbench and studio. It grew from the Snow Course spike.
+# sg-core: types and validation (CF time, plans, specs, project). sg-timeseries: statistics.
+# sg-score: pieces, cast check, chart compile, transport. sg-engine: Session and command registry.
+# sg-cli: native surface (terrio reads). sg-web: the page's surface (WebAssembly).
+[workspace]
+resolver = "3"
+members = ["crates/sg-core", "crates/sg-timeseries", "crates/sg-score", "crates/sg-engine", "crates/sg-cli", "crates/sg-web"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+rust-version = "1.99"
+publish = false
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+# float_roundtrip: exact float parsing, so x86_64 (CLI) and wasm32 (page) read the same numbers.
+serde_json = { version = "1", features = ["float_roundtrip"] }
+# Pinned to wasm-bindgen-cli 0.2.129 (docs/dev/BUILDING.md): the two must match exactly.
+wasm-bindgen = "=0.2.129"
+# terrio v0.10.0, the commit Customs reviewed on 11-28 (92be754d). Multidim reads only.
+terrio = { git = "https://github.com/opengeos/terrio", rev = "92be754da2fc941261df120849d45e2bc30d7c18", default-features = false, features = ["netcdf-hdf5", "zarr"] }
+
+[profile.release]
+opt-level = 3
+
+[profile.wasm-release]
+inherits = "release"
+opt-level = "s"
+lto = "fat"
+codegen-units = 1

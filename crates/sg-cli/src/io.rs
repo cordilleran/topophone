@@ -1,0 +1,235 @@
+//! Native reads through terrio's multidim layer (netCDF/HDF5, Zarr), and the small JSON source
+//! format for fixtures. The engine never reads a file: this module does, and hands the arrays in.
+use sg_core::source::{DType, Site, SourceDescriptor, VariableDesc};
+use sg_engine::{ArrayData, Arrays};
+use std::collections::BTreeMap;
+use terrio::DataType;
+use terrio::multidim::{self, Buffer};
+
+fn f64s(b: &Buffer) -> Result<Vec<f64>, String> {
+    let w = match b.data_type {
+        DataType::F64 | DataType::I64 | DataType::U64 => 8,
+        DataType::F32 | DataType::I32 | DataType::U32 => 4,
+        other => return Err(format!("unsupported type {other:?}")),
+    };
+    Ok(b.bytes
+        .chunks_exact(w)
+        .map(|c| match b.data_type {
+            DataType::F64 => f64::from_le_bytes(c.try_into().unwrap()),
+            DataType::I64 => i64::from_le_bytes(c.try_into().unwrap()) as f64,
+            DataType::U64 => u64::from_le_bytes(c.try_into().unwrap()) as f64,
+            DataType::F32 => f32::from_le_bytes(c.try_into().unwrap()) as f64,
+            DataType::I32 => i32::from_le_bytes(c.try_into().unwrap()) as f64,
+            _ => u32::from_le_bytes(c.try_into().unwrap()) as f64,
+        })
+        .collect())
+}
+
+pub struct Data {
+    pub units: String,
+    pub calendar: String,
+    pub snw: Vec<Vec<f32>>,
+    pub fill: Option<f32>,
+}
+
+pub fn read(path: &str) -> Result<Data, String> {
+    let ds = multidim::open(path).map_err(|e| format!("terrio open {path}: {e}"))?;
+    let time = ds.array("time").map_err(|e| e.to_string())?;
+    let attr = |k: &str| {
+        time.info
+            .attributes
+            .get(k)
+            .and_then(|v| v.as_str())
+            .map(str::to_string)
+    };
+    let units = attr("units").ok_or("time has no units attribute")?;
+    let calendar = attr("calendar").unwrap_or_else(|| "standard".into());
+    let t = f64s(&time.read().map_err(|e| e.to_string())?)?;
+    let snw = ds.array("snw").map_err(|e| e.to_string())?;
+    let dims: Vec<String> = snw.info.dimensions.iter().map(|d| d.name.clone()).collect();
+    if dims.last().map(String::as_str) != Some("time") {
+        return Err(format!("snw dims {dims:?}: expected time last"));
+    }
+    if snw.info.data_type != DataType::F32 {
+        return Err(format!("snw is {:?}, expected Float32", snw.info.data_type));
+    }
+    let fill = snw
+        .info
+        .attributes
+        .get("_FillValue")
+        .and_then(|v| {
+            v.as_f64()
+                .or_else(|| v.as_str().and_then(|s| s.parse().ok()))
+        })
+        .map(|f| f as f32);
+    let buf = snw.read().map_err(|e| e.to_string())?;
+    let nt = t.len();
+    if nt == 0 {
+        return Err("time axis is empty".into());
+    }
+    let all: Vec<f32> = buf
+        .bytes
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|c| f32::from_le_bytes(*c))
+        .collect();
+    if !all.len().is_multiple_of(nt) {
+        return Err("snw length is not a multiple of time".into());
+    }
+    Ok(Data {
+        units,
+        calendar,
+        snw: all.chunks(nt).map(<[f32]>::to_vec).collect(),
+        fill,
+    })
+}
+
+fn attr_string(v: &serde_json::Value) -> Option<String> {
+    match v {
+        serde_json::Value::String(s) => Some(s.clone()),
+        serde_json::Value::Number(n) => Some(n.to_string()),
+        serde_json::Value::Array(a) if a.len() == 1 => attr_string(&a[0]),
+        _ => None,
+    }
+}
+
+/// Station sidecar rows (the spike's `kettle2e_stations.json`), sorted into array order.
+#[derive(serde::Deserialize)]
+struct SidecarRow {
+    index: usize,
+    id: String,
+    name: String,
+    lat: f64,
+    lon: f64,
+    elevation_m: Option<f64>,
+}
+
+pub fn sites(path: &str) -> Result<Vec<Site>, String> {
+    let mut rows: Vec<SidecarRow> =
+        serde_json::from_str(&std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?)
+            .map_err(|e| format!("{path}: {e}"))?;
+    rows.sort_by_key(|r| r.index);
+    if rows.iter().enumerate().any(|(i, r)| r.index != i) {
+        return Err(format!(
+            "{path}: station indices must run 0, 1, 2 ... without gaps"
+        ));
+    }
+    Ok(rows
+        .into_iter()
+        .map(|r| Site {
+            id: r.id,
+            name: r.name,
+            lat: r.lat,
+            lon: r.lon,
+            elevation_m: r.elevation_m,
+        })
+        .collect())
+}
+
+/// Reads the named variables of a netCDF or Zarr store into a descriptor and typed arrays.
+pub fn read_multidim(
+    path: &str,
+    id: &str,
+    vars: &[String],
+    site_list: Vec<Site>,
+) -> Result<(SourceDescriptor, Arrays), String> {
+    let ds = multidim::open(path).map_err(|e| format!("terrio open {path}: {e}"))?;
+    let mut dims = BTreeMap::new();
+    let mut variables = BTreeMap::new();
+    let mut arrays = Arrays::new();
+    let mut site_dim = None;
+    for name in vars {
+        let a = ds.array(name).map_err(|e| format!("{name}: {e}"))?;
+        let names: Vec<String> = a.info.dimensions.iter().map(|d| d.name.clone()).collect();
+        for d in &a.info.dimensions {
+            dims.insert(d.name.clone(), d.size);
+        }
+        if names.len() == 2 {
+            site_dim.get_or_insert_with(|| names[0].clone());
+        }
+        let mut attributes = BTreeMap::new();
+        if let Some(m) = a.info.attributes.as_object() {
+            for (k, v) in m {
+                if let Some(s) = attr_string(v) {
+                    attributes.insert(k.clone(), s);
+                }
+            }
+        }
+        let units = attributes.get("units").cloned();
+        let buf = a.read().map_err(|e| format!("{name}: {e}"))?;
+        let (dtype, data) = if a.info.data_type == DataType::F32 {
+            (
+                DType::F32,
+                ArrayData::F32(
+                    buf.bytes
+                        .as_chunks::<4>()
+                        .0
+                        .iter()
+                        .map(|c| f32::from_le_bytes(*c))
+                        .collect(),
+                ),
+            )
+        } else {
+            (DType::F64, ArrayData::F64(f64s(&buf)?))
+        };
+        variables.insert(
+            name.clone(),
+            VariableDesc {
+                dims: names,
+                dtype,
+                units,
+                attributes,
+            },
+        );
+        arrays.insert(name.clone(), data);
+    }
+    let kind = if path.trim_end_matches('/').ends_with(".zarr") {
+        "zarr"
+    } else {
+        "netcdf"
+    };
+    let desc = SourceDescriptor {
+        id: id.into(),
+        kind: kind.into(),
+        path_hint: Some(path.into()),
+        dims,
+        variables,
+        site_dim: if site_list.is_empty() { None } else { site_dim },
+        sites: site_list,
+        hash: None,
+    };
+    Ok((desc, arrays))
+}
+
+/// `sg-source-json/1`: `{"descriptor": {...}, "arrays": {"name": [numbers or null]}}`. For
+/// fixtures and small hand-made sources; null is a gap (NaN).
+pub fn read_json_source(path: &str) -> Result<(SourceDescriptor, Arrays), String> {
+    let v: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?)
+            .map_err(|e| format!("{path}: {e}"))?;
+    if v.get("schema").and_then(|s| s.as_str()) != Some("sg-source-json/1") {
+        return Err(format!("{path}: expected schema sg-source-json/1"));
+    }
+    let mut desc: SourceDescriptor = serde_json::from_value(v["descriptor"].clone())
+        .map_err(|e| format!("{path} descriptor: {e}"))?;
+    desc.path_hint = Some(path.into());
+    let mut arrays = Arrays::new();
+    for (name, vd) in &desc.variables {
+        let vals = v["arrays"][name]
+            .as_array()
+            .ok_or_else(|| format!("{path}: no array {name}"))?;
+        let xs: Vec<f64> = vals
+            .iter()
+            .map(|x| x.as_f64().unwrap_or(f64::NAN))
+            .collect();
+        arrays.insert(
+            name.clone(),
+            match vd.dtype {
+                DType::F32 => ArrayData::F32(xs.iter().map(|x| *x as f32).collect()),
+                DType::F64 => ArrayData::F64(xs),
+            },
+        );
+    }
+    Ok((desc, arrays))
+}

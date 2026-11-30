@@ -1,0 +1,35 @@
+{
+  "about": "The lift gate: each piece plan (Snow Course's three, Granby WY2024 both usuals) written as a take (plan.lift) and built beside it, so scripts/check_takes.py can compare every heard event. Run: sg batch data/batches/takes.json <outdir>",
+  "sources": [
+    {"id": "canswe", "path": "../kettle2e.nc", "variables": ["time", "snw"], "sites": "../kettle2e_stations.json"},
+    {"id": "granby", "path": "../granby_2010_2024.json"}
+  ],
+  "commands": [
+    {"id": "plan.set", "params": {"name": "plan", "plan": {"$file": "../plan.json", "$merge": {"kind": "snow_course/1", "source": "canswe"}}}},
+    {"id": "plan.set", "params": {"name": "plan_cast3", "plan": {"$file": "../plan_cast3.json", "$merge": {"kind": "snow_course/1", "source": "canswe"}}}},
+    {"id": "plan.set", "params": {"name": "plan_dronelevel", "plan": {"$file": "../plan_dronelevel.json", "$merge": {"kind": "snow_course/1", "source": "canswe"}}}},
+    {"id": "plan.set", "params": {"name": "wy2024", "plan": {"kind": "daily_series/1", "source": "granby", "variable": "discharge", "gauges": ["08NN002", "08NN023"], "year": 2024, "usual": "record_day"}}},
+    {"id": "plan.set", "params": {"name": "wy2024_year", "plan": {"kind": "daily_series/1", "source": "granby", "variable": "discharge", "gauges": ["08NN002", "08NN023"], "year": 2024}}},
+    {"id": "plan.lift", "params": {"name": "plan", "as": "take_plan"}},
+    {"id": "plan.lift", "params": {"name": "plan_cast3", "as": "take_plan_cast3"}},
+    {"id": "plan.lift", "params": {"name": "plan_dronelevel", "as": "take_plan_dronelevel"}},
+    {"id": "plan.lift", "params": {"name": "wy2024", "as": "take_wy2024"}},
+    {"id": "plan.lift", "params": {"name": "wy2024_year", "as": "take_wy2024_year"}},
+    {"id": "plan.get", "params": {"name": "take_plan"}, "out": "take_plan.json"},
+    {"id": "plan.get", "params": {"name": "take_wy2024"}, "out": "take_wy2024.json"},
+    {"id": "score.build", "params": {"plan": "plan"}, "out": "piece_plan.json"},
+    {"id": "score.build", "params": {"plan": "take_plan"}, "out": "take_plan_score.json"},
+    {"id": "score.build", "params": {"plan": "plan_cast3"}, "out": "piece_plan_cast3.json"},
+    {"id": "score.build", "params": {"plan": "take_plan_cast3"}, "out": "take_plan_cast3_score.json"},
+    {"id": "score.build", "params": {"plan": "plan_dronelevel"}, "out": "piece_plan_dronelevel.json"},
+    {"id": "score.build", "params": {"plan": "take_plan_dronelevel"}, "out": "take_plan_dronelevel_score.json"},
+    {"id": "score.build", "params": {"plan": "wy2024"}, "out": "piece_wy2024.json"},
+    {"id": "score.build", "params": {"plan": "take_wy2024"}, "out": "take_wy2024_score.json"},
+    {"id": "score.build", "params": {"plan": "wy2024_year"}, "out": "piece_wy2024_year.json"},
+    {"id": "score.build", "params": {"plan": "take_wy2024_year"}, "out": "take_wy2024_year_score.json"},
+    {"id": "score.describe", "params": {"plan": "plan", "bar": 43}, "out": "describe_piece_plan.json"},
+    {"id": "score.describe", "params": {"plan": "take_plan", "bar": 43}, "out": "describe_take_plan.json"},
+    {"id": "score.describe", "params": {"plan": "wy2024", "bar": 230}, "out": "describe_piece_wy2024.json"},
+    {"id": "score.describe", "params": {"plan": "take_wy2024", "bar": 230}, "out": "describe_take_wy2024.json"}
+  ]
+}

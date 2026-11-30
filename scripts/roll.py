@@ -1,0 +1,109 @@
+"""The roll (the default export): one HTML file that plays a version from disk, with
+no wasm and no network. It carries the built score, the samples its note kinds use, the player
+(web/engine_b.js with the asset loader swapped for the inlined bytes), the words for every step,
+the listening guide, and a chart of the bars' values with a moving cursor (drawn by the roll). The take
+document, when the version is a take, rides along as data (provenance; the open roll is P9).
+The CSP has no script hashes: inline script and style only, nothing fetched.
+
+Usage (anywhere the native sg runs; ROLL_WORK names a scratch folder):
+  python3 -I scripts/roll.py <sg binary> <entry id> <plan name> <out.html>"""
+import base64, json, os, re, subprocess, sys, tempfile, time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+WEB = ROOT / "web"
+
+if len(sys.argv) != 5:
+    sys.exit(__doc__)
+SG, ENTRY, PLAN, OUT = sys.argv[1], sys.argv[2], sys.argv[3], Path(sys.argv[4])
+cat = json.loads((WEB / "data/catalogue.json").read_text())
+entry = next((e for e in cat["entries"] if e["id"] == ENTRY), None) or sys.exit(f"no entry {ENTRY}")
+pmeta = next((p for p in entry.get("plans", []) if p["name"] == PLAN), None) or sys.exit(f"{ENTRY} has no plan {PLAN}")
+
+# 1. Build the score and every step's words with the native sg, through the entry's own batch.
+batch_path = ROOT / "data/batches" / entry.get("batch", f"{ENTRY}.json")
+batch = json.loads(batch_path.read_text())
+builds = [c for c in batch["commands"] if c["id"] == "score.build" and c["params"]["plan"] == PLAN]
+if not builds:
+    sys.exit(f"{batch_path.name} builds no score for {PLAN}")
+# The batch's relative paths resolve from its folder, so the extended batch sits beside it briefly.
+tmp = batch_path.parent / f".roll-{ENTRY}-{PLAN}.json"
+cmds = [c for c in batch["commands"] if c["id"] != "score.describe"]
+work = Path(tempfile.mkdtemp(prefix="roll-", dir=os.environ.get("ROLL_WORK") or ("/work" if Path("/work").is_dir() else None)))
+try:
+    # The bar count comes from the batch's own build first.
+    tmp.write_text(json.dumps({**batch, "commands": cmds}))
+    r = subprocess.run([SG, "batch", str(tmp), str(work / "a")], capture_output=True, text=True)
+    if r.returncode:
+        sys.exit(r.stderr)
+    built = json.loads((work / "a" / builds[0]["out"]).read_text())
+    score = built["score"]
+    nb = len(score["bars"])
+    desc = [{"id": "score.describe", "params": {"plan": PLAN, "bar": i}, "out": f"d{i}.json"} for i in range(nb)]
+    tmp.write_text(json.dumps({**batch, "commands": cmds + desc}))
+    r = subprocess.run([SG, "batch", str(tmp), str(work / "b")], capture_output=True, text=True)
+    if r.returncode:
+        sys.exit(r.stderr)
+    words = [json.loads((work / "b" / f"d{i}.json").read_text()) for i in range(nb)]
+finally:
+    tmp.unlink(missing_ok=True)
+legend = words[0].get("legend_lines", [])
+take_doc = None
+if pmeta["kind"] == "take/1" and pmeta.get("url"):
+    take_doc = json.loads((WEB / pmeta["url"]).read_text())
+
+# 2. The samples the score's note kinds use (and the drone's, and the hall), inlined.
+render = json.loads((WEB / "data/render.json").read_text())
+man = json.loads((WEB / "samples/manifest.json").read_text())
+# An empty list is left out of a score: read each as [].
+for k in ("notes", "drone", "texture", "voices", "bars"):
+    score[k] = score.get(k) or []
+kinds = {n["kind"] for n in score["notes"]} | ({"drone"} if score["drone"] else set())
+b64 = lambda p: base64.b64encode((WEB / p).read_bytes()).decode()
+assets = {"zones": {k: [{"midi": z["midi"], **({"loop": z["loop"]} if "loop" in z else {}), "b64": b64(z["url"])} for z in man[k]] for k in sorted(kinds) if isinstance(man.get(k), list)},
+          "ir": b64(man["ir"]["url"])}
+
+# 3. The player: engine_b.js as a plain script, its loader reading the inlined bytes.
+eng = (WEB / "engine_b.js").read_text()
+# The synth deck (web/synth.js) goes in where engine_b.js imports it.
+IMP = 'import { DECK, Deck, Kit } from "./synth.js";'
+if eng.count(IMP) != 1:
+    sys.exit("engine_b.js: expected one import of the synth deck")
+eng = eng.replace(IMP, (WEB / "synth.js").read_text())
+start = eng.index("export async function loadAssets")
+end = eng.index("// Re-decodes into another context")
+eng = eng[:start] + """async function loadAssets(ctx) {
+  const bytes = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0)).buffer;
+  const A = JSON.parse(document.getElementById("assets").textContent);
+  const zones = {};
+  for (const [k, zs] of Object.entries(A.zones)) zones[k] = await Promise.all(zs.map(async (z) => ({ midi: z.midi, loop: z.loop, buf: await ctx.decodeAudioData(bytes(z.b64)) })));
+  return { zones, ir: await ctx.decodeAudioData(bytes(A.ir)) };
+}
+""" + eng[end:]
+eng = re.sub(r"^export ", "", eng, flags=re.M)
+if re.search(r"\b(import|fetch)\b", eng):
+    sys.exit("engine_b.js fetches or imports something; the roll cannot carry it")
+
+# 4. The file: web/roll_template.html, its markers filled once each in a single pass (the
+# studio's export fills the same template, web/roll.js). The chart is drawn by the roll itself.
+# Every < and > in the JSON is escaped, so no take text can open a script-data comment.
+safe_json = lambda v: json.dumps(v, separators=(",", ":")).replace("<", "\\u003c").replace(">", "\\u003e")
+step_words = [w["words"] for w in words]
+made = time.strftime("%Y-%m-%d")
+try:
+    rev = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--short", "HEAD"], capture_output=True, text=True).stdout.strip()
+except OSError:
+    rev = ""
+meta = {"title": entry["title"], "lede": entry.get("lede", ""), "version": pmeta["label"], "credits": entry.get("credits", ""), "legend": legend,
+        "made": f"Made {made} with Topophone {score.get('engine_version', '')} ({rev}), plan {PLAN} ({pmeta['kind']}), score {score.get('schema')}."}
+fill = {"SCORE": safe_json(score), "WORDS": safe_json(step_words), "RENDER": safe_json(render), "ASSETS": safe_json(assets),
+        "TAKE": safe_json(take_doc), "META": safe_json(meta), "ENGINE": eng}
+tpl = (WEB / "roll_template.html").read_text()
+marks = re.findall(r"@@([A-Z]+)@@", tpl)
+if sorted(marks) != sorted(fill):
+    sys.exit(f"roll_template.html markers {marks} do not match {sorted(fill)}")
+page = re.sub(r"@@([A-Z]+)@@", lambda m: fill[m.group(1)], tpl)
+n = len(score["bars"])
+OUT.write_text(page)
+print(json.dumps({"roll": str(OUT), "bytes": OUT.stat().st_size, "bars": n, "notes": len(score["notes"]),
+                  "kinds": sorted(kinds), "inlined_zones": sorted(assets["zones"]), "words": len(step_words)}))

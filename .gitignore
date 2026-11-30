@@ -1,0 +1,15 @@
+target/
+out/
+web/pkg/
+web/media/*.mp3
+web/data/*.nc
+web/data/*.zarr/
+web/data/cli/
+web/data/render.json
+web/data/river_wy2024_synthetic.json
+web/data/granby_2010_2024.json
+web/data/model_pack.json
+web/data/okanagan_2010_2024.json
+web/data/okanagan_daylength_2010_2024.json
+web/data/summerland_climate_2010_2024.json
+web/data/superior_2025_26.json

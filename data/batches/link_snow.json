@@ -1,0 +1,7 @@
+{
+  "about": "Sources for an agent joining the live link on Snow Course: sg mcp data/batches/link_snow.json --bench http://127.0.0.1:8841. The shared take comes from the bench.",
+  "sources": [
+    {"id": "canswe", "path": "../kettle2e.nc", "variables": ["time", "snw"], "sites": "../kettle2e_stations.json"}
+  ],
+  "commands": []
+}

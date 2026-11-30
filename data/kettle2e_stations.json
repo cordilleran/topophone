@@ -1,0 +1,82 @@
+[
+ {
+  "index": 0,
+  "id": "BCE-2E04",
+  "name": "Trapping Cr (Upper)",
+  "lat": 49.66666793823242,
+  "lon": -118.91666412353516,
+  "elevation_m": 1360.0,
+  "type_mes": 0,
+  "source": "British Columbia Environment"
+ },
+ {
+  "index": 1,
+  "id": "BCE-2E04A",
+  "name": "Trapping Creek (Upper)",
+  "lat": 49.66666793823242,
+  "lon": -118.91666412353516,
+  "elevation_m": 1350.0,
+  "type_mes": 0,
+  "source": "British Columbia Environment"
+ },
+ {
+  "index": 2,
+  "id": "BCE-2E05",
+  "name": "Trapping Creek (Lower)",
+  "lat": 49.54999923706055,
+  "lon": -119.05000305175781,
+  "elevation_m": 930.0,
+  "type_mes": 0,
+  "source": "British Columbia Environment"
+ },
+ {
+  "index": 3,
+  "id": "BCE-2E06",
+  "name": "Bluejoint Mountain",
+  "lat": 49.54999923706055,
+  "lon": -118.53333282470703,
+  "elevation_m": 2040.0,
+  "type_mes": 0,
+  "source": "British Columbia Environment"
+ },
+ {
+  "index": 4,
+  "id": "BCE-2E07P",
+  "name": "Grano Creek - Pillow",
+  "lat": 49.551971435546875,
+  "lon": -118.67729949951172,
+  "elevation_m": 1870.0,
+  "type_mes": 2,
+  "source": "British Columbia Environment"
+ },
+ {
+  "index": 5,
+  "id": "BCE-2E01",
+  "name": "Monashee Pass",
+  "lat": 50.08342361450195,
+  "lon": -118.50716400146484,
+  "elevation_m": 1370.0,
+  "type_mes": 0,
+  "source": "British Columbia Environment"
+ },
+ {
+  "index": 6,
+  "id": "BCE-2E02",
+  "name": "Carmi",
+  "lat": 49.49678039550781,
+  "lon": -119.09089660644531,
+  "elevation_m": 1250.0,
+  "type_mes": 0,
+  "source": "British Columbia Environment"
+ },
+ {
+  "index": 7,
+  "id": "BCE-2E03",
+  "name": "Big White Mountain",
+  "lat": 49.72016906738281,
+  "lon": -118.97219848632812,
+  "elevation_m": 1680.0,
+  "type_mes": 0,
+  "source": "British Columbia Environment"
+ }
+]

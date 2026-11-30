@@ -1,0 +1,24 @@
+{
+  "Conventions": "CF-1.9",
+  "title": "Canadian historical Snow Water Equivalent database - CanSWE",
+  "comment": "See Vionnet et al. (ESSD, 2021) for a description of the snow dataset",
+  "redistribution": "CanSWE is distributed under the Open Government Licence - Canada. (https://open.canada.ca/en/open-government-licence-canada). Hydro-Quebec's (http://www.hydroquebec.com/) data are available under the terms of a Creative Commons Attribution - Non Commercial - Share A Like 4.0 International License (https://creativecommons.org/licenses/by-nc-sa/4.0/).",
+  "subset": "BC basin 2E stations (Kettle and Granby headwaters), cut 2026-11-28 by SonificationGIS spike S1",
+  "_terrio_attribute_types": {},
+  "_terrio_dimensions": [
+    {
+      "name": "time",
+      "path": "/time",
+      "size": 35642,
+      "unlimited": false,
+      "indexing_variable": "/time"
+    },
+    {
+      "name": "station",
+      "path": "/station",
+      "size": 8,
+      "unlimited": false,
+      "indexing_variable": "/station"
+    }
+  ]
+}

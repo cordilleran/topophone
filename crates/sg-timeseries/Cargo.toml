@@ -1,0 +1,11 @@
+[package]
+name = "sg-timeseries"
+description = "Workbench statistics over time series: median, Theil-Sen and Mann-Kendall, gap runs and coverage. Pure."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde.workspace = true

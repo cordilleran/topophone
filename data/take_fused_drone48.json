@@ -1,0 +1,374 @@
+{
+ "schema": "sg-take/1",
+ "id": "take_fused_drone48",
+ "title": "Granby and the snow above it (listening pair: drone an octave up)",
+ "origin": {
+  "pack": null,
+  "take": null,
+  "by": "studio"
+ },
+ "shapers": [
+  {
+   "kind": "daily_series",
+   "id": "river",
+   "source": "granby",
+   "variable": "discharge",
+   "time_variable": "time",
+   "gauges": [
+    "08NN002",
+    "08NN023"
+   ],
+   "year": 2024,
+   "start_month": 10,
+   "min_valid": null,
+   "usual": "record_day",
+   "derive": []
+  },
+  {
+   "kind": "snow_course",
+   "id": "snow",
+   "source": "canswe",
+   "variable": "snw",
+   "time_variable": "time",
+   "voices": [
+    {
+     "id": "2E01",
+     "name": "Monashee Pass",
+     "stations": [
+      "BCE-2E01"
+     ]
+    },
+    {
+     "id": "2E02",
+     "name": "Carmi",
+     "stations": [
+      "BCE-2E02"
+     ]
+    },
+    {
+     "id": "2E03",
+     "name": "Big White Mountain",
+     "stations": [
+      "BCE-2E03"
+     ]
+    },
+    {
+     "id": "2E04",
+     "name": "Trapping Creek Upper",
+     "stations": [
+      "BCE-2E04",
+      "BCE-2E04A"
+     ]
+    },
+    {
+     "id": "2E05",
+     "name": "Trapping Creek Lower",
+     "stations": [
+      "BCE-2E05"
+     ]
+    },
+    {
+     "id": "2E06",
+     "name": "Bluejoint Mountain",
+     "stations": [
+      "BCE-2E06"
+     ]
+    }
+   ],
+   "texture_station": "BCE-2E07P",
+   "window_days": 15,
+   "record_first_year": 1929,
+   "record_last_year": 2025,
+   "derive": [
+    {
+     "op": "baseline",
+     "id": "median",
+     "of": "snow.apr1",
+     "stat": "median",
+     "over": "all"
+    },
+    {
+     "op": "ratio",
+     "id": "ratio",
+     "of": "snow.apr1",
+     "to": "median",
+     "on_zero": [
+      2.0,
+      0.0
+     ]
+    },
+    {
+     "op": "reduce",
+     "id": "basin",
+     "of": "ratio",
+     "stat": "median"
+    }
+   ],
+   "align": {
+    "hold": true,
+    "year_start_month": 10
+   }
+  }
+ ],
+ "clock": {
+  "step_seconds": 0.25,
+  "lead_in_seconds": 1.0,
+  "play": null
+ },
+ "harmony": {
+  "root_midi": 45,
+  "scale": [
+   0,
+   2,
+   4,
+   7,
+   9
+  ]
+ },
+ "derive": [
+  {
+   "op": "baseline",
+   "id": "year_median",
+   "of": "river.value",
+   "stat": "median",
+   "over": "all"
+  },
+  {
+   "op": "ratio",
+   "id": "share",
+   "of": "river.value",
+   "to": "river.usual",
+   "on_zero": null
+  },
+  {
+   "op": "reduce",
+   "id": "summary",
+   "of": "share",
+   "stat": "median"
+  },
+  {
+   "op": "on_day",
+   "id": "apr1",
+   "month": 4,
+   "day": 1
+  }
+ ],
+ "tracks": [
+  {
+   "id": "flow",
+   "name": "Flow",
+   "kind": "flow",
+   "emitter": {
+    "type": "series",
+    "gate": "river.value",
+    "register": {
+     "order": "listed",
+     "spacing_degrees": 3
+    },
+    "degree": {
+     "bind": {
+      "field": "placed",
+      "domain": [
+       0.0,
+       1.0
+      ],
+      "range": [
+       0.0,
+       10.0
+      ],
+      "flip": false,
+      "round": true
+     }
+    },
+    "velocity": {
+     "bind": {
+      "field": "placed",
+      "domain": [
+       0.0,
+       1.0
+      ],
+      "range": [
+       0.25,
+       0.75
+      ],
+      "flip": false,
+      "round": false
+     }
+    },
+    "count": {
+     "fixed": 1
+    },
+    "walk_down_when": null,
+    "sub_steps": 1.0,
+    "stagger": 0.25,
+    "ring_slots": 1.5,
+    "bright": null,
+    "variants": []
+   },
+   "strip": {
+    "level": 1.0,
+    "pan": {
+     "spread": {
+      "order": "lon",
+      "width": 0.8
+     }
+    },
+    "mute": false,
+    "solo": false
+   },
+   "when": null,
+   "cap": null,
+   "origin": {
+    "pack": "daily_series/1",
+    "take": null,
+    "by": "lift"
+   },
+   "layer": "placed"
+  },
+  {
+   "id": "snowpack",
+   "name": "Snowpack (this water year)",
+   "kind": "drone",
+   "emitter": {
+    "type": "hold",
+    "field": "snowpack",
+    "midi": 48,
+    "level": {
+     "bind": {
+      "field": "snowpack",
+      "domain": [
+       0.0,
+       1.5
+      ],
+      "range": [
+       0.05,
+       0.3
+      ],
+      "flip": false,
+      "round": false
+     }
+    },
+    "variants": []
+   },
+   "strip": {
+    "level": 1.0,
+    "mute": false,
+    "solo": false
+   },
+   "origin": {
+    "pack": null,
+    "take": null,
+    "by": "studio"
+   },
+   "layer": "snowpack"
+  },
+  {
+   "id": "courses",
+   "name": "Snow courses on April 1",
+   "kind": "course",
+   "emitter": {
+    "type": "series",
+    "gate": "courses_share",
+    "register": {
+     "order": "elevation",
+     "spacing_degrees": 2
+    },
+    "velocity": {
+     "bind": {
+      "field": "courses_share",
+      "domain": [
+       0.0,
+       2.0
+      ],
+      "range": [
+       0.2,
+       0.9
+      ],
+      "flip": false,
+      "round": false
+     }
+    },
+    "count": {
+     "fixed": 1
+    },
+    "sub_steps": 1.0,
+    "stagger": 1.0,
+    "ring_slots": 16.0,
+    "variants": [
+     {
+      "id": "bare",
+      "when": {
+       "field": "snow.apr1",
+       "op": "<=",
+       "value": 0.0
+      },
+      "velocity": 0.15,
+      "semitones": -12,
+      "base_degree_only": true,
+      "kind": "bare"
+     }
+    ]
+   },
+   "strip": {
+    "level": 1.0,
+    "pan": {
+     "spread": {
+      "order": "lon",
+      "width": 0.8
+     }
+    },
+    "mute": false,
+    "solo": false
+   },
+   "when": {
+    "field": "apr1",
+    "op": ">=",
+    "value": 1.0
+   },
+   "origin": {
+    "pack": null,
+    "take": null,
+    "by": "studio"
+   },
+   "layer": "courses_share"
+  }
+ ],
+ "bars": {
+  "values": "river.value",
+  "coverage": "river.value",
+  "summary": "summary",
+  "baselines": "year_median"
+ },
+ "exhibit": {
+  "placed": "placed",
+  "usual_by_bar": "river.usual"
+ },
+ "layers": [
+  {
+   "id": "placed",
+   "name": "Flow",
+   "of": "river.value",
+   "steps": [
+    {
+     "op": "fit",
+     "log": true
+    }
+   ],
+   "loaded": true
+  },
+  {
+   "id": "snowpack",
+   "name": "Snowpack, this water year",
+   "of": "snow.basin",
+   "steps": [],
+   "loaded": true
+  },
+  {
+   "id": "courses_share",
+   "name": "April 1 snow, share of usual",
+   "of": "snow.ratio",
+   "steps": [],
+   "loaded": true
+  }
+ ]
+}

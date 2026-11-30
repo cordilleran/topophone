@@ -1,0 +1,271 @@
+{
+ "schema": "sg-take/1",
+ "id": "take_plan",
+ "title": "Snow Course, lifted",
+ "origin": {
+  "pack": "snow_course/1",
+  "take": null,
+  "by": "lift"
+ },
+ "shapers": [
+  {
+   "kind": "snow_course",
+   "id": "snow",
+   "source": "canswe",
+   "variable": "snw",
+   "time_variable": "time",
+   "voices": [
+    {
+     "id": "2E01",
+     "name": "Monashee Pass",
+     "stations": [
+      "BCE-2E01"
+     ]
+    },
+    {
+     "id": "2E02",
+     "name": "Carmi",
+     "stations": [
+      "BCE-2E02"
+     ]
+    },
+    {
+     "id": "2E03",
+     "name": "Big White Mountain",
+     "stations": [
+      "BCE-2E03"
+     ]
+    },
+    {
+     "id": "2E04",
+     "name": "Trapping Creek Upper",
+     "stations": [
+      "BCE-2E04",
+      "BCE-2E04A"
+     ]
+    },
+    {
+     "id": "2E05",
+     "name": "Trapping Creek Lower",
+     "stations": [
+      "BCE-2E05"
+     ]
+    },
+    {
+     "id": "2E06",
+     "name": "Bluejoint Mountain",
+     "stations": [
+      "BCE-2E06"
+     ]
+    }
+   ],
+   "texture_station": "BCE-2E07P",
+   "window_days": 15,
+   "record_first_year": 1929,
+   "record_last_year": 2025,
+   "derive": []
+  }
+ ],
+ "clock": {
+  "step_seconds": 2.0,
+  "lead_in_seconds": 1.0,
+  "play": [
+   "1949",
+   "2025"
+  ]
+ },
+ "harmony": {
+  "root_midi": 50,
+  "scale": [
+   0,
+   2,
+   4,
+   7,
+   9
+  ]
+ },
+ "derive": [
+  {
+   "op": "baseline",
+   "id": "median",
+   "of": "snow.apr1",
+   "stat": "median",
+   "over": "all"
+  },
+  {
+   "op": "ratio",
+   "id": "ratio",
+   "of": "snow.apr1",
+   "to": "median",
+   "on_zero": [
+    2.0,
+    0.0
+   ]
+  },
+  {
+   "op": "reduce",
+   "id": "basin",
+   "of": "ratio",
+   "stat": "median"
+  },
+  {
+   "op": "reduce",
+   "id": "sounding",
+   "of": "ratio",
+   "stat": "count"
+  }
+ ],
+ "tracks": [
+  {
+   "id": "courses",
+   "name": "Snow courses",
+   "kind": "course",
+   "emitter": {
+    "type": "series",
+    "gate": "ratio",
+    "register": {
+     "order": "elevation",
+     "spacing_degrees": 2
+    },
+    "degree": null,
+    "velocity": {
+     "fixed": 0.55
+    },
+    "count": {
+     "levels": {
+      "field": "ratio",
+      "edges": [
+       0.6,
+       0.85,
+       1.15,
+       1.4
+      ],
+      "base": 1
+     }
+    },
+    "walk_down_when": {
+     "field": "ratio",
+     "op": "<",
+     "value": 1.0
+    },
+    "sub_steps": 6.0,
+    "stagger": 1.0,
+    "ring_slots": 1.8,
+    "bright": null,
+    "variants": [
+     {
+      "id": "bare",
+      "when": {
+       "field": "snow.apr1",
+       "op": "<=",
+       "value": 0.0
+      },
+      "count": 1,
+      "velocity": 0.4,
+      "ring_slots": 1.0,
+      "semitones": -12,
+      "base_degree_only": true,
+      "kind": "bare"
+     }
+    ]
+   },
+   "strip": {
+    "level": 1.0,
+    "pan": {
+     "spread": {
+      "order": "lon",
+      "width": 0.8
+     }
+    },
+    "mute": false,
+    "solo": false
+   },
+   "when": null,
+   "cap": null,
+   "origin": {
+    "pack": "snow_course/1",
+    "take": null,
+    "by": "lift"
+   }
+  },
+  {
+   "id": "drone",
+   "name": "Basin drone",
+   "kind": "drone",
+   "emitter": {
+    "type": "hold",
+    "field": "basin",
+    "midi": 38,
+    "level": {
+     "fixed": 0.4
+    },
+    "bright": null,
+    "variants": [
+     {
+      "id": "low",
+      "when": {
+       "field": "basin",
+       "op": "<",
+       "value": 0.8
+      },
+      "midi": 35,
+      "level": null
+     }
+    ]
+   },
+   "strip": {
+    "level": 1.0,
+    "pan": null,
+    "mute": false,
+    "solo": false
+   },
+   "when": {
+    "field": "sounding",
+    "op": ">=",
+    "value": 3.0
+   },
+   "cap": null,
+   "origin": {
+    "pack": "snow_course/1",
+    "take": null,
+    "by": "lift"
+   }
+  },
+  {
+   "id": "pillow",
+   "name": "Snow pillow",
+   "kind": "texture",
+   "emitter": {
+    "type": "kernel",
+    "kernel": "pillow_texture",
+    "params": {
+     "curve": "snow.pillow",
+     "points": 48
+    }
+   },
+   "strip": {
+    "level": 1.0,
+    "pan": null,
+    "mute": false,
+    "solo": false
+   },
+   "when": null,
+   "cap": null,
+   "origin": {
+    "pack": "snow_course/1",
+    "take": null,
+    "by": "lift"
+   }
+  }
+ ],
+ "bars": {
+  "values": "snow.apr1_shown",
+  "coverage": "ratio",
+  "summary": "basin",
+  "baselines": "median"
+ },
+ "exhibit": {
+  "pillow_apr1": "snow.pillow_apr1",
+  "ratio": "ratio"
+ }
+}

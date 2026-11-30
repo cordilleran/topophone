@@ -1,0 +1,404 @@
+{
+ "schema": "sg-take/1",
+ "id": "take_okanagan_starter",
+ "title": "Okanagan WY2024, in layers (starter)",
+ "origin": {
+  "pack": null,
+  "take": null,
+  "by": "studio S6 starter"
+ },
+ "shapers": [
+  {
+   "kind": "daily_series",
+   "id": "river",
+   "source": "okanagan",
+   "variable": "discharge",
+   "time_variable": "time",
+   "gauges": [
+    "08NM050",
+    "08NM085"
+   ],
+   "year": 2024,
+   "start_month": 10,
+   "min_valid": null,
+   "usual": "record_day",
+   "derive": []
+  },
+  {
+   "kind": "daily_series",
+   "id": "lake",
+   "source": "okanagan",
+   "variable": "level",
+   "time_variable": "time",
+   "gauges": [
+    "08NM083"
+   ],
+   "year": 2024,
+   "start_month": 10,
+   "min_valid": null,
+   "usual": "record_day",
+   "derive": []
+  },
+  {
+   "kind": "daily_series",
+   "id": "air",
+   "source": "summerland",
+   "variable": "tmean",
+   "time_variable": "time",
+   "gauges": [
+    "112G8L1"
+   ],
+   "year": 2024,
+   "start_month": 10,
+   "min_valid": null,
+   "usual": "year",
+   "derive": []
+  }
+ ],
+ "clock": {
+  "step_seconds": 0.25,
+  "lead_in_seconds": 1.0,
+  "play": null
+ },
+ "harmony": {
+  "root_midi": 50,
+  "scale": [
+   0,
+   2,
+   4,
+   7,
+   9
+  ]
+ },
+ "derive": [
+  {
+   "op": "reduce",
+   "id": "lake_level",
+   "of": "lake.value",
+   "stat": "median"
+  },
+  {
+   "op": "ratio",
+   "id": "share",
+   "of": "river.value",
+   "to": "river.usual",
+   "on_zero": null
+  },
+  {
+   "op": "reduce",
+   "id": "summary",
+   "of": "share",
+   "stat": "median"
+  },
+  {
+   "op": "baseline",
+   "id": "year_median",
+   "of": "river.value",
+   "stat": "median",
+   "over": "all"
+  }
+ ],
+ "layers": [
+  {
+   "id": "flow",
+   "name": "River flow, Penticton and Oliver",
+   "of": "river.value",
+   "steps": [
+    {
+     "op": "fit",
+     "log": true
+    }
+   ],
+   "loaded": true
+  },
+  {
+   "id": "level",
+   "name": "Okanagan Lake level",
+   "of": "lake_level",
+   "steps": [
+    {
+     "op": "fit"
+    }
+   ],
+   "loaded": true
+  },
+  {
+   "id": "warmth",
+   "name": "Air at Summerland, a week's mean",
+   "of": "air.value",
+   "steps": [
+    {
+     "op": "smooth",
+     "window": 7
+    },
+    {
+     "op": "fit"
+    }
+   ],
+   "loaded": true
+  },
+  {
+   "id": "vs_usual",
+   "name": "Flow, share of the usual day",
+   "of": "share",
+   "steps": [
+    {
+     "op": "fit",
+     "log": true
+    }
+   ],
+   "loaded": false
+  }
+ ],
+ "tracks": [
+  {
+   "id": "flow",
+   "name": "River flow",
+   "kind": "course",
+   "emitter": {
+    "type": "series",
+    "gate": "flow",
+    "register": {
+     "order": "listed",
+     "spacing_degrees": 3
+    },
+    "degree": {
+     "bind": {
+      "field": "flow",
+      "domain": [
+       0.0,
+       1.0
+      ],
+      "range": [
+       0,
+       10
+      ],
+      "flip": false,
+      "round": true
+     }
+    },
+    "velocity": {
+     "bind": {
+      "field": "flow",
+      "domain": [
+       0.0,
+       1.0
+      ],
+      "range": [
+       0.25,
+       0.75
+      ],
+      "flip": false,
+      "round": false
+     }
+    },
+    "count": {
+     "fixed": 1
+    },
+    "walk_down_when": null,
+    "sub_steps": 1.0,
+    "stagger": 0.25,
+    "ring_slots": 1.5,
+    "bright": null,
+    "variants": []
+   },
+   "strip": {
+    "level": 1.0,
+    "mute": false,
+    "solo": false,
+    "pan": {
+     "spread": {
+      "order": "lon",
+      "width": 0.6
+     }
+    }
+   },
+   "when": null,
+   "cap": null,
+   "origin": {
+    "pack": null,
+    "take": null,
+    "by": "studio S6 starter"
+   },
+   "layer": "flow"
+  },
+  {
+   "id": "level",
+   "name": "Lake level",
+   "kind": "drone",
+   "emitter": {
+    "type": "hold",
+    "field": "level",
+    "midi": 38,
+    "level": {
+     "bind": {
+      "field": "level",
+      "domain": [
+       0.0,
+       1.0
+      ],
+      "range": [
+       0.05,
+       0.3
+      ],
+      "flip": false,
+      "round": false
+     }
+    },
+    "variants": []
+   },
+   "strip": {
+    "level": 1.0,
+    "mute": false,
+    "solo": false
+   },
+   "when": null,
+   "cap": null,
+   "origin": {
+    "pack": null,
+    "take": null,
+    "by": "studio S6 starter"
+   },
+   "layer": "level"
+  },
+  {
+   "id": "warmth",
+   "name": "Air temperature",
+   "kind": "bare",
+   "emitter": {
+    "type": "series",
+    "gate": "warmth",
+    "register": {
+     "order": "listed",
+     "spacing_degrees": 1
+    },
+    "degree": {
+     "bind": {
+      "field": "warmth",
+      "domain": [
+       0.0,
+       1.0
+      ],
+      "range": [
+       0,
+       7
+      ],
+      "flip": false,
+      "round": true
+     }
+    },
+    "velocity": {
+     "bind": {
+      "field": "warmth",
+      "domain": [
+       0.0,
+       1.0
+      ],
+      "range": [
+       0.2,
+       0.55
+      ],
+      "flip": false,
+      "round": false
+     }
+    },
+    "count": {
+     "fixed": 1
+    },
+    "walk_down_when": null,
+    "sub_steps": 1.0,
+    "stagger": 0.25,
+    "ring_slots": 1.0,
+    "bright": null,
+    "variants": []
+   },
+   "strip": {
+    "level": 0.7,
+    "mute": false,
+    "solo": false
+   },
+   "when": null,
+   "cap": null,
+   "origin": {
+    "pack": null,
+    "take": null,
+    "by": "studio S6 starter"
+   },
+   "layer": "warmth"
+  },
+  {
+   "id": "vs_usual",
+   "name": "Share of usual",
+   "kind": "bare",
+   "emitter": {
+    "type": "series",
+    "gate": "vs_usual",
+    "register": {
+     "order": "listed",
+     "spacing_degrees": 2
+    },
+    "degree": {
+     "bind": {
+      "field": "vs_usual",
+      "domain": [
+       0.0,
+       1.0
+      ],
+      "range": [
+       0,
+       8
+      ],
+      "flip": false,
+      "round": true
+     }
+    },
+    "velocity": {
+     "bind": {
+      "field": "vs_usual",
+      "domain": [
+       0.0,
+       1.0
+      ],
+      "range": [
+       0.25,
+       0.7
+      ],
+      "flip": false,
+      "round": false
+     }
+    },
+    "count": {
+     "fixed": 1
+    },
+    "walk_down_when": null,
+    "sub_steps": 1.0,
+    "stagger": 0.25,
+    "ring_slots": 1.5,
+    "bright": null,
+    "variants": []
+   },
+   "strip": {
+    "level": 0.8,
+    "mute": false,
+    "solo": false
+   },
+   "when": null,
+   "cap": null,
+   "origin": {
+    "pack": null,
+    "take": null,
+    "by": "studio S6 starter"
+   },
+   "layer": "vs_usual"
+  }
+ ],
+ "bars": {
+  "values": "river.value",
+  "coverage": "river.value",
+  "summary": "summary",
+  "baselines": "year_median"
+ },
+ "exhibit": {
+  "usual_by_bar": "river.usual"
+ }
+}

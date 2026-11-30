@@ -1,0 +1,417 @@
+{
+ "schema": "sg-take/1",
+ "id": "take_superior_starter",
+ "title": "Superior's ice year, in layers (starter)",
+ "origin": {
+  "pack": null,
+  "take": null,
+  "by": "studio S6 starter"
+ },
+ "shapers": [
+  {
+   "kind": "daily_series",
+   "id": "ice",
+   "source": "superior",
+   "variable": "ice",
+   "time_variable": "time",
+   "gauges": [
+    "west",
+    "nshore",
+    "keweenaw",
+    "royale",
+    "thunder",
+    "central",
+    "northeast",
+    "whitefish"
+   ],
+   "year": 2026,
+   "start_month": 11,
+   "min_valid": null,
+   "usual": "year",
+   "derive": []
+  },
+  {
+   "kind": "daily_series",
+   "id": "lake",
+   "source": "superior",
+   "variable": "ice",
+   "time_variable": "time",
+   "gauges": [
+    "lake"
+   ],
+   "year": 2026,
+   "start_month": 11,
+   "min_valid": null,
+   "usual": "year",
+   "derive": []
+  },
+  {
+   "kind": "daily_series",
+   "id": "usual",
+   "source": "superior",
+   "variable": "ice_median",
+   "time_variable": "time",
+   "gauges": [
+    "lake"
+   ],
+   "year": 2026,
+   "start_month": 11,
+   "min_valid": null,
+   "usual": "year",
+   "derive": []
+  },
+  {
+   "kind": "daily_series",
+   "id": "air",
+   "source": "superior",
+   "variable": "tmean",
+   "time_variable": "time",
+   "gauges": [
+    "west",
+    "nshore",
+    "keweenaw",
+    "royale",
+    "thunder",
+    "central",
+    "northeast",
+    "whitefish"
+   ],
+   "year": 2026,
+   "start_month": 11,
+   "min_valid": null,
+   "usual": "year",
+   "derive": []
+  }
+ ],
+ "clock": {
+  "step_seconds": 0.3,
+  "lead_in_seconds": 1.0,
+  "play": [
+   "2025-11-01",
+   "2026-06-15"
+  ]
+ },
+ "harmony": {
+  "root_midi": 45,
+  "scale": [
+   0,
+   3,
+   5,
+   7,
+   10
+  ]
+ },
+ "derive": [
+  {
+   "op": "reduce",
+   "id": "cover",
+   "of": "lake.value",
+   "stat": "median"
+  },
+  {
+   "op": "reduce",
+   "id": "usual_cover",
+   "of": "usual.value",
+   "stat": "median"
+  },
+  {
+   "op": "ratio",
+   "id": "vs_usual",
+   "of": "cover",
+   "to": "usual_cover",
+   "on_zero": null
+  },
+  {
+   "op": "baseline",
+   "id": "year_median",
+   "of": "ice.value",
+   "stat": "median",
+   "over": "all"
+  }
+ ],
+ "layers": [
+  {
+   "id": "region_ice",
+   "name": "Ice by region",
+   "of": "ice.value",
+   "steps": [
+    {
+     "op": "fit"
+    }
+   ],
+   "loaded": true
+  },
+  {
+   "id": "lake_cover",
+   "name": "Lake cover",
+   "of": "cover",
+   "steps": [
+    {
+     "op": "fit"
+    }
+   ],
+   "loaded": true
+  },
+  {
+   "id": "cold",
+   "name": "Air over the regions, a week's mean",
+   "of": "air.value",
+   "steps": [
+    {
+     "op": "smooth",
+     "window": 7
+    },
+    {
+     "op": "fit"
+    }
+   ],
+   "loaded": false
+  },
+  {
+   "id": "ahead",
+   "name": "Cover against the usual day",
+   "of": "vs_usual",
+   "steps": [
+    {
+     "op": "fit"
+    }
+   ],
+   "loaded": false
+  }
+ ],
+ "tracks": [
+  {
+   "id": "region_ice",
+   "name": "Ice by region",
+   "kind": "bare",
+   "emitter": {
+    "type": "series",
+    "gate": "region_ice",
+    "register": {
+     "order": "listed",
+     "spacing_degrees": 1
+    },
+    "degree": {
+     "bind": {
+      "field": "region_ice",
+      "domain": [
+       0.0,
+       1.0
+      ],
+      "range": [
+       0,
+       9
+      ],
+      "flip": false,
+      "round": true
+     }
+    },
+    "velocity": {
+     "bind": {
+      "field": "region_ice",
+      "domain": [
+       0.0,
+       1.0
+      ],
+      "range": [
+       0.3,
+       0.8
+      ],
+      "flip": false,
+      "round": false
+     }
+    },
+    "count": {
+     "fixed": 1
+    },
+    "walk_down_when": null,
+    "sub_steps": 1.0,
+    "stagger": 0.25,
+    "ring_slots": 1.2,
+    "bright": null,
+    "variants": []
+   },
+   "strip": {
+    "level": 1.0,
+    "mute": false,
+    "solo": false,
+    "pan": {
+     "spread": {
+      "order": "lon",
+      "width": 0.9
+     }
+    }
+   },
+   "when": {
+    "field": "ice.value",
+    "op": ">",
+    "value": 1.0
+   },
+   "cap": null,
+   "origin": {
+    "pack": null,
+    "take": null,
+    "by": "studio S6 starter"
+   },
+   "layer": "region_ice"
+  },
+  {
+   "id": "lake_cover",
+   "name": "Lake cover",
+   "kind": "drone",
+   "emitter": {
+    "type": "hold",
+    "field": "lake_cover",
+    "midi": 33,
+    "level": {
+     "bind": {
+      "field": "lake_cover",
+      "domain": [
+       0.0,
+       1.0
+      ],
+      "range": [
+       0.03,
+       0.3
+      ],
+      "flip": false,
+      "round": false
+     }
+    },
+    "variants": []
+   },
+   "strip": {
+    "level": 1.0,
+    "mute": false,
+    "solo": false
+   },
+   "when": null,
+   "cap": null,
+   "origin": {
+    "pack": null,
+    "take": null,
+    "by": "studio S6 starter"
+   },
+   "layer": "lake_cover"
+  },
+  {
+   "id": "cold",
+   "name": "Air temperature",
+   "kind": "course",
+   "emitter": {
+    "type": "series",
+    "gate": "cold",
+    "register": {
+     "order": "listed",
+     "spacing_degrees": 1
+    },
+    "degree": {
+     "bind": {
+      "field": "cold",
+      "domain": [
+       0.0,
+       1.0
+      ],
+      "range": [
+       0,
+       8
+      ],
+      "flip": false,
+      "round": true
+     }
+    },
+    "velocity": {
+     "bind": {
+      "field": "cold",
+      "domain": [
+       0.0,
+       1.0
+      ],
+      "range": [
+       0.2,
+       0.5
+      ],
+      "flip": false,
+      "round": false
+     }
+    },
+    "count": {
+     "fixed": 1
+    },
+    "walk_down_when": null,
+    "sub_steps": 1.0,
+    "stagger": 0.25,
+    "ring_slots": 1.0,
+    "bright": null,
+    "variants": []
+   },
+   "strip": {
+    "level": 0.7,
+    "mute": false,
+    "solo": false,
+    "pan": {
+     "spread": {
+      "order": "lon",
+      "width": 0.9
+     }
+    }
+   },
+   "when": null,
+   "cap": null,
+   "origin": {
+    "pack": null,
+    "take": null,
+    "by": "studio S6 starter"
+   },
+   "layer": "cold"
+  },
+  {
+   "id": "ahead",
+   "name": "Against the usual",
+   "kind": "drone",
+   "emitter": {
+    "type": "hold",
+    "field": "ahead",
+    "midi": 40,
+    "level": {
+     "bind": {
+      "field": "ahead",
+      "domain": [
+       0.0,
+       1.0
+      ],
+      "range": [
+       0.0,
+       0.25
+      ],
+      "flip": false,
+      "round": false
+     }
+    },
+    "variants": []
+   },
+   "strip": {
+    "level": 1.0,
+    "mute": false,
+    "solo": false
+   },
+   "when": null,
+   "cap": null,
+   "origin": {
+    "pack": null,
+    "take": null,
+    "by": "studio S6 starter"
+   },
+   "layer": "ahead"
+  }
+ ],
+ "bars": {
+  "values": "ice.value",
+  "coverage": "ice.value",
+  "summary": "vs_usual",
+  "baselines": "year_median"
+ },
+ "exhibit": {
+  "usual_by_bar": "ice.usual"
+ }
+}

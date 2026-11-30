@@ -1,0 +1,20 @@
+[package]
+name = "sg-cli"
+description = "Snow Course spike, native: reads CanSWE through terrio, decodes CF time, shapes winters and writes the score, tables and GeoJSON."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "sg"
+path = "src/main.rs"
+
+[dependencies]
+sg-core = { path = "../sg-core" }
+sg-score = { path = "../sg-score" }
+sg-engine = { path = "../sg-engine" }
+terrio.workspace = true
+serde.workspace = true
+serde_json.workspace = true

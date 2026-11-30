@@ -1,0 +1,188 @@
+{
+  "about": "Snow Course through the workbench Session: the three spike plans as sg-score/3, the intake profile, and the house chart of April 1 snow. Run: sg batch data/batches/snow.json <outdir>",
+  "sources": [
+    {
+      "id": "canswe",
+      "path": "../kettle2e.nc",
+      "variables": [
+        "time",
+        "snw"
+      ],
+      "sites": "../kettle2e_stations.json"
+    }
+  ],
+  "commands": [
+    {
+      "id": "chart.profile",
+      "params": {
+        "source": "canswe",
+        "variable": "snw"
+      },
+      "out": "profile.json"
+    },
+    {
+      "id": "chart.export",
+      "params": {
+        "id": "canswe.snw.coverage"
+      },
+      "out": "chart_coverage.json"
+    },
+    {
+      "id": "chart.export",
+      "params": {
+        "id": "canswe.snw.observed"
+      },
+      "out": "chart_observed.json"
+    },
+    {
+      "id": "plan.set",
+      "params": {
+        "name": "plan",
+        "plan": {
+          "$file": "../plan.json",
+          "$merge": {
+            "kind": "snow_course/1",
+            "source": "canswe"
+          }
+        }
+      }
+    },
+    {
+      "id": "plan.set",
+      "params": {
+        "name": "plan_cast3",
+        "plan": {
+          "$file": "../plan_cast3.json",
+          "$merge": {
+            "kind": "snow_course/1",
+            "source": "canswe"
+          }
+        }
+      }
+    },
+    {
+      "id": "plan.set",
+      "params": {
+        "name": "plan_dronelevel",
+        "plan": {
+          "$file": "../plan_dronelevel.json",
+          "$merge": {
+            "kind": "snow_course/1",
+            "source": "canswe"
+          }
+        }
+      }
+    },
+    {
+      "id": "score.build",
+      "params": {
+        "plan": "plan"
+      },
+      "out": "score3_plan.json"
+    },
+    {
+      "id": "score.build",
+      "params": {
+        "plan": "plan_cast3"
+      },
+      "out": "score3_plan_cast3.json"
+    },
+    {
+      "id": "score.build",
+      "params": {
+        "plan": "plan_dronelevel"
+      },
+      "out": "score3_plan_dronelevel.json"
+    },
+    {
+      "id": "chart.set",
+      "params": {
+        "chart": {
+          "schema": "sg-chart/1",
+          "id": "apr1",
+          "kind": "series_heatmap",
+          "data": {
+            "from": "score",
+            "plan": "plan"
+          },
+          "title": "April 1 snow at each course, as a share of its usual",
+          "relative": true
+        }
+      }
+    },
+    {
+      "id": "chart.export",
+      "params": {
+        "id": "apr1"
+      },
+      "out": "chart_apr1.json"
+    },
+    {
+      "id": "score.describe",
+      "params": {
+        "plan": "plan",
+        "bar": 43
+      },
+      "out": "describe_1992_open.json"
+    },
+    {
+      "id": "session.disclosure",
+      "params": {
+        "mode": "blind"
+      }
+    },
+    {
+      "id": "score.describe",
+      "params": {
+        "plan": "plan",
+        "bar": 43
+      },
+      "out": "describe_1992_blind.json"
+    },
+    {
+      "id": "chart.export",
+      "params": {
+        "id": "apr1"
+      },
+      "out": "chart_apr1_blind.json"
+    },
+    {
+      "id": "plan.set",
+      "params": {
+        "name": "take_plan",
+        "plan": {
+          "$file": "../take_plan.json",
+          "$merge": {
+            "kind": "take/1"
+          }
+        }
+      }
+    },
+    {
+      "id": "score.build",
+      "params": {
+        "plan": "take_plan"
+      },
+      "out": "score4_take_plan.json"
+    },
+    {
+      "id": "plan.set",
+      "params": {
+        "name": "take_snow_starter",
+        "plan": {
+          "$file": "../take_snow_starter.json",
+          "$merge": {
+            "kind": "take/1"
+          }
+        }
+      }
+    },
+    {
+      "id": "score.build",
+      "params": {
+        "plan": "take_snow_starter"
+      },
+      "out": "take_snow_starter_score.json"
+    }
+  ]
+}

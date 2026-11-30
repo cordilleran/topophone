@@ -1,0 +1,24 @@
+{
+ "about": "The drum kit: names, hints and the default pattern. The page's code names no drum; it reads them here.",
+ "drums": [
+  {"id": "kick", "label": "Kick", "short": "K", "hint": "A low thump whose pitch falls"},
+  {"id": "snare", "label": "Snare", "short": "S", "hint": "A tone with a burst of bright noise"},
+  {"id": "hat", "label": "Hi-hat", "short": "H", "hint": "A short tick of high noise"},
+  {"id": "block", "label": "Woodblock", "short": "W", "hint": "A dry wooden knock"},
+  {"id": "shaker", "label": "Shaker", "short": "Sh", "hint": "A soft rush of noise"}
+ ],
+ "default": {
+  "name": "Drums",
+  "length": 16,
+  "rows": [
+   {"id": "kick", "drum": "kick", "steps": "x...x...x...x..."},
+   {"id": "snare", "drum": "snare", "steps": "....X.......X..."},
+   {"id": "hat", "drum": "hat", "steps": "x.x.x.x.x.x.x.x."}
+  ]
+ },
+ "starters": [
+  {"label": "Four on the floor", "rows": {"kick": "x...x...x...x...", "snare": "....X.......X...", "hat": "x.x.x.x.x.x.x.x."}},
+  {"label": "Half time", "rows": {"kick": "x.......x.......", "snare": "........X.......", "hat": "x...x...x...x..."}},
+  {"label": "Pulse only", "rows": {"kick": "x...x...x...x...", "snare": "................", "hat": "................"}}
+ ]
+}
