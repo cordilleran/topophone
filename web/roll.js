@@ -20,7 +20,7 @@ async function engineText() {
   const imp = 'import { DECK, Deck, Kit } from "./synth.js";';
   if (eng.split(imp).length !== 2) throw new Error("engine_b.js: expected one import of the synth deck");
   eng = eng.replace(imp, () => "");
-  eng = (await (await get("synth.js")).text()) + "\n" + eng;
+  eng = `${await (await get("synth.js")).text()}\n${await (await get("line_chart.js")).text()}\n${eng}`;
   const a = eng.indexOf("export async function loadAssets"), b = eng.indexOf("// Re-decodes into another context");
   if (a < 0 || b < a) throw new Error("engine_b.js: the asset loader moved");
   eng = eng.slice(0, a) + `async function loadAssets(ctx) {

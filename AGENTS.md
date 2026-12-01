@@ -22,9 +22,11 @@ Topophone turns geographic time series (snow courses, rivers, lake ice, weather)
 | `web/progress.js` | What the page is waiting for, as a percentage in the status bar | browser only |
 | `web/sources.js`, `web/geo.js` | Read a pack's sources; project site points | browser only |
 | `web/app.js`, `web/index.html` | The workbench page (EDA and parity) | browser only |
+| `web/line_chart.js` | The line chart and its axes; the studio draws with it, and every roll carries it | browser only |
 | `web/roll.js`, `web/roll_template.html`, `scripts/roll.py` | The roll: a take exported as one HTML file | — |
 | `data/` | Batch files, starter takes, the render spec, the kit, voices, fixtures | — |
 | `web/data/catalogue.json` | The packs the page offers | — |
+| `web/data/source_links.json` | Where each source comes from, for the roll and the WAV | — |
 | `tests/golden-3fc74d6/` | Byte-exact scores the gates compare against | — |
 | `scripts/` | Build, data, and check scripts (`scripts/README.md`) | — |
 
@@ -94,7 +96,7 @@ From a clean clone, run `cargo fetch --locked` once first: the commands above ru
 1. Write a script in `scripts/` that turns the public data into one `sg-source-json/1` file. Use `wsc_to_source.py` as the model.
 2. Add the source file under `data/`, a batch file under `data/batches/`, and a catalogue entry in `web/data/catalogue.json` with its credits.
 3. Add a starter take (`scripts/make_starter_takes.py`) and a tutorial (`scripts/tutorials.py`).
-4. Add a row to `DATA-LICENSES.md`: source, licence, retrieval date, the script.
+4. Add a row to `DATA-LICENSES.md` (source, licence, retrieval date, the script), and the source to `web/data/source_links.json`.
 5. Run the page build and every gate.
 
 ## Definition of done

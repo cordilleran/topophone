@@ -2,6 +2,19 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follow [Semantic Versioning](https://semver.org/). Before 1.0, any release can change a format; each change is named here.
 
+## [0.2.2] - 2026-12-01
+
+No sound changed. The roll's layout is tested in headless Firefox, and its author has looked at it. It has not been tried with a screen reader by a person.
+
+### Added
+
+- The roll's charts have a value axis with units and round ticks, and the studio's date axis. Gaps are hatched, and each chart reads out by mouse and by keyboard. The value axis is on a log scale where the values span two decades. Charts are drawn at the screen's width, so text keeps its size on a phone.
+- The roll lists every source its take reads, with its licence, its address and the script that made the file, and links its own code (`web/data/source_links.json`). A saved WAV carries the same list of sources.
+
+### Fixed
+
+- The date axis in the studio and the roll: steps of six hours tick by day (their labels printed over each other), and no label prints on another or past the edge.
+
 ## [0.2.1] - 2026-12-01
 
 Listened to by the author: the phone's Listen, in Firefox on one Android phone, not systematically.

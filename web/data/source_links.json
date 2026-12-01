@@ -1,0 +1,103 @@
+{
+ "schema": "sg-source-links/1",
+ "about": "Where each source comes from, for the roll. One row in DATA-LICENSES.md stands behind each part.",
+ "code": [
+  {
+   "name": "Topophone on GitHub",
+   "url": "https://github.com/cordilleran/topophone"
+  },
+  {
+   "name": "the roll's page",
+   "url": "https://github.com/cordilleran/topophone/blob/main/web/roll_template.html"
+  },
+  {
+   "name": "the script that fills it",
+   "url": "https://github.com/cordilleran/topophone/blob/main/web/roll.js"
+  }
+ ],
+ "sources": {
+  "canswe": [
+   {
+    "name": "CanSWE v8, Canadian historical snow water equivalent (Vionnet et al. 2021)",
+    "url": "https://doi.org/10.5194/essd-13-4603-2021",
+    "licence": "Open Government Licence – Canada",
+    "licence_url": "https://open.canada.ca/en/open-government-licence-canada",
+    "made_by": "https://github.com/cordilleran/topophone/blob/main/scripts/subset_canswe.py"
+   }
+  ],
+  "granby": [
+   {
+    "name": "Water Survey of Canada, daily mean discharge (HYDAT)",
+    "url": "https://api.weather.gc.ca/collections/hydrometric-daily-mean",
+    "licence": "Open Government Licence – Canada",
+    "licence_url": "https://open.canada.ca/en/open-government-licence-canada",
+    "made_by": "https://github.com/cordilleran/topophone/blob/main/scripts/wsc_to_source.py"
+   }
+  ],
+  "okanagan": [
+   {
+    "name": "Water Survey of Canada, daily mean discharge (HYDAT)",
+    "url": "https://api.weather.gc.ca/collections/hydrometric-daily-mean",
+    "licence": "Open Government Licence – Canada",
+    "licence_url": "https://open.canada.ca/en/open-government-licence-canada",
+    "made_by": "https://github.com/cordilleran/topophone/blob/main/scripts/wsc_to_source.py"
+   }
+  ],
+  "summerland": [
+   {
+    "name": "Environment and Climate Change Canada, daily climate",
+    "url": "https://api.weather.gc.ca/collections/climate-daily",
+    "licence": "Open Government Licence – Canada",
+    "licence_url": "https://open.canada.ca/en/open-government-licence-canada",
+    "made_by": "https://github.com/cordilleran/topophone/blob/main/scripts/eccc_climate_to_source.py"
+   }
+  ],
+  "daylight": [
+   {
+    "name": "Day length, modelled by this project",
+    "url": "https://github.com/cordilleran/topophone/blob/main/scripts/daylength_to_source.py",
+    "licence": "CC BY 4.0",
+    "licence_url": "https://creativecommons.org/licenses/by/4.0/"
+   }
+  ],
+  "superior": [
+   {
+    "name": "NOAA GLERL, ice cover and CoastWatch Great Lakes",
+    "url": "https://coastwatch.glerl.noaa.gov/",
+    "licence": "US public domain",
+    "made_by": "https://github.com/cordilleran/topophone/blob/main/scripts/superior_to_source.py"
+   },
+   {
+    "name": "ERA5 (Copernicus Climate Change Service, ECMWF), through Open-Meteo.com",
+    "url": "https://open-meteo.com/en/docs/historical-weather-api",
+    "licence": "CC BY 4.0",
+    "licence_url": "https://creativecommons.org/licenses/by/4.0/"
+   }
+  ],
+  "godbout": [
+   {
+    "name": "ECMWF AIFS open data",
+    "url": "https://www.ecmwf.int/en/forecasts/datasets/open-data",
+    "licence": "CC BY 4.0",
+    "licence_url": "https://creativecommons.org/licenses/by/4.0/",
+    "made_by": "https://github.com/cordilleran/topophone/blob/main/scripts/aifs_to_source.py"
+   }
+  ],
+  "river": [
+   {
+    "name": "Invented values",
+    "url": "https://github.com/cordilleran/topophone/blob/main/scripts/make_river_fixture.py",
+    "licence": "CC BY 4.0",
+    "licence_url": "https://creativecommons.org/licenses/by/4.0/"
+   }
+  ],
+  "models": [
+   {
+    "name": "Invented values, eight models",
+    "url": "https://github.com/cordilleran/topophone/blob/main/scripts/make_model_pack.py",
+    "licence": "CC BY 4.0",
+    "licence_url": "https://creativecommons.org/licenses/by/4.0/"
+   }
+  ]
+ }
+}

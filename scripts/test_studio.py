@@ -378,7 +378,7 @@ try:
                     if need(isinstance(w, dict), f"{key}: the studio makes a WAV ({str(w)[:120]})"):
                         need(w["off"] < 0.1 and w["apart"] < 0.03, f"{key}: the WAV is at the level heard ({w['off']:.4f} dB, {w['apart']:.4f} apart)")
                         need(w["duration"] - 0.001 <= w["seconds"] <= w["duration"] + 4.001 and 0 < w["peak"] < 0.991, f"{key}: the WAV is as long as the take ({w['seconds']} of {w['duration']})")
-                        need("ICMT" in w["info"] and (not e.get("credits") or e["credits"][:30] in w["info"]), f"{key}: the WAV carries the credits")
+                        need("Sources: " in w["info"] and "(" in w["info"].split("Sources: ")[1] and "ICMT" in w["info"] and (not e.get("credits") or e["credits"][:30] in w["info"]), f"{key}: the WAV carries the credits")
                     js(sid, "document.getElementById('exportwav').click()")
                     need(js(sid, "return document.getElementById('exportwav').textContent") == "Stop making the WAV", f"{key}: the WAV button turns into a stop")
                     js(sid, "document.getElementById('exportwav').click()")

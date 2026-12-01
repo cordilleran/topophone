@@ -2,7 +2,7 @@
 runs under its own CSP (nothing fetched), the inlined samples decode, the words are there for
 every step, Play starts the player and the cursor moves. Exits 1 on any failed check.
   python3 -I scripts/test_roll.py <roll.html> <outdir>"""
-import json, subprocess, sys, time, urllib.request
+import json, math, subprocess, sys, time, urllib.request
 from pathlib import Path
 
 ROLL, OUT = Path(sys.argv[1]).resolve(), Path(sys.argv[2])
@@ -54,6 +54,67 @@ try:
     res["info"] = info
     need(info and info["bars"] > 0 and info["notes"] > 0, "the roll's script ran under its CSP")
     need(info and all(info["w0"] and isinstance(info["w0"], str) for _ in [0]), "words for the first step")
+    # The axes, read back from what is drawn: a round tick's own words and place must agree with the
+    # line's, so a wrong scale or a shifted date is seen. Sources and code are linked, https alone.
+    ax = js(sid, r'''const S = window.__roll.score, bv = S.bar_voices || [0, S.voices.length], out = [];
+      for (let r = 0; r < bv[1]; r++) { const g = document.getElementById("chart" + r), vals = S.bars.map((b) => b.values?.[bv[0] + r] ?? null); if (!g) { out.push({ none: vals.every((v) => v == null) }); continue; }
+        const T = [...g.querySelectorAll("text")].filter((t) => t.textContent), yt = T.filter((t) => t.getAttribute("text-anchor") === "end" && !t.getAttribute("class")).map((t) => [Number(t.getAttribute("y")) - 4, Number(t.textContent)]);
+        const xt = T.filter((t) => !t.getAttribute("text-anchor") && !t.getAttribute("class")).map((t) => [Number(t.getAttribute("x")) - 2, t.textContent, Number(t.getAttribute("y"))]);
+        const d = [...g.querySelectorAll("path")].map((p) => p.getAttribute("d")).filter(Boolean).pop(), pts = [...d.matchAll(/[ML]([-\d.]+) ([-\d.]+)/g)].map((m) => [Number(m[1]), Number(m[2])]);
+        const bb = T.filter((t) => !t.getAttribute("class")).map((t) => { const b = t.getBoundingClientRect(); return [b.left, b.right, b.top, b.bottom]; });
+        let over = 0; for (let i = 0; i < bb.length; i++) for (let k = 0; k < i; k++) if (bb[i][0] < bb[k][1] - 1 && bb[k][0] < bb[i][1] - 1 && bb[i][2] < bb[k][3] - 6 && bb[k][2] < bb[i][3] - 6) over++;
+        const R = g.getBoundingClientRect();
+        out.push({ vals, yt, xt, pts, over, outside: bb.filter((b) => b[1] > R.right + 1 || b[0] < R.left - 1).length, title: g.querySelector("text.title").textContent, label: g.getAttribute("aria-label"), fs: g.getBoundingClientRect().width / g.viewBox.baseVal.width }); }
+      return { panels: out, labels: S.bars.map((b) => b.label), units: String(S.value_words || "").split(", ").slice(1).join(", "), links: [...document.querySelectorAll("a")].map((a) => a.href), src: [...document.querySelectorAll("#sources li")].map((l) => l.textContent), want: (window.__roll.meta.sources || []).map((s) => s.parts.length || 1) };''')
+    MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+    for r, p in enumerate(ax["panels"]):
+        if "none" in p:
+            need(p["none"], f"panel {r}: no chart only where there is no value")
+            continue
+        got = [v for v in p["vals"] if v is not None]
+        log = ", log scale" in p["title"]
+        f = math.log10 if log else (lambda v: v)
+        need(len(p["yt"]) >= 3 and p["title"].startswith(ax["units"] or "value"), f"panel {r}: three or more value ticks, with the units ({p['title']})")
+        if len(p["yt"]) < 2:
+            continue
+        (ya, va), (yb, vb) = p["yt"][0], p["yt"][-1]
+        val = lambda y: f(va) + (y - ya) * (f(vb) - f(va)) / (yb - ya)
+        slack = abs(f(vb) - f(va)) * 0.012
+        need(len(p["pts"]) == len(got) and all(abs(val(y) - f(v)) <= slack for (_, y), v in zip(p["pts"], got)), f"panel {r}: each point's height on the value axis is its value")
+        need(all(abs(val(y) - f(v)) <= slack for y, v in p["yt"] if v or not log), f"panel {r}: the value ticks are evenly placed")
+        idx = [i for i, v in enumerate(p["vals"]) if v is not None]
+        step = (p["pts"][-1][0] - p["pts"][0][0]) / max(1, idx[-1] - idx[0])
+        at = lambda x: round((x - p["pts"][0][0]) / step) + idx[0] if step else 0
+        top = min((y for *_, y in p["xt"]), default=0)
+        ticks = [(at(x), w) for x, w, y in p["xt"] if y == top]
+        under = [(at(x), w) for x, w, y in p["xt"] if y > top]
+        def says(i, w):
+            lb = ax["labels"][i]
+            return w == lb or w == lb[:4] or (w in MON and len(lb) >= 10 and MON[int(lb[5:7]) - 1] == w) or (len(lb) > 10 and w == str(int(lb[8:10])))
+        need(len(ticks) >= 2 and all(0 <= i < len(ax["labels"]) and says(i, w) for i, w in ticks), f"panel {r}: the date ticks stand at their own steps ({ticks[:4]})")
+        need(all(w[-4:] == ax["labels"][i][:4] for i, w in under), f"panel {r}: the year under a tick is that step's")
+        need(p["over"] == 0 and p["outside"] == 0, f"panel {r}: no axis label prints on another or past the edge ({p['over']}, {p['outside']})")
+        need(abs(p["fs"] - 1) < 0.05, f"panel {r}: drawn at its own width, so text keeps its size ({p['fs']:.2f})")
+        gaps = len(p["vals"]) - len(got)
+        need((f"{gaps} of {len(p['vals'])} steps with no value" in p["label"]) == bool(gaps), f"panel {r}: its words count the gaps")
+    need(len(ax["src"]) == sum(ax["want"]) > 0, f"every source the take reads has its line ({len(ax['src'])})")
+    need(not any("no licence recorded" in x for x in ax["src"]), f"and its licence ({ax['src']})")
+    need(ax["links"] and all(x.startswith("https://") for x in ax["links"]) and any("github.com/" in x for x in ax["links"]), "the links are https")
+    code = js(sid, "return [...document.querySelectorAll('#code a')].map((a) => a.href)")
+    need(len(code) == 3 and all("github.com/" in x for x in code), f"the roll's own code is linked ({code})")
+    call("POST", f"/session/{sid}/window/rect", {"width": 420, "height": 900})
+    time.sleep(0.5)
+    # Narrower than a headless window goes: the charts' own box, 290 px wide.
+    js(sid, "document.getElementById('charts').style.width = '290px'; dispatchEvent(new Event('resize'))")
+    tight = js(sid, r'''let n = 0, out = 0; for (const g of document.querySelectorAll("#charts svg")) { const R = g.getBoundingClientRect(), bb = [...g.querySelectorAll("text:not([class])")].filter((t) => t.textContent).map((t) => t.getBoundingClientRect());
+      for (let i = 0; i < bb.length; i++) { if (bb[i].right > R.right + 1) out++; for (let k = 0; k < i; k++) if (bb[i].left < bb[k].right - 1 && bb[k].left < bb[i].right - 1 && bb[i].top < bb[k].bottom - 6 && bb[k].top < bb[i].bottom - 6) n++; } } return [n, out];''')
+    need(tight == [0, 0], f"on a narrow screen no axis label prints on another or past the edge ({tight})")
+    js(sid, "document.getElementById('charts').style.width = ''; dispatchEvent(new Event('resize'))")
+    nar = js(sid, "const g = document.getElementById('chart0'); return g ? [g.getBoundingClientRect().width / g.viewBox.baseVal.width, document.documentElement.scrollWidth <= innerWidth] : null")
+    need(nar is None or (abs(nar[0] - 1) < 0.1 and nar[1]), f"on a narrow screen the charts are drawn again at its width ({nar})")
+    call("POST", f"/session/{sid}/window/rect", {"width": 1100, "height": 1000})
+    time.sleep(0.5)
+    x_start = js(sid, "return Number(document.getElementById('cursor').getAttribute('x1'))")
     ok = js(sid, "const done = arguments[arguments.length-1]; window.__roll.ready().then(done).catch(e => done('ERR ' + e))", asynch=True)
     need(ok is True, f"the inlined samples decode ({ok})")
     # Every event of the score is asked for once, whatever the size of the scheduler's steps.

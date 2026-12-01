@@ -48,6 +48,15 @@ try:
 finally:
     tmp.unlink(missing_ok=True)
 legend = words[0].get("legend_lines", [])
+
+
+def source_links(take, e):
+    """What the version reads, as data/source_links.json lists it; a source it does not list is said."""
+    known = json.loads((WEB / "data/source_links.json").read_text())["sources"]
+    ids = list(dict.fromkeys(s["source"] for s in take["shapers"])) if take else [e["source"]["id"]]
+    return [{"id": i, "parts": known.get(i, [])} for i in ids]
+
+
 take_doc = None
 if pmeta["kind"] == "take/1" and pmeta.get("url"):
     take_doc = json.loads((WEB / pmeta["url"]).read_text())
@@ -75,7 +84,7 @@ eng = (WEB / "engine_b.js").read_text()
 IMP = 'import { DECK, Deck, Kit } from "./synth.js";'
 if eng.count(IMP) != 1:
     sys.exit("engine_b.js: expected one import of the synth deck")
-eng = eng.replace(IMP, (WEB / "synth.js").read_text())
+eng = eng.replace(IMP, (WEB / "synth.js").read_text() + "\n" + (WEB / "line_chart.js").read_text())
 start = eng.index("export async function loadAssets")
 end = eng.index("// Re-decodes into another context")
 eng = eng[:start] + """async function loadAssets(ctx) {
@@ -102,6 +111,7 @@ try:
 except OSError:
     rev = ""
 meta = {"title": entry["title"], "lede": entry.get("lede", ""), "version": pmeta["label"], "credits": entry.get("credits", ""), "legend": legend,
+        "sources": source_links(take_doc, entry), "code": json.loads((WEB / "data/source_links.json").read_text())["code"],
         "made": f"Made {made} with Topophone {score.get('engine_version', '')} ({rev}), plan {PLAN} ({pmeta['kind']}), score {score.get('schema')}."}
 fill = {"SCORE": safe_json(score), "WORDS": safe_json(step_words), "RENDER": safe_json(render), "ASSETS": safe_json(assets),
         "TAKE": safe_json(take_doc), "META": safe_json(meta), "ENGINE": eng}

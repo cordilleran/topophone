@@ -2724,7 +2724,8 @@ async function wavBytes(stop, sr = 0) {
     const A = await assetsFor(new OfflineAudioContext(2, 1, sr), ASSETS);
     await A.ensure?.(scoreKinds(score));
     const ch = await renderHeard(score, A, RENDER, sr, makeup, up, stop);
-    return ch && { name, seconds: ch[0].length / sr, bytes: wavFile(ch, sr, { INAM: name, ISFT: madeWith(), ICMT: ENTRY.credits || "" }) };
+    const read = ch && `Sources: ${(await sourceLinks()).sources.flatMap((x) => (x.parts.length ? x.parts.map((p) => `${p.name} (${p.licence})`) : [x.id])).join("; ")}.`;
+    return ch && { name, seconds: ch[0].length / sr, bytes: wavFile(ch, sr, { INAM: name, ISFT: madeWith(), ICMT: [ENTRY.credits, read].filter(Boolean).join(" ") }) };
   } finally { up.end(); }
 }
 $("exportwav").addEventListener("click", async () => {
@@ -2763,15 +2764,20 @@ $("listen").addEventListener("click", async () => {
   } catch (e) { toast(`Nothing to listen to: ${e.message}`, 8000); }
   WAV = null; b.setAttribute("aria-pressed", "false");
 });
+// What the take reads, as data/source_links.json lists it: name, licence and address of each.
+async function sourceLinks() {
+  const known = await (await get("data/source_links.json")).json();
+  return { code: known.code, sources: [...new Set(DOC.shapers.map((s) => s.source))].map((id) => ({ id, parts: known.sources[id] || [] })) };
+}
 async function rollHtml() {
   if (blind()) throw new Error("a roll shows the values; show them first");
   await ensureAudio();
   for (let i = 0; i < 20 && LEVEL.take !== levelKey(); i++) await measureLevel();
   const words = SCORE.bars.map((_, i) => cmd("score.describe", { plan: TAKE, bar: i }).words);
   const legend = cmd("score.describe", { plan: TAKE, bar: 0 }).legend_lines || [];
-  const label = takeLabel();
+  const label = takeLabel(), links = await sourceLinks();
   return makeRoll({ score: SCORE, words, legend, render: RENDER, take: cmd("plan.get", { name: TAKE }),
-    meta: { makeup: LEVEL.makeup, title: ENTRY.title, lede: ENTRY.lede || "", version: label, credits: ENTRY.credits || "", made: `Made ${new Date().toISOString().slice(0, 10)} with ${madeWith()} from take ${TAKE}, revision ${cmd("take.log", { take: TAKE }).rev}.` } });
+    meta: { makeup: LEVEL.makeup, title: ENTRY.title, lede: ENTRY.lede || "", version: label, credits: ENTRY.credits || "", ...links, made: `Made ${new Date().toISOString().slice(0, 10)} with ${madeWith()} from take ${TAKE}, revision ${cmd("take.log", { take: TAKE }).rev}.` } });
 }
 $("exportroll").addEventListener("click", async () => {
   $("exportroll").disabled = true; toast("Making the roll…");

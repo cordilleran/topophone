@@ -9,8 +9,8 @@
      one file that plays from disk with nothing fetched. Every marker (a name in capitals between double at-signs) is
      filled once, in a single pass, with JSON whose < and > are escaped. -->
 <style>
-:root { color-scheme: dark light; --bg: #0f1820; --ink: #e8edf2; --mute: #9aa8b5; --line: #2a3a48; --accent: #e8a04a; }
-@media (prefers-color-scheme: light) { :root { --bg: #fbfaf7; --ink: #1d2730; --mute: #55636f; --line: #d5dbe0; --accent: #a65f00; } }
+:root { color-scheme: dark light; --bg: #0f1820; --ink: #e8edf2; --mute: #9aa8b5; --line: #2a3a48; --accent: #e8a04a; --ln: #6aa9d8; }
+@media (prefers-color-scheme: light) { :root { --bg: #fbfaf7; --ink: #1d2730; --mute: #55636f; --line: #d5dbe0; --accent: #a65f00; --ln: #1f6fa8; } }
 body { background: var(--bg); color: var(--ink); font: 1.05rem/1.55 "Noto Serif", Georgia, serif; max-width: 52rem; margin: 2rem auto; padding: 0 1.2rem; }
 h1 { font-size: 1.9rem; line-height: 1.2; margin: 0.2rem 0 0.8rem; }
 .kicker { font: 0.78rem "DejaVu Sans Mono", monospace; letter-spacing: 0.12em; color: var(--accent); text-transform: uppercase; }
@@ -20,13 +20,16 @@ button { font: inherit; padding: 0.35rem 0.9rem; background: transparent; color:
 button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 #seek { width: 16rem; }
 #words { font: 1rem/1.5 "Noto Sans", sans-serif; min-height: 3em; }
-svg { width: 100%; height: auto; margin: 0.6rem 0; }
-.lab { fill: var(--ink); font: 12px "DejaVu Sans", sans-serif; }
-.tick { fill: var(--mute); font: 11px "DejaVu Sans", sans-serif; }
-.base { stroke: var(--line); stroke-width: 1; }
-.ln { fill: none; stroke: #6aa9d8; stroke-width: 1.5; }
-.dot { fill: #6aa9d8; }
-.cur { stroke: var(--accent); stroke-width: 1.5; }
+a { color: inherit; }
+figure { margin: 0.9rem 0; color: var(--ln); }
+figcaption { color: var(--ink); font: 0.92rem "Noto Sans", sans-serif; }
+.chart { width: 100%; height: auto; display: block; }
+.chart text { font: 12px "DejaVu Sans", sans-serif; fill: var(--mute); }
+.chart .grid { stroke: var(--line); stroke-width: 1; }
+.chart .cross { stroke: var(--mute); stroke-width: 1; }
+.chart .now { stroke: var(--accent); stroke-width: 1.5; }
+.chart .tip { fill: var(--ink); paint-order: stroke; stroke: var(--bg); stroke-width: 4px; }
+.chart:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 </style>
 </head>
 <body>
@@ -41,8 +44,13 @@ svg { width: 100%; height: auto; margin: 0.6rem 0; }
 <p id="words" aria-live="polite"></p>
 <h2 class="kicker">What you hear</h2>
 <ul id="legend"></ul>
-<svg id="chart" role="img" aria-labelledby="charttitle"><title id="charttitle"></title></svg>
+<h2 class="kicker">The data</h2>
+<p class="note" id="scales">Each panel has its own scale.</p>
+<div id="charts"></div>
+<h2 class="kicker" id="dataheading">Where the data comes from</h2>
+<ul class="note" id="sources"></ul>
 <p class="note" id="credits"></p>
+<p class="note" id="code"></p>
 <p class="note" id="made"></p>
 <script type="application/json" id="score">@@SCORE@@</script>
 <script type="application/json" id="words-data">@@WORDS@@</script>
@@ -63,37 +71,43 @@ $("credits").textContent = META.credits || ""; $("made").textContent = META.made
 for (const l of META.legend || []) { const li = document.createElement("li"); li.textContent = l; $("legend").append(li); }
 $("seek").max = String(SCORE.bars.length - 1);
 
-// A static chart: one small panel per voice the bars speak for, values over the steps.
-const NS = "http://www.w3.org/2000/svg", W = 760, PH = 92, L = 12, R_ = 12, T_ = 8;
-const svgEl = (tag, a, text) => { const n = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(a)) n.setAttribute(k, v); if (text != null) n.textContent = text; $("chart").append(n); return n; };
-(function chart() {
-  const bv = SCORE.bar_voices || [0, SCORE.voices.length], n = SCORE.bars.length;
-  const x = (i) => L + (W - L - R_) * (i / Math.max(1, n - 1));
-  const units = (String(SCORE.value_words || "").split(", ").slice(1).join(", "));
+// One chart per voice the bars speak for, drawn by the studio's own line chart: a value axis with
+// units, the house time axis, gaps hatched. Drawn at its width on screen, so text keeps its size.
+let PANELS = [], at = 0;
+const units = String(SCORE.value_words || "").split(", ").slice(1).join(", ");
+function charts() {
+  const bv = SCORE.bar_voices || [0, SCORE.voices.length], labels = SCORE.bars.map((b) => b.label);
+  const W = Math.max(280, Math.round($("charts").clientWidth));
+  PANELS = []; $("charts").replaceChildren();
   for (let row = 0; row < bv[1]; row++) {
-    const k = bv[0] + row, y0 = T_ + row * PH;
-    const vals = SCORE.bars.map((b) => (k < (b.values || []).length ? b.values[k] : null));
-    const got = vals.filter((v) => v != null);
-    svgEl("text", { x: L, y: y0 + 12, class: "lab" }, SCORE.voices[k]?.name ?? "");
-    svgEl("line", { x1: L, x2: W - R_, y1: y0 + PH - 16, y2: y0 + PH - 16, class: "base" });
-    if (!got.length) { svgEl("text", { x: L, y: y0 + PH / 2, class: "lab" }, "no values"); continue; }
-    const lo = Math.min(...got), hi = Math.max(...got);
-    const y = (v) => y0 + PH - 16 - (PH - 36) * (hi > lo ? (v - lo) / (hi - lo) : 0.5);
-    let run = [];
-    const flush = () => { if (run.length > 1) svgEl("polyline", { points: run.join(" "), class: "ln" }); else if (run.length === 1) { const [cx, cy] = run[0].split(","); svgEl("circle", { cx, cy, r: 2, class: "dot" }); } run = []; };
-    vals.forEach((v, i) => { if (v == null) flush(); else run.push(`${x(i).toFixed(1)},${y(v).toFixed(1)}`); });
-    flush();
-    const fmt = (v) => Number(v.toPrecision(3)).toString();
-    svgEl("text", { x: W - R_, y: y0 + 12, "text-anchor": "end", class: "tick" }, `${fmt(hi)}${units ? ` ${units}` : ""}`);
-    svgEl("text", { x: W - R_, y: y0 + PH - 20, "text-anchor": "end", class: "tick" }, fmt(lo));
+    const k = bv[0] + row, name = SCORE.voices[k]?.name ?? "", values = SCORE.bars.map((b) => b.values?.[k] ?? null);
+    const got = values.filter((v) => v != null), lo = got.reduce((a, v) => Math.min(a, v), Infinity), hi = got.reduce((a, v) => Math.max(a, v), -Infinity);
+    const fig = document.createElement("figure"), cap = document.createElement("figcaption");
+    cap.textContent = name; fig.append(cap); $("charts").append(fig);
+    if (!got.length) { cap.textContent = `${name}: no values`; continue; }
+    const svg = sv("svg", { id: `chart${row}`, role: "img" }), gaps = values.length - got.length;
+    fig.append(svg);
+    // A log axis by the studio's rule: every value above zero, and two decades or more.
+    const log = lo > 0 && hi >= lo * 100;
+    const c = lineChart(svg, { labels, rows: [{ values, color: "currentColor" }], units, W, H: 170, now: at, log, marks: values.length <= 120 ? "both" : "line", onStep: (t) => ($("words").textContent = t) });
+    svg.setAttribute("aria-label", `${name}: ${SCORE.value_words || "values"}, ${labels[0]} to ${labels[labels.length - 1]}; lowest ${fmtAxis(lo)}, highest ${fmtAxis(hi)}${gaps ? `, ${gaps} of ${values.length} steps with no value` : ""}${log ? ", on a log scale" : ""}.`);
+    const line = svg.querySelector(".now"); if (!PANELS.length) line.id = "cursor";
+    PANELS.push({ X: c.X, line });
   }
-  const H = T_ + bv[1] * PH + 22, lab0 = SCORE.bars[0]?.label ?? "", lab1 = SCORE.bars[n - 1]?.label ?? "";
-  $("chart").setAttribute("viewBox", `0 0 ${W} ${H}`);
-  $("charttitle").textContent = `${SCORE.value_words || "Values"} for each ${SCORE.voice_noun || "voice"}, ${lab0} to ${lab1}; each panel has its own scale.`;
-  svgEl("text", { x: L, y: H - 6, class: "tick" }, lab0);
-  svgEl("text", { x: W - R_, y: H - 6, "text-anchor": "end", class: "tick" }, lab1);
-  svgEl("line", { id: "cursor", x1: L, x2: L, y1: T_, y2: H - 22, class: "cur" });
-})();
+}
+charts();
+let wide = $("charts").clientWidth;
+addEventListener("resize", () => { if ($("charts").clientWidth !== wide) { wide = $("charts").clientWidth; charts(); } });
+$("scales").hidden = PANELS.length < 2;
+// Where the data and the code are. An address opens only as https.
+const link = (name, url) => { if (!/^https:\/\//.test(url || "")) return document.createTextNode(name); const a = document.createElement("a"); a.href = url; a.rel = "noopener noreferrer"; a.textContent = name; return a; };
+for (const s of META.sources || []) for (const p of s.parts.length ? s.parts : [{ name: s.id, licence: "no licence recorded" }]) {
+  const li = document.createElement("li"); li.append(link(p.name, p.url), ". ", link(p.licence, p.licence_url), ".");
+  if (p.made_by) li.append(" ", link("How this file was made", p.made_by), ".");
+  $("sources").append(li);
+}
+$("code").append(...(META.code || []).flatMap((c, i) => [i ? ", " : "Code: ", link(c.name, c.url)]), META.code?.length ? "." : "");
+$("dataheading").hidden = !$("sources").children.length;
 
 // The wasm session's transport, in a few lines: what starts in [t0, t1), by binary search.
 const starts = (v, t0, t1) => { const p = (t) => { let a = 0, b = v.length; while (a < b) { const m = (a + b) >> 1; if (v[m].t < t) a = m + 1; else b = m; } return a; }; const out = []; for (let i = p(t0), j = p(t1); i < j; i++) out.push(i); return out; };
@@ -102,8 +116,8 @@ let CTX = null, PLAYER = null, last = -1, idleT = 0;
 const barAt = (t) => { let i = 0; while (i + 1 < SCORE.bars.length && SCORE.bars[i + 1].t <= t) i++; return i; };
 function show(i, speak) {
   $("seek").value = String(i); $("seekout").textContent = SCORE.bars[i].label;
-  const cx = L + (W - L - R_) * (i / Math.max(1, SCORE.bars.length - 1));
-  $("cursor").setAttribute("x1", cx); $("cursor").setAttribute("x2", cx);
+  at = i;
+  for (const p of PANELS) for (const a of ["x1", "x2"]) p.line.setAttribute(a, p.X(i));
   if (speak) $("words").textContent = WORDS[i];
 }
 // The level the studio measured, or (a roll made on the command line) measured here, once.
@@ -139,7 +153,7 @@ $("seek").addEventListener("input", () => {
 });
 (function tick() { if (PLAYER?.playing) { const i = barAt(PLAYER.now()); if (i !== last) { last = i; show(i, false); } } requestAnimationFrame(tick); })();
 show(0, true);
-window.__roll = { ready: async () => { await ready(); return true; }, bars: SCORE.bars.length, notes: SCORE.notes.length, kinds: Object.keys(JSON.parse($("assets").textContent).zones), words: (i) => WORDS[i],
+window.__roll = { meta: META, ready: async () => { await ready(); return true; }, bars: SCORE.bars.length, notes: SCORE.notes.length, kinds: Object.keys(JSON.parse($("assets").textContent).zones), words: (i) => WORDS[i],
   score: SCORE, events: TR.events, makeup: () => MAKEUP, playsAt: () => PLAYER?.g.makeup, runs: () => droneRuns(SCORE).length,
   heard: async (hz = 22050) => { const b = await renderOffline(SCORE, await loadAssets(new OfflineAudioContext(2, 1, hz)), RENDER, hz, MAKEUP); let e = 0, peak = 0; for (let c = 0; c < 2; c++) for (const x of b.getChannelData(c)) { e += x * x; peak = Math.max(peak, Math.abs(x)); } return { rms: Math.sqrt(e / (2 * b.length)), peak, seconds: b.length / hz }; } };
 </script>
