@@ -1,4 +1,4 @@
-# The take format (`sg-take/1`)
+# The take format (`sg-take/2`)
 
 A take is a JSON document that says how data becomes sound. The types are in `crates/sg-core/src/take.rs`, and their doc comments are the full reference. This page gives the top level and the main parts. Every type refuses unknown fields, so a misspelt key is an error, not a silent default.
 
@@ -8,7 +8,7 @@ A take is a JSON document that says how data becomes sound. The types are in `cr
 
 | Field | Required | What it holds |
 |---|---|---|
-| `schema` | yes | `"sg-take/1"`. A newer number is refused with a message; see "Versions" below |
+| `schema` | yes | `"sg-take/2"`. A newer number is refused with a message; see "Versions" below |
 | `id` | yes | a short id: letters, digits, `_` and `-` |
 | `title` | no | the name the page shows |
 | `origin` | no | where the take came from: `pack`, `take` (the one it forked), `by` |
@@ -30,10 +30,11 @@ A take is a JSON document that says how data becomes sound. The types are in `cr
 |---|---|---|
 | `snow_course` | April 1 snow per course per spring year, from a CanSWE-style source | `apr1`, `apr1_shown`, the step field `pillow_apr1`, and other survey days |
 | `daily_series` | one water year of a daily series per gauge | `value`, `usual` |
+| `time_series` | a window of a time-stamped source on a fixed grid (`step_minutes`), labels with their offset from UTC; a missing stamp is a rest | one per `fields` entry, and the step fields `hour` and `elapsed_hours` |
 
 ## Layers and transform steps
 
-A layer has an `id`, a `name`, the field it is `of`, a list of `steps`, and `loaded` (an unloaded layer's tracks stay in the take but are not compiled). The steps are Fit, Rank, Slice, Usual, Smooth, Diff, Crowd and Measure; `docs/dev/ARCHITECTURE.md` ("Inside the transforms") says what each one assumes about the data.
+A layer has an `id`, a `name`, the field it is `of`, a list of `steps`, and `loaded` (an unloaded layer's tracks stay in the take but are not compiled). The steps are Fit, Rank, Slice, Usual, Smooth, Diff, Crowd and Measure; `docs/dev/ARCHITECTURE.md` ("Inside the transforms") says what each one assumes about the data. Slice takes `above` and an optional `below` (shares of the record, 0 to 1): values from one end to the other stay, both ends included.
 
 ## Tracks
 
@@ -42,13 +43,36 @@ A layer has an `id`, a `name`, the field it is `of`, a list of `steps`, and `loa
 | `id`, `name` | the track's id and label |
 | `kind` | the render kind (which instrument the render spec gives it) |
 | `emitter` | how the track makes sound, by its `type`: `series` (a note per step), `pattern`, `events`, `hold` (a drone), `kernel` (a named piece of code with typed parameters), or `drums` |
+| `octave` | every note of a note track moved by -4 to 4 octaves, after the key, chord and variant; a note out of range is refused |
 | `strip` | `level`, `pan`, `mute`, `solo` |
 | `when` | emit only where this condition holds |
 | `layer` | the layer this track plays |
+| `sampler` | when a `series` or `hold` track plays, in place of every step; see "Samplers" |
 | `regions` | spans from one step label to another, each with its own mute, level, voice and harmony |
 
 Pitched tracks name scale degrees, never MIDI notes. A change of key or mode moves every pitched track at once.
 
+## Samplers
+
+A `sampler` has `by` (the moments) and `between` (`rest`, the default, or `hold`). At each moment each voice plays one note, with the pitch, loudness and brightness of the moment's own step; a step with no value, or where `when` fails, is silent. While a sampler is set, `count`, `sub_steps`, the walk, Carry and Follow are not read. With `rest` a note rings for `ring_slots` cells; with `hold` it lasts until the voice's next moment, a gap or a region's edge.
+
+| `by.kind` | Moments | Fields |
+|---|---|---|
+| `spread` | `hits` spread evenly over `grid` slots of each measure (each step with no measures) | `hits` (fixed, or levels of a field read at the measure's first step), `grid` 1 to 64, `rotate` |
+| `grid` | a drawn grid that repeats from the first played step | `steps` (`.` rest, `x` moment), `cell` |
+| `chance` | each step, by a probability drawn from a seeded hash | `chance` (fixed or bound), `seed` |
+| `event` | steps where the gate does something | `on`: `peak`, `trough`, `{"rises": q}`, `{"falls": q}`, `{"jumps": q}` (`q` a share of the voice's values, or of its changes) |
+| `every` | every nth step | `every`, `offset` |
+
+On a `hold` track a sampler opens and shuts one held sound; the sample does not start again. With `rest` it is open for the moment's cell, at each step's own level. With `hold` it keeps the level of the moment until the next moment, a gap or a region's edge. A bed (no `field`) refuses `event`. In the score (`sg-score/5`) a closed stretch is a drone entry with `shut: true` and level 0.
+
+An `every` or `event` cell is one step. The studio edits all five kinds.
+
+A drum track's `kit` is `drawn` (the default) or `sampled`. The drums `crash`, `ride`, `china` and `tom` need the sampled kit; `block` and `shaker` are drawn in both. A sampled hit picks one of three loudness layers, plays at the hit's own loudness, and is cut short when `decay` is under 0.15 s; from there it rings whole. In the score a sampled hit has `kit: "sampled"`.
+
 ## Versions
+
+`sg-take/2` (0.2) adds a slice's `below`, a track's `sampler` and `octave`, a drum track's `kit` and the shaper `time_series`, all optional. A `sg-take/1` take opens unchanged.
+
 
 Before 1.0, the take format makes no stability promise. The number in `schema` goes up with any change to the format. Each new number comes with a step that carries older takes forward, so a newer Topophone opens an older take. An older Topophone refuses a newer take and says which version made it.

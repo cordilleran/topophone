@@ -6,10 +6,11 @@ use crate::pieces::daily_series;
 use crate::pieces::snow_course as sc;
 use serde_json::json;
 use sg_core::Error;
+use sg_core::cftime::{CivilDate, TimeAxis};
 use sg_core::daily_series::Usual;
 use sg_core::score::{VoiceInfo, f32_dec};
 use sg_core::snow_course::{MappingSpec, Plan as SnowPlan};
-use sg_core::take::{Clock, DailyShaper, SnowShaper};
+use sg_core::take::{Clock, DailyShaper, SnowShaper, TimeShaper, offset_suffix};
 use sg_timeseries::median;
 use std::collections::BTreeMap;
 
@@ -269,6 +270,155 @@ pub fn daily_part(
             Usual::RecordDay => "the median gauge's share of its usual flow for the day".into(),
         },
         voice_noun: "gauge".into(),
+        piece,
+        sources,
+    })
+}
+
+/// One variable's values by site over the source's time axis, with its units.
+pub type Column = (Vec<Vec<f64>>, Option<String>);
+
+/// The most steps one time-stamped shaper makes.
+const MAX_STEPS: i64 = 2000;
+
+/// A whole number of minutes, or none.
+fn whole_minutes(seconds: f64) -> Option<i64> {
+    let m = (seconds / 60.0).round();
+    ((m * 60.0 - seconds).abs() < 1e-3).then_some(m as i64)
+}
+
+/// Fields: one per `fields` entry. Step fields: `hour` (the label's time of day) and
+/// `elapsed_hours` (since the first step). Steps lie on a grid from the first source time in the
+/// window; a stamp the source lacks is a step with no values, and a stamp off the grid is refused.
+pub fn time_part(
+    x: &TimeShaper,
+    inp: &daily_series::Input<'_>,
+    data: &[Column],
+    sources: BTreeMap<String, String>,
+) -> Result<Part, Error> {
+    let bad = |p: &str, m: String| Error::invalid(p, m);
+    let axis = TimeAxis::parse(inp.time_units, inp.calendar).map_err(|e| bad("time", e.0))?;
+    let suffix = offset_suffix(x.utc_offset_minutes);
+    let shift = f64::from(x.utc_offset_minutes) * 60.0 / axis.unit_seconds;
+    let civil = |t: f64| -> Result<CivilDate, Error> {
+        axis.decode(t + shift)
+            .ok_or_else(|| bad("time", "a time step is not a number".into()))
+    };
+    // Never `Display`: it drops the time at midnight.
+    let label = |c: CivilDate| {
+        let m = (c.seconds + 30) / 60;
+        format!(
+            "{:04}-{:02}-{:02}T{:02}:{:02}{suffix}",
+            c.year,
+            c.month,
+            c.day,
+            m / 60,
+            m % 60
+        )
+    };
+    let t = inp.time_offsets;
+    if t.windows(2)
+        .any(|w| !matches!(w[0].partial_cmp(&w[1]), Some(std::cmp::Ordering::Less)))
+    {
+        return Err(bad(
+            "time",
+            "the time axis is not strictly increasing".into(),
+        ));
+    }
+    let mut kept: Vec<usize> = Vec::new();
+    for (i, v) in t.iter().enumerate() {
+        let c = civil(*v)?;
+        if whole_minutes(f64::from(c.seconds)).is_none() {
+            return Err(bad("time", "a time step is not on a whole minute".into()));
+        }
+        let l = label(c);
+        if x.from.as_ref().is_none_or(|a| l >= *a) && x.to.as_ref().is_none_or(|b| l <= *b) {
+            kept.push(i);
+        }
+    }
+    let (Some(&i0), Some(&i1)) = (kept.first(), kept.last()) else {
+        return Err(bad(
+            "take.shapers.from",
+            "no time steps fall between from and to".into(),
+        ));
+    };
+    let minutes = |i: usize| whole_minutes((t[i] - t[i0]) * axis.unit_seconds);
+    let step = i64::from(x.step_minutes);
+    let span =
+        minutes(i1).ok_or_else(|| bad("time", "a time step is not on a whole minute".into()))?;
+    let n = span / step + 1;
+    if n > MAX_STEPS {
+        return Err(bad(
+            "take.shapers",
+            format!("{n} steps; the limit is {MAX_STEPS}: set from and to"),
+        ));
+    }
+    let mut at = vec![None; n as usize];
+    for &i in &kept {
+        let m = minutes(i).filter(|m| m % step == 0).ok_or_else(|| {
+            bad(
+                "time",
+                format!(
+                    "the step at {} falls between grid steps of {step} minutes from {}; set step_minutes to the source's spacing",
+                    civil(t[i]).map(label).unwrap_or_default(),
+                    civil(t[i0]).map(label).unwrap_or_default()
+                ),
+            )
+        })?;
+        at[(m / step) as usize] = Some(i);
+    }
+    let mut labels = Vec::with_capacity(at.len());
+    let mut hour = Vec::with_capacity(at.len());
+    for k in 0..at.len() {
+        let c = civil(t[i0] + (k as i64 * step * 60) as f64 / axis.unit_seconds)?;
+        hour.push(Some(f64::from((c.seconds + 30) / 60) / 60.0));
+        labels.push(label(c));
+    }
+    let voice_fields = x
+        .fields
+        .iter()
+        .zip(data)
+        .map(|(f, (rows, _))| {
+            let pick = |r: &Vec<f64>| -> Vec<Option<f64>> {
+                at.iter()
+                    .map(|a| a.and_then(|i| r.get(i).copied()).filter(|v| v.is_finite()))
+                    .collect()
+            };
+            (f.id.clone(), rows.iter().map(pick).collect())
+        })
+        .collect();
+    let elapsed = (0..at.len())
+        .map(|k| Some((k as i64 * step) as f64 / 60.0))
+        .collect();
+    let mut piece = serde_json::Map::new();
+    piece.insert("step_minutes".into(), json!(x.step_minutes));
+    Ok(Part {
+        id: x.id.clone(),
+        plan_kind: "time_series/1",
+        labels,
+        voices: inp
+            .sites
+            .iter()
+            .map(|s| VoiceInfo {
+                id: s.id.clone(),
+                name: s.name.clone(),
+                lon: s.lon,
+                lat: s.lat,
+                elevation_m: s.elevation_m,
+            })
+            .collect(),
+        voice_fields,
+        step_fields: BTreeMap::from([
+            ("hour".to_string(), hour),
+            ("elapsed_hours".to_string(), elapsed),
+        ]),
+        curves: BTreeMap::new(),
+        value_words: match data.first().and_then(|d| d.1.as_deref()) {
+            Some(u) if !u.is_empty() => format!("value at the time step, {u}"),
+            _ => "value at the time step".into(),
+        },
+        summary_words: "the median site's value".into(),
+        voice_noun: "site".into(),
         piece,
         sources,
     })

@@ -714,6 +714,961 @@
    "source": "Player_dyn2_rr1_044.wav"
   }
  ],
+ "bass": [
+  {
+   "midi": 28,
+   "url": "samples/bass_28.ogg",
+   "source": "BKCtbss_SusNV_E0_v1_rr1.wav",
+   "loop": [
+    1.5,
+    5.0
+   ]
+  },
+  {
+   "midi": 30,
+   "url": "samples/bass_30.ogg",
+   "source": "BKCtbss_SusNV_F#0_v1_rr1.wav",
+   "loop": [
+    1.5,
+    5.0
+   ]
+  },
+  {
+   "midi": 31,
+   "url": "samples/bass_31.ogg",
+   "source": "BKCtbss_SusNV_G0_v1_rr1.wav",
+   "loop": [
+    1.5,
+    5.0
+   ]
+  },
+  {
+   "midi": 34,
+   "url": "samples/bass_34.ogg",
+   "source": "BKCtbss_SusNV_A#0_v1_rr1.wav",
+   "loop": [
+    1.5,
+    5.0
+   ]
+  },
+  {
+   "midi": 36,
+   "url": "samples/bass_36.ogg",
+   "source": "BKCtbss_SusNV_C1_v1_rr1.wav",
+   "loop": [
+    1.5,
+    5.0
+   ]
+  },
+  {
+   "midi": 38,
+   "url": "samples/bass_38.ogg",
+   "source": "BKCtbss_SusNV_D1_v1_rr1.wav",
+   "loop": [
+    1.5,
+    5.0
+   ]
+  },
+  {
+   "midi": 40,
+   "url": "samples/bass_40.ogg",
+   "source": "BKCtbss_SusNV_E1_v1_rr1.wav",
+   "loop": [
+    1.5,
+    5.0
+   ]
+  },
+  {
+   "midi": 42,
+   "url": "samples/bass_42.ogg",
+   "source": "BKCtbss_SusNV_F#1_v1_rr1.wav",
+   "loop": [
+    1.5,
+    5.0
+   ]
+  },
+  {
+   "midi": 44,
+   "url": "samples/bass_44.ogg",
+   "source": "BKCtbss_SusNV_G#1_v1_rr1.wav",
+   "loop": [
+    1.5,
+    5.0
+   ]
+  },
+  {
+   "midi": 45,
+   "url": "samples/bass_45.ogg",
+   "source": "BKCtbss_SusNV_A1_v1_rr1.wav",
+   "loop": [
+    1.5,
+    5.0
+   ]
+  },
+  {
+   "midi": 49,
+   "url": "samples/bass_49.ogg",
+   "source": "BKCtbss_SusNV_C#2_v1_rr1.wav",
+   "loop": [
+    1.5,
+    5.0
+   ]
+  },
+  {
+   "midi": 52,
+   "url": "samples/bass_52.ogg",
+   "source": "BKCtbss_SusNV_E2_v1_rr1.wav",
+   "loop": [
+    1.5,
+    5.0
+   ]
+  },
+  {
+   "midi": 56,
+   "url": "samples/bass_56.ogg",
+   "source": "BKCtbss_SusNV_G#2_v1_rr1.wav",
+   "loop": [
+    1.5,
+    5.0
+   ]
+  },
+  {
+   "midi": 59,
+   "url": "samples/bass_59.ogg",
+   "source": "BKCtbss_SusNV_B2_v1_rr1.wav",
+   "loop": [
+    1.5,
+    5.0
+   ]
+  }
+ ],
+ "basspizz": [
+  {
+   "midi": 28,
+   "url": "samples/basspizz_28.ogg",
+   "source": "BKCtbss_Pizz_E0_v1_rr1.wav"
+  },
+  {
+   "midi": 30,
+   "url": "samples/basspizz_30.ogg",
+   "source": "BKCtbss_Pizz_F#0_v1_rr1.wav"
+  },
+  {
+   "midi": 31,
+   "url": "samples/basspizz_31.ogg",
+   "source": "BKCtbss_Pizz_G0_v1_rr1.wav"
+  },
+  {
+   "midi": 34,
+   "url": "samples/basspizz_34.ogg",
+   "source": "BKCtbss_Pizz_A#0_v1_rr1.wav"
+  },
+  {
+   "midi": 36,
+   "url": "samples/basspizz_36.ogg",
+   "source": "BKCtbss_Pizz_C1_v1_rr1.wav"
+  },
+  {
+   "midi": 38,
+   "url": "samples/basspizz_38.ogg",
+   "source": "BKCtbss_Pizz_D1_v1_rr1.wav"
+  },
+  {
+   "midi": 40,
+   "url": "samples/basspizz_40.ogg",
+   "source": "BKCtbss_Pizz_E1_v1_rr1.wav"
+  },
+  {
+   "midi": 42,
+   "url": "samples/basspizz_42.ogg",
+   "source": "BKCtbss_Pizz_F#1_v1_rr1.wav"
+  },
+  {
+   "midi": 44,
+   "url": "samples/basspizz_44.ogg",
+   "source": "BKCtbss_Pizz_G#1_v1_rr1.wav"
+  },
+  {
+   "midi": 45,
+   "url": "samples/basspizz_45.ogg",
+   "source": "BKCtbss_Pizz_A1_v1_rr1.wav"
+  },
+  {
+   "midi": 49,
+   "url": "samples/basspizz_49.ogg",
+   "source": "BKCtbss_Pizz_C#2_v1_rr1.wav"
+  },
+  {
+   "midi": 52,
+   "url": "samples/basspizz_52.ogg",
+   "source": "BKCtbss_Pizz_E2_v1_rr1.wav"
+  },
+  {
+   "midi": 56,
+   "url": "samples/basspizz_56.ogg",
+   "source": "BKCtbss_Pizz_G#2_v1_rr1.wav"
+  },
+  {
+   "midi": 59,
+   "url": "samples/basspizz_59.ogg",
+   "source": "BKCtbss_Pizz_B2_v1_rr1.wav"
+  }
+ ],
+ "bearsax": [
+  {
+   "midi": 39,
+   "url": "samples/bearsax_39.ogg",
+   "source": "eb1_looped_f.wav",
+   "loop": [
+    1.5,
+    4.8386
+   ]
+  },
+  {
+   "midi": 42,
+   "url": "samples/bearsax_42.ogg",
+   "source": "gb1_looped_f.wav",
+   "loop": [
+    1.5,
+    5.0
+   ]
+  },
+  {
+   "midi": 45,
+   "url": "samples/bearsax_45.ogg",
+   "source": "a1_looped_f.wav",
+   "loop": [
+    1.5,
+    5.0
+   ]
+  },
+  {
+   "midi": 48,
+   "url": "samples/bearsax_48.ogg",
+   "source": "c2_looped_f.wav",
+   "loop": [
+    1.5,
+    5.0
+   ]
+  },
+  {
+   "midi": 51,
+   "url": "samples/bearsax_51.ogg",
+   "source": "eb2_looped_f.wav",
+   "loop": [
+    1.5,
+    5.0
+   ]
+  },
+  {
+   "midi": 54,
+   "url": "samples/bearsax_54.ogg",
+   "source": "gb2_looped_f.wav",
+   "loop": [
+    1.5,
+    5.0
+   ]
+  },
+  {
+   "midi": 57,
+   "url": "samples/bearsax_57.ogg",
+   "source": "a2_looped_f.wav",
+   "loop": [
+    1.5,
+    5.0
+   ]
+  },
+  {
+   "midi": 60,
+   "url": "samples/bearsax_60.ogg",
+   "source": "c3_looped_f.wav",
+   "loop": [
+    1.5,
+    5.0
+   ]
+  },
+  {
+   "midi": 63,
+   "url": "samples/bearsax_63.ogg",
+   "source": "eb3_looped_f.wav",
+   "loop": [
+    1.5,
+    5.0
+   ]
+  },
+  {
+   "midi": 66,
+   "url": "samples/bearsax_66.ogg",
+   "source": "gb3_looped_f.wav",
+   "loop": [
+    1.5,
+    5.0
+   ]
+  }
+ ],
+ "conga": [
+  {
+   "midi": 48,
+   "url": "samples/conga_48.ogg",
+   "source": "Conga-HitN_v2_rr1_Sum.wav",
+   "fixed": true
+  },
+  {
+   "midi": 60,
+   "url": "samples/conga_60.ogg",
+   "source": "Quinto-HitN_v2_rr1_Sum.wav",
+   "fixed": true
+  }
+ ],
+ "logdrum": [
+  {
+   "midi": 48,
+   "url": "samples/logdrum_48.ogg",
+   "source": "LogDrumLo_MedM_v2_rr1_Sum.wav",
+   "fixed": true
+  },
+  {
+   "midi": 60,
+   "url": "samples/logdrum_60.ogg",
+   "source": "LogDrumHi_MedM_v2_rr1_Sum.wav",
+   "fixed": true
+  }
+ ],
+ "tambourine": [
+  {
+   "midi": 60,
+   "url": "samples/tambourine_60.ogg",
+   "source": "Tamb1-Shake_v1_rr1_Sum.wav",
+   "fixed": true
+  }
+ ],
+ "triangle": [
+  {
+   "midi": 60,
+   "url": "samples/triangle_60.ogg",
+   "source": "Triangle3-HitM_v2_rr1_Sum.wav",
+   "fixed": true
+  }
+ ],
+ "belltree": [
+  {
+   "midi": 60,
+   "url": "samples/belltree_60.ogg",
+   "source": "BellTree_Stroke1_v1_Sum.wav",
+   "fixed": true
+  }
+ ],
+ "crash": [
+  {
+   "midi": 60,
+   "url": "samples/crash_60.ogg",
+   "source": "cymbal-crash1_mf_rr1.wav",
+   "fixed": true
+  }
+ ],
+ "timpani": [
+  {
+   "midi": 41,
+   "url": "samples/timpani_41.ogg",
+   "source": "Timpani1_Hit_v3_rr1_Sum.wav",
+   "fixed": true
+  },
+  {
+   "midi": 45,
+   "url": "samples/timpani_45.ogg",
+   "source": "Timpani2_Hit_v3_rr1_Sum.wav",
+   "fixed": true
+  },
+  {
+   "midi": 48,
+   "url": "samples/timpani_48.ogg",
+   "source": "Timpani3_Hit_v3_rr1_Sum.wav",
+   "fixed": true
+  }
+ ],
+ "growlybass": [
+  {
+   "midi": 25,
+   "url": "samples/growlybass_25.ogg",
+   "source": "db2_f_rr1.wav"
+  },
+  {
+   "midi": 28,
+   "url": "samples/growlybass_28.ogg",
+   "source": "e2_f_rr1.wav"
+  },
+  {
+   "midi": 30,
+   "url": "samples/growlybass_30.ogg",
+   "source": "gb2_f_rr1.wav"
+  },
+  {
+   "midi": 33,
+   "url": "samples/growlybass_33.ogg",
+   "source": "a2_f_rr1.wav"
+  },
+  {
+   "midi": 36,
+   "url": "samples/growlybass_36.ogg",
+   "source": "c3_f_rr1.wav"
+  },
+  {
+   "midi": 39,
+   "url": "samples/growlybass_39.ogg",
+   "source": "eb3_f_rr1.wav"
+  },
+  {
+   "midi": 42,
+   "url": "samples/growlybass_42.ogg",
+   "source": "gb3_f_rr1.wav"
+  },
+  {
+   "midi": 45,
+   "url": "samples/growlybass_45.ogg",
+   "source": "a3_f_rr1.wav"
+  },
+  {
+   "midi": 48,
+   "url": "samples/growlybass_48.ogg",
+   "source": "c4_f_rr1.wav"
+  },
+  {
+   "midi": 51,
+   "url": "samples/growlybass_51.ogg",
+   "source": "eb4_f_rr1.wav"
+  },
+  {
+   "midi": 54,
+   "url": "samples/growlybass_54.ogg",
+   "source": "gb4_f_rr1.wav"
+  },
+  {
+   "midi": 57,
+   "url": "samples/growlybass_57.ogg",
+   "source": "a4_f_rr1.wav"
+  },
+  {
+   "midi": 60,
+   "url": "samples/growlybass_60.ogg",
+   "source": "c5_f_rr1.wav"
+  },
+  {
+   "midi": 63,
+   "url": "samples/growlybass_63.ogg",
+   "source": "eb5_f_rr1.wav"
+  }
+ ],
+ "wartuba": [
+  {
+   "midi": 29,
+   "url": "samples/wartuba_29.ogg",
+   "source": "f0_s_vl3_rr1_cnd.wav"
+  },
+  {
+   "midi": 32,
+   "url": "samples/wartuba_32.ogg",
+   "source": "ab0_s_vl3_rr1_cnd.wav"
+  },
+  {
+   "midi": 35,
+   "url": "samples/wartuba_35.ogg",
+   "source": "b0_s_vl3_rr1_cnd.wav"
+  },
+  {
+   "midi": 38,
+   "url": "samples/wartuba_38.ogg",
+   "source": "d1_s_vl3_rr1_cnd.wav"
+  },
+  {
+   "midi": 41,
+   "url": "samples/wartuba_41.ogg",
+   "source": "f1_s_vl3_rr1_cnd.wav"
+  },
+  {
+   "midi": 44,
+   "url": "samples/wartuba_44.ogg",
+   "source": "ab1_s_vl3_rr1_cnd.wav"
+  },
+  {
+   "midi": 47,
+   "url": "samples/wartuba_47.ogg",
+   "source": "b1_s_vl3_rr1_cnd.wav"
+  },
+  {
+   "midi": 50,
+   "url": "samples/wartuba_50.ogg",
+   "source": "d2_s_vl3_rr1_cnd.wav"
+  },
+  {
+   "midi": 53,
+   "url": "samples/wartuba_53.ogg",
+   "source": "f2_s_vl3_rr1_cnd.wav"
+  }
+ ],
+ "gong": [
+  {
+   "midi": 48,
+   "url": "samples/gong_48.ogg",
+   "source": "gongHit_mf.wav",
+   "fixed": true
+  },
+  {
+   "midi": 60,
+   "url": "samples/gong_60.ogg",
+   "source": "gongscrape_mf.wav",
+   "fixed": true
+  }
+ ],
+ "bowedcymbal": [
+  {
+   "midi": 48,
+   "url": "samples/bowedcymbal_48.ogg",
+   "source": "susCymb1-bow-3.wav",
+   "fixed": true
+  },
+  {
+   "midi": 60,
+   "url": "samples/bowedcymbal_60.ogg",
+   "source": "susCymb1-bow-1.wav",
+   "fixed": true
+  }
+ ],
+ "vibraphone": [
+  {
+   "midi": 53,
+   "url": "samples/vibraphone_53.ogg",
+   "source": "Vibes_soft_F2_v2_rr1_Main.wav"
+  },
+  {
+   "midi": 57,
+   "url": "samples/vibraphone_57.ogg",
+   "source": "Vibes_soft_A2_v2_rr1_Main.wav"
+  },
+  {
+   "midi": 60,
+   "url": "samples/vibraphone_60.ogg",
+   "source": "Vibes_soft_C3_v2_rr1_Main.wav"
+  },
+  {
+   "midi": 64,
+   "url": "samples/vibraphone_64.ogg",
+   "source": "Vibes_soft_E3_v2_rr1_Main.wav"
+  },
+  {
+   "midi": 67,
+   "url": "samples/vibraphone_67.ogg",
+   "source": "Vibes_soft_G3_v2_rr1_Main.wav"
+  },
+  {
+   "midi": 71,
+   "url": "samples/vibraphone_71.ogg",
+   "source": "Vibes_soft_B3_v2_rr1_Main.wav"
+  },
+  {
+   "midi": 74,
+   "url": "samples/vibraphone_74.ogg",
+   "source": "Vibes_soft_D4_v2_rr1_Main.wav"
+  },
+  {
+   "midi": 77,
+   "url": "samples/vibraphone_77.ogg",
+   "source": "Vibes_soft_F4_v2_rr1_Main.wav"
+  },
+  {
+   "midi": 81,
+   "url": "samples/vibraphone_81.ogg",
+   "source": "Vibes_soft_A4_v2_rr1_Main.wav"
+  },
+  {
+   "midi": 84,
+   "url": "samples/vibraphone_84.ogg",
+   "source": "Vibes_soft_C5_v2_rr1_Main.wav"
+  },
+  {
+   "midi": 88,
+   "url": "samples/vibraphone_88.ogg",
+   "source": "Vibes_soft_E5_v2_rr1_Main.wav"
+  }
+ ],
+ "wineglass": [
+  {
+   "midi": 75.21,
+   "url": "samples/wineglass_75.ogg",
+   "source": "glass1_D#4_Slow_1_Main.wav",
+   "loop": [
+    1.5,
+    6.0
+   ]
+  },
+  {
+   "midi": 77.88,
+   "url": "samples/wineglass_78.ogg",
+   "source": "glass2_F#4_Slow_1_Main.wav",
+   "loop": [
+    1.5,
+    6.0
+   ]
+  },
+  {
+   "midi": 82.48,
+   "url": "samples/wineglass_82.ogg",
+   "source": "glass3_A#4_Slow_1_Main.wav",
+   "loop": [
+    1.5,
+    6.0
+   ]
+  },
+  {
+   "midi": 86.25,
+   "url": "samples/wineglass_86.ogg",
+   "source": "glass4_D5_Slow_2_Main.wav",
+   "loop": [
+    1.5,
+    6.0
+   ]
+  }
+ ],
+ "framedrum": [
+  {
+   "midi": 48,
+   "url": "samples/framedrum_48.ogg",
+   "source": "HDrumL_Hit_v2_rr1_Sum.wav",
+   "fixed": true
+  },
+  {
+   "midi": 60,
+   "url": "samples/framedrum_60.ogg",
+   "source": "HDrumS_Hit_v2_rr1_Sum.wav",
+   "fixed": true
+  }
+ ],
+ "cajon": [
+  {
+   "midi": 48,
+   "url": "samples/cajon_48.ogg",
+   "source": "Cajon_hit1_f_rr1.wav",
+   "fixed": true
+  },
+  {
+   "midi": 54,
+   "url": "samples/cajon_54.ogg",
+   "source": "Cajon_hit2_f_rr1.wav",
+   "fixed": true
+  },
+  {
+   "midi": 60,
+   "url": "samples/cajon_60.ogg",
+   "source": "Cajon_hit3_f_rr1.wav",
+   "fixed": true
+  }
+ ],
+ "oceandrum": [
+  {
+   "midi": 60,
+   "url": "samples/oceandrum_60.ogg",
+   "source": "OceanDrum_Sus_1_Mid.wav",
+   "loop": [
+    1.5,
+    8.0
+   ],
+   "fixed": true
+  }
+ ],
+ "kit": {
+  "kick": [
+   {
+    "upto": 0.3,
+    "gain": [
+     1.1796,
+     1.1626
+    ],
+    "urls": [
+     "samples/kit_kick_0a.ogg",
+     "samples/kit_kick_0b.ogg"
+    ],
+    "source": [
+     "k_vl4_rr1.flac",
+     "k_vl4_rr2.flac"
+    ]
+   },
+   {
+    "upto": 0.65,
+    "gain": [
+     1.25,
+     1.2575
+    ],
+    "urls": [
+     "samples/kit_kick_1a.ogg",
+     "samples/kit_kick_1b.ogg"
+    ],
+    "source": [
+     "k_vl9_rr1.flac",
+     "k_vl9_rr2.flac"
+    ]
+   },
+   {
+    "upto": 2.0,
+    "gain": [
+     1.9189,
+     1.9396
+    ],
+    "urls": [
+     "samples/kit_kick_2a.ogg",
+     "samples/kit_kick_2b.ogg"
+    ],
+    "source": [
+     "k_vl14_rr1.flac",
+     "k_vl14_rr2.flac"
+    ]
+   }
+  ],
+  "snare": [
+   {
+    "upto": 0.3,
+    "gain": [
+     0.9842,
+     0.9332
+    ],
+    "urls": [
+     "samples/kit_snare_0a.ogg",
+     "samples/kit_snare_0b.ogg"
+    ],
+    "source": [
+     "sn_center_vl3_rr1.flac",
+     "sn_center_vl3_rr2.flac"
+    ]
+   },
+   {
+    "upto": 0.65,
+    "gain": [
+     0.9989,
+     0.9853
+    ],
+    "urls": [
+     "samples/kit_snare_1a.ogg",
+     "samples/kit_snare_1b.ogg"
+    ],
+    "source": [
+     "sn_center_vl7_rr1.flac",
+     "sn_center_vl7_rr2.flac"
+    ]
+   },
+   {
+    "upto": 2.0,
+    "gain": [
+     0.8852,
+     1.1758
+    ],
+    "urls": [
+     "samples/kit_snare_2a.ogg",
+     "samples/kit_snare_2b.ogg"
+    ],
+    "source": [
+     "sn_center_vl10_rr1.flac",
+     "sn_center_vl10_rr2.flac"
+    ]
+   }
+  ],
+  "hat": [
+   {
+    "upto": 0.3,
+    "gain": [
+     1.3589,
+     1.6306
+    ],
+    "urls": [
+     "samples/kit_hat_0a.ogg",
+     "samples/kit_hat_0b.ogg"
+    ],
+    "source": [
+     "ht_cl_vl2_rr1.flac",
+     "ht_cl_vl2_rr2.flac"
+    ]
+   },
+   {
+    "upto": 0.65,
+    "gain": [
+     1.3741,
+     1.6878
+    ],
+    "urls": [
+     "samples/kit_hat_1a.ogg",
+     "samples/kit_hat_1b.ogg"
+    ],
+    "source": [
+     "ht_cl_vl4_rr1.flac",
+     "ht_cl_vl4_rr2.flac"
+    ]
+   },
+   {
+    "upto": 2.0,
+    "gain": [
+     1.3695,
+     1.6302
+    ],
+    "urls": [
+     "samples/kit_hat_2a.ogg",
+     "samples/kit_hat_2b.ogg"
+    ],
+    "source": [
+     "ht_cl_vl6_rr1.flac",
+     "ht_cl_vl6_rr2.flac"
+    ]
+   }
+  ],
+  "crash": [
+   {
+    "upto": 0.3,
+    "gain": [
+     1.034
+    ],
+    "urls": [
+     "samples/kit_crash_0a.ogg"
+    ],
+    "source": [
+     "cr_vl2_rr1.flac"
+    ]
+   },
+   {
+    "upto": 0.65,
+    "gain": [
+     1.2235
+    ],
+    "urls": [
+     "samples/kit_crash_1a.ogg"
+    ],
+    "source": [
+     "cr_vl4_rr1.flac"
+    ]
+   },
+   {
+    "upto": 2.0,
+    "gain": [
+     1.4034
+    ],
+    "urls": [
+     "samples/kit_crash_2a.ogg"
+    ],
+    "source": [
+     "cr_vl5_rr1.flac"
+    ]
+   }
+  ],
+  "ride": [
+   {
+    "upto": 0.3,
+    "gain": [
+     1.3511
+    ],
+    "urls": [
+     "samples/kit_ride_0a.ogg"
+    ],
+    "source": [
+     "rd_vl3_rr1.flac"
+    ]
+   },
+   {
+    "upto": 0.65,
+    "gain": [
+     1.0832
+    ],
+    "urls": [
+     "samples/kit_ride_1a.ogg"
+    ],
+    "source": [
+     "rd_vl7_rr1.flac"
+    ]
+   },
+   {
+    "upto": 2.0,
+    "gain": [
+     1.3192
+    ],
+    "urls": [
+     "samples/kit_ride_2a.ogg"
+    ],
+    "source": [
+     "rd_vl10_rr1.flac"
+    ]
+   }
+  ],
+  "china": [
+   {
+    "upto": 0.3,
+    "gain": [
+     0.5936
+    ],
+    "urls": [
+     "samples/kit_china_0a.ogg"
+    ],
+    "source": [
+     "cn_vl2_rr1.flac"
+    ]
+   },
+   {
+    "upto": 0.65,
+    "gain": [
+     0.6246
+    ],
+    "urls": [
+     "samples/kit_china_1a.ogg"
+    ],
+    "source": [
+     "cn_vl4_rr1.flac"
+    ]
+   },
+   {
+    "upto": 2.0,
+    "gain": [
+     0.6103
+    ],
+    "urls": [
+     "samples/kit_china_2a.ogg"
+    ],
+    "source": [
+     "cn_vl5_rr1.flac"
+    ]
+   }
+  ],
+  "tom": [
+   {
+    "upto": 0.3,
+    "gain": [
+     0.8701
+    ],
+    "urls": [
+     "samples/kit_tom_0a.ogg"
+    ],
+    "source": [
+     "t14_vl2_rr1.flac"
+    ]
+   },
+   {
+    "upto": 0.65,
+    "gain": [
+     0.9167
+    ],
+    "urls": [
+     "samples/kit_tom_1a.ogg"
+    ],
+    "source": [
+     "t14_vl4_rr1.flac"
+    ]
+   },
+   {
+    "upto": 2.0,
+    "gain": [
+     0.8952
+    ],
+    "urls": [
+     "samples/kit_tom_2a.ogg"
+    ],
+    "source": [
+     "t14_vl6_rr1.flac"
+    ]
+   }
+  ]
+ },
  "ir": {
   "url": "samples/hall_ir.wav",
   "peak_normalised": true

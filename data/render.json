@@ -99,6 +99,126 @@
     "send": 0.35,
     "release": 0.3
    },
+   "drop": {
+    "instrument": "synth:drop",
+    "gain": 0.45,
+    "send": 0.6,
+    "release": 0.1
+   },
+   "bass": {
+    "instrument": "Strings/Solo Contrabass/SusNV",
+    "gain": 0.6,
+    "send": 0.2,
+    "release": 0.4
+   },
+   "basspizz": {
+    "instrument": "Strings/Solo Contrabass/Pizz",
+    "gain": 0.9,
+    "send": 0.15,
+    "release": 0.2
+   },
+   "bearsax": {
+    "instrument": "Karoryfer Bear Sax",
+    "gain": 0.5,
+    "send": 0.2,
+    "release": 0.4
+   },
+   "conga": {
+    "instrument": "Percussion/Conga",
+    "gain": 0.8,
+    "send": 0.2,
+    "release": 0.3
+   },
+   "logdrum": {
+    "instrument": "Percussion/LogDrum",
+    "gain": 0.8,
+    "send": 0.2,
+    "release": 0.3
+   },
+   "tambourine": {
+    "instrument": "Percussion/Tamb1",
+    "gain": 0.45,
+    "send": 0.25,
+    "release": 0.2
+   },
+   "triangle": {
+    "instrument": "Percussion/Triangle3",
+    "gain": 0.4,
+    "send": 0.35,
+    "release": 0.6
+   },
+   "belltree": {
+    "instrument": "Percussion/BellTree",
+    "gain": 0.5,
+    "send": 0.4,
+    "release": 1.5
+   },
+   "crash": {
+    "instrument": "Percussion/cymbal-crash1",
+    "gain": 0.5,
+    "send": 0.3,
+    "release": 1.5
+   },
+   "timpani": {
+    "instrument": "Percussion/Timpani",
+    "gain": 0.8,
+    "send": 0.3,
+    "release": 0.6
+   },
+   "growlybass": {
+    "instrument": "Karoryfer Growlybass",
+    "gain": 0.8,
+    "send": 0.15,
+    "release": 0.3
+   },
+   "wartuba": {
+    "instrument": "Karoryfer War Tuba",
+    "gain": 0.75,
+    "send": 0.2,
+    "release": 0.2
+   },
+   "gong": {
+    "instrument": "Percussion/gong",
+    "gain": 0.5,
+    "send": 0.4,
+    "release": 2.0
+   },
+   "bowedcymbal": {
+    "instrument": "Percussion/susCymb1",
+    "gain": 0.5,
+    "send": 0.4,
+    "release": 1.0
+   },
+   "vibraphone": {
+    "instrument": "VCSL Vibraphone",
+    "gain": 0.5,
+    "send": 0.35,
+    "release": 0.6
+   },
+   "wineglass": {
+    "instrument": "VCSL Wine Glasses",
+    "gain": 0.4,
+    "send": 0.4,
+    "release": 0.6
+   },
+   "framedrum": {
+    "instrument": "VCSL Frame Drum",
+    "gain": 0.8,
+    "send": 0.25,
+    "release": 0.4
+   },
+   "cajon": {
+    "instrument": "VCSL Cajon",
+    "gain": 1.0,
+    "send": 0.2,
+    "release": 0.2
+   },
+   "oceandrum": {
+    "instrument": "VCSL Ocean Drum",
+    "gain": 1.6,
+    "send": 0.3,
+    "release": 1.0
+   },
    "violins": {
     "instrument": "Strings/Violin Section/susVib",
     "gain": 0.7,

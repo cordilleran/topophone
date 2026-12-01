@@ -64,6 +64,7 @@ pub fn snow(p: &SnowPlan, id: &str) -> Result<Take, Error> {
         ),
     };
     let courses = Track {
+        octave: 0,
         layer: None,
         color: None,
         regions: vec![],
@@ -107,6 +108,7 @@ pub fn snow(p: &SnowPlan, id: &str) -> Result<Take, Error> {
         },
         when: None,
         cap: None,
+        sampler: None,
         origin: origin("snow_course/1"),
     };
     let (level, variants) = match s.drone_mode {
@@ -130,6 +132,7 @@ pub fn snow(p: &SnowPlan, id: &str) -> Result<Take, Error> {
         ),
     };
     let drone = Track {
+        octave: 0,
         layer: None,
         color: None,
         regions: vec![],
@@ -148,6 +151,7 @@ pub fn snow(p: &SnowPlan, id: &str) -> Result<Take, Error> {
         strip: Strip::default(),
         when: Some(pred("sounding", Op::Ge, s.drone_min_voices as f64)),
         cap: None,
+        sampler: None,
         origin: origin("snow_course/1"),
     };
     let mut tracks = vec![courses, drone];
@@ -157,6 +161,7 @@ pub fn snow(p: &SnowPlan, id: &str) -> Result<Take, Error> {
     ]);
     if p.texture_station.is_some() {
         tracks.push(Track {
+            octave: 0,
             layer: None,
             color: None,
             regions: vec![],
@@ -170,6 +175,7 @@ pub fn snow(p: &SnowPlan, id: &str) -> Result<Take, Error> {
             strip: Strip::default(),
             when: None,
             cap: None,
+            sampler: None,
             origin: origin("snow_course/1"),
         });
     }
@@ -308,6 +314,7 @@ pub fn daily(p: &DailyPlan, id: &str) -> Take {
             },
         ],
         tracks: vec![Track {
+            octave: 0,
             layer: None,
             color: None,
             regions: vec![],
@@ -347,6 +354,7 @@ pub fn daily(p: &DailyPlan, id: &str) -> Take {
             },
             when: None,
             cap: None,
+            sampler: None,
             origin: origin("daily_series/1"),
         }],
         bars: BarsSpec {

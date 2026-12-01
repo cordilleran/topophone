@@ -6,8 +6,8 @@ This page explains how Topophone turns a measurement into a note, and why it is 
 
 1. **A source is read.** The page reads a pack's source files: netCDF or Zarr through terrio, or the project's own JSON format (`sg-source-json/1`). The CLI reads the same files natively. Either way the result is typed arrays (sites by time) and a descriptor (units, calendar, flags).
 2. **The arrays are staged in a Session.** The Session (`sg-engine`) holds the arrays in a store, keyed by a hash of their content. Only the surfaces (`sg-cli`, `sg-web`) do I/O. The engine crates never read a file.
-3. **A take is set.** A take (`sg-take/1`) is a JSON document. **Shapers** read the sources into a step table, one row per step of the clock. **Layers** take a field through transform steps (Fit, Rank, Slice, Usual, Smooth, Diff and others). **Tracks** turn a layer into sound through one emitter (notes, a drone, a texture, drum hits), with a strip for level, pan, mute and solo. One **harmony** lane holds the key, mode and chords. Pitched tracks name scale degrees, never MIDI notes, so a change of mode moves every track at once.
-4. **The take compiles to a score.** `sg-score` compiles the take into a score (`sg-score/4`): timed events, the bars (what each step says in words), and the **cast check**, which tests that coverage (how many sites report) is not heard as data.
+3. **A take is set.** A take (`sg-take/2`) is a JSON document. **Shapers** read the sources into a step table, one row per step of the clock. **Layers** take a field through transform steps (Fit, Rank, Slice, Usual, Smooth, Diff and others). **Tracks** turn a layer into sound through one emitter (notes, a drone, a texture, drum hits), with a strip for level, pan, mute and solo. One **harmony** lane holds the key, mode and chords. Pitched tracks name scale degrees, never MIDI notes, so a change of mode moves every track at once.
+4. **The take compiles to a score.** `sg-score` compiles the take into a score (`sg-score/5`): timed events, the bars (what each step says in words), and the **cast check**, which tests that coverage (how many sites report) is not heard as data.
 5. **The score plays.** Engine B (`web/engine_b.js`) plays the score with Web Audio in the page. Engine A (`scripts/render_a.py`) renders a WAV offline. Both read one render spec (`data/render.json`).
 6. **Every edit goes back to step 3.** A change in the studio is a take operation with an undo entry. The page rebuilds the score and swaps it in without stopping playback.
 
@@ -30,7 +30,7 @@ flowchart LR
 4. **One Session for every surface.** The CLI, the page and an agent over MCP call the same commands. Rust fixes the caller, so no argument can raise what a caller may do.
 5. **The same output on every target.** Serialized maps are ordered (`BTreeMap`), and non-finite numbers are refused. Results of transcendental functions are rounded before they leave the engine, because native and wasm maths libraries can differ in the last bit. The page tests compare the page's score with the CLI's on every pack.
 6. **The page names no piece.** The page code holds no pack, source, variable or shaper names. The catalogue and the take carry them, so a new pack needs no page code.
-7. **Values hidden is kept by the engine for words, charts and field reads.** With disclosure mode `blind` (shown as "Values hidden"), `take.fields` refuses, charts carry no values, and the words carry only labels, counts and coverage. It is not complete: `score.build` still returns each bar's values, `plan.get`, `take.log` and `project.save` do not check it, and `sg mcp` has its own session, which the page's setting does not reach. Closing these is planned for 0.2.
+7. **Values hidden is kept by the engine for words, charts and field reads.** With disclosure mode `blind` (shown as "Values hidden"), `take.fields` refuses, charts carry no values, and the words carry only labels, counts and coverage. An agent is off while it is on: the Session answers the `Mcp` caller only for `commands`, and with one fixed refusal for everything else. Both pages tell the bench (`POST /link/hidden`), and `sg mcp --bench` reads the setting before and after each call, so a reply made just before is not sent. A bench that does not report the setting is refused. The page itself still needs the values to play: `score.build`, `plan.get`, `take.log` and `project.save` answer the page and the command line as before. `sg mcp` without `--bench` follows no page.
 8. **Data is input, not instructions.** Takes, sources and credits are parsed and validated. Every take type refuses unknown fields.
 
 ## Crates
@@ -50,13 +50,13 @@ Before 1.0, no format promises stability. A format's number goes up with any cha
 
 | Format | Name now | Promise before 1.0 |
 |---|---|---|
-| Take | `sg-take/1` (inside a Session its plan kind is `take/1`) | a newer version reads older takes; an older version refuses newer ones in words. `made_with` records the software that wrote it |
-| Score | `sg-score/4` (takes); `sg-score/3` (pieces) | none: a score is rebuilt from its take. A score records `engine_version` |
+| Take | `sg-take/2` (inside a Session its plan kind is `take/1`) | a newer version reads older takes; an older version refuses newer ones in words. `made_with` records the software that wrote it |
+| Score | `sg-score/5` (takes); `sg-score/3` (pieces) | none: a score is rebuilt from its take. A score records `engine_version` |
 | Source | `sg-source-json/1` | none yet |
 | Render spec | `sg-render/1` | none yet |
 | Chart | `sg-chart/1` | none: an internal format |
 | Project file | `sgw-project/1` | none yet |
-| Roll (hidden in the studio in 0.1) | one HTML file | a finished export: it plays no drum hits yet, and not at the measured level; it keeps playing, but it cannot be opened again as a take |
+| Roll | one HTML file | a finished export: it plays everything the page plays, at the level the page measured (one made by `scripts/roll.py` measures itself on the first play). It carries only the samples it uses. It keeps playing, but it cannot be opened again as a take |
 | Sources file | a GeoPackage (`stations`, `sources`, `variables`, `observations`, `build`) | none yet |
 
 ## Inside the transforms
@@ -67,7 +67,7 @@ Each transform makes a judgement about the data. This table states it, so you ca
 |---|---|---|
 | Fit | maps each voice's values to 0 to 1 between its lowest and highest, on a log scale if asked | each site is heard against its own range, not against the other sites |
 | Rank | each value's place among the voice's values | order matters more than size; an outlier sounds no further away than the next value |
-| Slice | keeps values at or above a quantile; the rest rest | only the high part of the record is of interest |
+| Slice | keeps values between two quantiles; the rest rest | only that part of the record is of interest. Before a Fit, what is kept is stretched over the whole range; after it, each value keeps its place |
 | Usual | each value over the voice's usual (its median, or another statistic, over the record) | "normal" is the site's own record, so a dry year at a wet site is heard as dry |
 | Smooth | the mean over a window of steps (as a derive, also the median, lowest or highest) | short changes are noise |
 | Diff | the change over a number of steps | the change matters, not the level |

@@ -15,6 +15,27 @@ srv = subprocess.Popen([sys.executable, "-m", "http.server", str(PORT), "--bind"
 gd = subprocess.Popen(["geckodriver", "--port", str(GD)], stdout=open(OUT / "geckodriver.log", "w"), stderr=subprocess.STDOUT)
 
 
+
+def first_take(e):
+    """An entry's first plan, when it is a take."""
+    p = next((x for x in e.get("plans", []) if x["kind"] == "take/1"), None)
+    return json.loads((WEB / p["url"]).read_text()) if p and p is e["plans"][0] else None
+
+
+def usual(e):
+    """Whether the first plan has a usual to compare with; only a take can lack one."""
+    t = first_take(e)
+    return t is None or bool(t["bars"].get("summary"))
+
+
+def fixed_pans(e):
+    """The pans of a take whose note tracks set their own; empty when none does."""
+    t = first_take(e) or {"tracks": []}
+    off = {x["id"] for x in t.get("layers", []) if not x["loaded"]}
+    pans = [(x["strip"].get("pan") or {}).get("fixed") for x in t["tracks"] if x["emitter"]["type"] in ("series", "pattern") and x.get("layer") not in off]
+    return {p or 0.0 for p in pans} if any(p is not None for p in pans) else set()
+
+
 def call(method, path, body=None, timeout=300):
     req = urllib.request.Request(f"http://127.0.0.1:{GD}{path}", method=method, data=None if body is None else json.dumps(body).encode(), headers={"Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=timeout) as r:
@@ -100,7 +121,8 @@ def run_entry(sid, e, dpr, zarr=False):
     ids = [v["id"] for v in v_open]
     need(ids[:1] == ["coverage"], f"{tag}: coverage first ({ids})")
     if e.get("plans"):
-        need({"series", "pair", "distribution"} <= set(ids), f"{tag}: series, pair and distribution views ({ids})")
+        # A take whose bars have no usual has no pair to show.
+        need((set(ids) == {"coverage", "gaps", "distribution", "series"}) if not usual(e) else {"series", "pair", "distribution"} <= set(ids), f"{tag}: series, pair and distribution views ({ids})")
     need(all(v["svg"] for v in v_open), f"{tag}: every view draws when open ({[v['id'] for v in v_open if not v['svg']]})")
     need(all(v["table"] for v in v_open), f"{tag}: every view has its table when open")
     if not e.get("plans"):
@@ -131,7 +153,7 @@ def run_entry(sid, e, dpr, zarr=False):
     keys(sid, "s"); time.sleep(0.4)
     o = js(sid, "return {live: document.getElementById('live').textContent, shares: [...document.querySelectorAll('#now tbody tr td:nth-child(3)')].map(t=>t.textContent).filter(Boolean).length, values: [...document.querySelectorAll('#now tbody tr td:nth-child(2)')].map(t=>t.textContent)}")
     r["open_step"] = o
-    need("%" in o["live"] and o["shares"] > 0, f"{tag}: open says and shows shares ({o['live']})")
+    need((o["shares"] == 0 and "%" not in o["live"] and "with a value" in o["live"] and any(o["values"])) if e.get("plans") and not usual(e) else "%" in o["live"] and o["shares"] > 0, f"{tag}: open says and shows shares ({o['live']})")
     keys(sid, "l"); time.sleep(0.2)
     js(sid, "document.getElementById('hide').click()")
     wait(sid, "window.__sg.state().mode === 'blind'")
@@ -168,7 +190,7 @@ def run_entry(sid, e, dpr, zarr=False):
     sk = js(sid, "return window.__sg.scheduledKinds()")
     r["kinds"] = sk
     spec_kinds = set(json.loads((WEB / "data/render.json").read_text())["shared"]["kinds"])
-    need(sk["kinds"] and set(sk["kinds"]) <= spec_kinds and sk["one_pan"] and (sk["pans"] == st["voices"] if st["bar_voices"] == st["voices"] else 0 < sk["sounding"] <= st["voices"]), f"{tag}: every note kind has a voice in the render spec, one pan per voice ({sk})")
+    need(sk["kinds"] and set(sk["kinds"]) <= spec_kinds and (sk["pans"] == len(fixed_pans(e)) if fixed_pans(e) else sk["one_pan"]) and (0 < sk["sounding"] <= st["voices"] if fixed_pans(e) else sk["pans"] == st["voices"] if st["bar_voices"] == st["voices"] else 0 < sk["sounding"] <= st["voices"]), f"{tag}: every note kind has a voice in the render spec, one pan per voice ({sk})")
     if e["plans"][0]["kind"] == "take/1" and dpr == 1:
         # The desk: an edit by path is heard; A/B holds the take as loaded; undo.
         aw = lambda expr: js(sid, "const done = arguments[arguments.length-1]; Promise.resolve(%s).then(() => done(window.__sg.noteVels())).catch(e => done('ERR ' + e))" % expr, asynch=True)

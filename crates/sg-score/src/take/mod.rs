@@ -1,4 +1,4 @@
-//! The take compiler: shaped parts in, a score out (`sg-score/4`). Shapers
+//! The take compiler: shaped parts in, a score out (`sg-score/5`). Shapers
 //! make a step table (`shape`); the take's `derive` list adds fields to it; each track's emitter
 //! turns fields into events, pitched through the harmony lane; the strip sets level, pan, mute
 //! and solo, and the cap thins what is left. `lift` writes today's piece plans as takes, and
@@ -408,17 +408,24 @@ fn derive(
             });
             t.fields.insert(id.clone(), out);
         }
-        Derive::Slice { id, of, above } => {
+        Derive::Slice {
+            id,
+            of,
+            above,
+            below,
+        } => {
             let f = t.field(&format!("{path}.of"), of)?;
             let out = map_field(f, |row| {
                 let mut xs: Vec<f64> = row.iter().flatten().copied().collect();
                 xs.sort_by(f64::total_cmp);
-                let Some(cut) =
-                    (!xs.is_empty()).then(|| xs[((xs.len() - 1) as f64 * above).floor() as usize])
+                let (Some(cut), top) =
+                    (quantile(&xs, *above), below.and_then(|b| quantile(&xs, b)))
                 else {
                     return vec![None; row.len()];
                 };
-                row.iter().map(|x| x.filter(|v| *v >= cut)).collect()
+                row.iter()
+                    .map(|x| x.filter(|v| *v >= cut && top.is_none_or(|t| *v <= t)))
+                    .collect()
             });
             t.fields.insert(id.clone(), out);
         }
@@ -1182,7 +1189,111 @@ pub fn compile_table(
                 let slot = step_s * ms as f64 / slots;
                 // Carry: per voice, the last note struck (its place in `mine`, measure, bar, pitch).
                 let mut last: Vec<Option<(usize, usize, usize, u8)>> = vec![None; nv];
-                for g in measures.clone() {
+                if let Some(sm) = &tr.sampler {
+                    use sg_core::take::{Between, By};
+                    let q = format!("{p}.sampler.by");
+                    match &sm.by {
+                        By::Spread { hits, .. } => {
+                            check_count(t, &format!("{q}.hits"), hits, sh)?;
+                        }
+                        By::Chance { chance, .. } => {
+                            check_num(t, &format!("{q}.chance"), &Some(chance.clone()), sh)?;
+                        }
+                        _ => {}
+                    }
+                    for v in 0..nv {
+                        let at = |step: usize| Ctx {
+                            t,
+                            ev: None,
+                            voice: Some(fv + v),
+                            step,
+                        };
+                        let sounds = |step: usize| {
+                            at(step).get(&s.gate).is_some() && at(step).holds(&tr.when)
+                        };
+                        let ms_ = moments(&sm.by, &s.gate, &at, (v, t.labels.len()), &play, ms);
+                        for (i, &(x, cell)) in ms_.iter().enumerate() {
+                            let step = (play.start + (x + 1e-9).floor() as usize).min(play.end - 1);
+                            let b = step - play.start;
+                            if !sounds(step) {
+                                continue;
+                            }
+                            let cx = at(step);
+                            let var = s
+                                .variants
+                                .iter()
+                                .find(|y| y.when.test(cx.get(&y.when.field)));
+                            let off = match (&s.degree, var.is_some_and(|y| y.base_degree_only)) {
+                                (Some(d), false) => match cx.num(d) {
+                                    Some(y) => y.clamp(0.0, 127.0) as usize,
+                                    None => continue,
+                                },
+                                _ => 0,
+                            };
+                            let Some(vel) =
+                                var.and_then(|y| y.velocity).or_else(|| cx.num(&s.velocity))
+                            else {
+                                continue;
+                            };
+                            let dur = match sm.between {
+                                Between::Rest => {
+                                    let ring =
+                                        var.and_then(|y| y.ring_slots).unwrap_or(s.ring_slots);
+                                    cell * step_s * ring
+                                }
+                                Between::Hold => {
+                                    // To the next moment that sounds, or the first step that does
+                                    // not sound or lies in another region.
+                                    let end = (b + 1..play.len())
+                                        .find(|&k| {
+                                            !sounds(play.start + k) || reg_at[k] != reg_at[b]
+                                        })
+                                        .unwrap_or(play.len())
+                                        as f64;
+                                    let next = ms_.get(i + 1).map_or(end, |m| m.0);
+                                    (next.min(end) - x) * step_s
+                                }
+                            };
+                            let (root, scale) = &modes[step];
+                            let base = reg[v] * s.register.spacing_degrees as usize;
+                            let phase = (reg[v] as f64 / nv.max(1) as f64)
+                                * cell.min(1.0)
+                                * step_s
+                                * s.stagger;
+                            mine.push(Note {
+                                t: t0(0) + x * step_s + phase,
+                                dur: if sm.between == Between::Hold {
+                                    (dur - phase).max(0.01)
+                                } else {
+                                    dur
+                                },
+                                midi: shift(
+                                    degree_midi(*root, scale, base + off),
+                                    var.map_or(0, |y| y.semitones),
+                                ),
+                                vel,
+                                pan: pan[v],
+                                voice: fv + v,
+                                bar: b,
+                                kind: var
+                                    .and_then(|y| y.kind.clone())
+                                    .unwrap_or_else(|| tr.kind.clone()),
+                                gain: None,
+                                attack: (s.attack > 0.0).then_some(dur * s.attack),
+                                levels: None,
+                                track: Some(ci),
+                                bright: s.bright.as_ref().and_then(|y| cx.num(y)),
+                            });
+                        }
+                    }
+                }
+                // A sampler replaces the steps' own notes.
+                let steps_play = if tr.sampler.is_some() {
+                    0..0
+                } else {
+                    measures.clone()
+                };
+                for g in steps_play {
                     for v in 0..nv {
                         let at = |step: usize| Ctx {
                             t,
@@ -1455,57 +1566,116 @@ pub fn compile_table(
                         None,
                     )?;
                 }
-                if !silent {
-                    for (b, step) in play.clone().enumerate() {
-                        let cx = Ctx {
-                            t,
-                            ev: None,
-                            voice: None,
-                            step,
-                        };
-                        let on = s.field.as_ref().is_none_or(|f| cx.get(f).is_some())
-                            && cx.holds(&tr.when)
-                            && inside(b);
-                        let rlv = reg_at[b].map_or(1.0, |r| tr.regions[r].level);
-                        let (midi, lv) = if on {
-                            let var = s
-                                .variants
-                                .iter()
-                                .find(|x| x.when.test(cx.get(&x.when.field)));
-                            let m = var.and_then(|x| x.midi).unwrap_or(s.midi);
-                            // A following drone moves by the step's root offset.
-                            let shift = if s.follow {
-                                i16::from(modes[step].0) - i16::from(take.harmony.root_midi)
-                            } else {
-                                0
+                let at = |step: usize| Ctx {
+                    t,
+                    ev: None,
+                    voice: None,
+                    step,
+                };
+                // A step's note, level and brightness; None where the drone is silent.
+                let value = |b: usize| {
+                    let cx = at(play.start + b);
+                    if s.field.as_ref().is_some_and(|f| cx.get(f).is_none())
+                        || !cx.holds(&tr.when)
+                        || !inside(b)
+                    {
+                        return None;
+                    }
+                    let var = s
+                        .variants
+                        .iter()
+                        .find(|x| x.when.test(cx.get(&x.when.field)));
+                    let m = var.and_then(|x| x.midi).unwrap_or(s.midi);
+                    // A following drone moves by the step's root offset.
+                    let shift = if s.follow {
+                        i16::from(modes[play.start + b].0) - i16::from(take.harmony.root_midi)
+                    } else {
+                        0
+                    };
+                    let rlv = reg_at[b].map_or(1.0, |r| tr.regions[r].level);
+                    let lv = var
+                        .and_then(|x| x.level)
+                        .or_else(|| cx.num(&s.level))
+                        .unwrap_or(0.0);
+                    Some((
+                        (i16::from(m) + shift).clamp(0, 127) as u8,
+                        lv * level * rlv,
+                        s.bright.as_ref().and_then(|x| cx.num(x)),
+                    ))
+                };
+                let mut push = |x: f64, len: f64, v: Option<(u8, f64, Option<f64>)>, shut: bool| {
+                    let (midi, lv, bright) = v.unwrap_or((s.midi, 0.0, None));
+                    drone.push(Drone {
+                        t: t0(0) + x * step_s,
+                        dur: len * step_s,
+                        midi,
+                        level: if shut { 0.0 } else { lv },
+                        track: Some(ci),
+                        bright,
+                        // Phase-locked to the first played step.
+                        sway: s
+                            .sway
+                            .filter(|w| w.depth > 0.0)
+                            .map(|w| [f64::from(w.steps) * step_s, w.depth, t0(0)]),
+                        shut,
+                    });
+                    held += 1;
+                };
+                if let Some(sm) = &tr.sampler {
+                    use sg_core::take::{Between, By};
+                    let q = format!("{p}.sampler.by");
+                    match &sm.by {
+                        By::Spread { hits, .. } => {
+                            check_count(t, &format!("{q}.hits"), hits, None)?;
+                        }
+                        By::Chance { chance, .. } => {
+                            check_num(t, &format!("{q}.chance"), &Some(chance.clone()), None)?;
+                        }
+                        _ => {}
+                    }
+                    let gate = s.field.as_deref().unwrap_or("");
+                    if !silent {
+                        let ms_ = moments(&sm.by, gate, &at, (0, t.labels.len()), &play, ms);
+                        // The level changes only at a step, a moment or a cell's end.
+                        let mut cuts: Vec<f64> = (0..=play.len()).map(|b| b as f64).collect();
+                        for (x, cell) in &ms_ {
+                            cuts.extend([*x, (x + cell).min(play.len() as f64)]);
+                        }
+                        cuts.sort_by(f64::total_cmp);
+                        cuts.dedup_by(|a, b| (*a - *b).abs() < 1e-9);
+                        for w in cuts.windows(2) {
+                            let (x, len) = (w[0], w[1] - w[0]);
+                            let b = ((x + 1e-9) as usize).min(play.len() - 1);
+                            let here = value(b);
+                            let k = ms_.partition_point(|m| m.0 <= x + 1e-9);
+                            let last = k.checked_sub(1).map(|i| ms_[i]);
+                            let open = match (sm.between, last) {
+                                (_, None) => None,
+                                (Between::Rest, Some((m, cell))) => {
+                                    (x < m + cell - 1e-9).then_some(here).flatten()
+                                }
+                                // The value at the moment, as long as every step since has one and
+                                // lies in the same region.
+                                (Between::Hold, Some((m, _))) => {
+                                    let from = ((m + 1e-9) as usize).min(b);
+                                    if (from..=b)
+                                        .all(|j| value(j).is_some() && reg_at[j] == reg_at[from])
+                                    {
+                                        value(from)
+                                    } else {
+                                        None
+                                    }
+                                }
                             };
-                            (
-                                (i16::from(m) + shift).clamp(0, 127) as u8,
-                                var.and_then(|x| x.level)
-                                    .or_else(|| cx.num(&s.level))
-                                    .unwrap_or(0.0),
-                            )
-                        } else {
-                            (s.midi, 0.0)
-                        };
-                        drone.push(Drone {
-                            t: t0(b),
-                            dur: step_s,
-                            midi,
-                            level: lv * level * rlv,
-                            track: Some(ci),
-                            bright: if on {
-                                s.bright.as_ref().and_then(|x| cx.num(x))
-                            } else {
-                                None
-                            },
-                            // Phase-locked to the first played step.
-                            sway: s
-                                .sway
-                                .filter(|w| w.depth > 0.0)
-                                .map(|w| [f64::from(w.steps) * step_s, w.depth, t0(0)]),
-                        });
-                        held += 1;
+                            match open {
+                                Some(v) => push(x, len, Some(v), false),
+                                None => push(x, len, here, true),
+                            }
+                        }
+                    }
+                } else if !silent {
+                    for b in 0..play.len() {
+                        push(b as f64, 1.0, value(b), false);
                     }
                 }
             }
@@ -1553,6 +1723,25 @@ pub fn compile_table(
                     held += n;
                     texture.extend(tex);
                 }
+            }
+        }
+        if tr.octave != 0 {
+            for n in &mut mine {
+                // A note at the top may already be clamped there, so moving it would move the
+                // wrong note: refused, like one that leaves the range.
+                let m = i16::from(n.midi) + 12 * i16::from(tr.octave);
+                n.midi = u8::try_from(m)
+                    .ok()
+                    .filter(|x| *x <= 127 && n.midi < 127)
+                    .ok_or_else(|| {
+                        Error::invalid(
+                            format!("{p}.octave"),
+                            format!(
+                                "moves {} out of range (note {m}): choose an octave nearer 0",
+                                t.voices.get(n.voice).map_or("a voice", |v| v.name.as_str())
+                            ),
+                        )
+                    })?;
             }
         }
         if !tr.regions.is_empty() {
@@ -1738,6 +1927,111 @@ pub fn euclid(k: usize, n: usize, rotate: usize) -> Vec<usize> {
     v
 }
 
+/// The value at a share of sorted values, as a slice cuts them.
+fn quantile(sorted: &[f64], q: f64) -> Option<f64> {
+    (!sorted.is_empty()).then(|| sorted[((sorted.len() - 1) as f64 * q).floor() as usize])
+}
+
+/// A voice's moments, in time order: each one's place in steps from the first played step, and
+/// the length of its cell in steps.
+fn moments<'a>(
+    by: &sg_core::take::By,
+    gate: &str,
+    at: &dyn Fn(usize) -> Ctx<'a>,
+    (v, nsteps): (usize, usize),
+    play: &std::ops::Range<usize>,
+    ms: usize,
+) -> Vec<(f64, f64)> {
+    use sg_core::take::{By, Cell, Happening};
+    let len = play.len() as f64;
+    let mut out = Vec::new();
+    match by {
+        By::Spread { hits, grid, rotate } => {
+            let (n, cell) = (*grid as usize, ms as f64 / f64::from(*grid));
+            for g in play.start / ms..play.end.div_ceil(ms) {
+                let Some(k) = at(g * ms).count(hits) else {
+                    continue;
+                };
+                let x0 = (g * ms) as f64 - play.start as f64;
+                out.extend(
+                    euclid((k as usize).min(n), n, *rotate as usize)
+                        .into_iter()
+                        .map(|i| (x0 + i as f64 * cell, cell)),
+                );
+            }
+        }
+        By::Grid { steps, cell } => {
+            let w = match cell {
+                Cell::Steps(n) => f64::from(*n),
+                Cell::PerStep(n) => 1.0 / f64::from(*n),
+            };
+            let n = (len / w).ceil() as usize;
+            out.extend(
+                steps
+                    .bytes()
+                    .cycle()
+                    .take(n)
+                    .enumerate()
+                    .filter(|(_, c)| *c == b'x')
+                    .map(|(i, _)| (i as f64 * w, w)),
+            );
+        }
+        By::Chance { chance, seed } => {
+            for (b, step) in play.clone().enumerate() {
+                let u = f64::from(mix(*seed, &[step as u32, v as u32])) / 4_294_967_296.0;
+                if at(step).num(chance).is_some_and(|c| u < c) {
+                    out.push((b as f64, 1.0));
+                }
+            }
+        }
+        By::Event { on } => {
+            let get = |i: usize| (i < nsteps).then(|| at(i).get(gate)).flatten();
+            let sorted = |mut xs: Vec<f64>| {
+                xs.sort_by(f64::total_cmp);
+                xs
+            };
+            let values = || sorted((0..nsteps).filter_map(get).collect());
+            let change = |i: usize| Some((get(i)? - get(i.checked_sub(1)?)?).abs());
+            // The next different value after step `i`, unless a gap or the end comes first.
+            let turn =
+                |i: usize, x: f64| (i + 1..nsteps).map(get).find(|y| *y != Some(x)).flatten();
+            let cut = match on {
+                Happening::Peak | Happening::Trough => None,
+                Happening::Rises(q) | Happening::Falls(q) => quantile(&values(), *q),
+                Happening::Jumps(q) => {
+                    quantile(&sorted((0..nsteps).filter_map(change).collect()), *q)
+                }
+            };
+            for (b, step) in play.clone().enumerate() {
+                let hit = (|| {
+                    let (x, was) = (get(step)?, get(step.checked_sub(1)?)?);
+                    Some(match on {
+                        Happening::Peak => x > was && turn(step, x)? < x,
+                        Happening::Trough => x < was && turn(step, x)? > x,
+                        Happening::Rises(_) => x >= cut? && was < cut?,
+                        Happening::Falls(_) => x < cut? && was >= cut?,
+                        // A step with no change never counts, whatever the quantile.
+                        Happening::Jumps(_) => x != was && (x - was).abs() >= cut?,
+                    })
+                })();
+                if hit == Some(true) {
+                    out.push((b as f64, 1.0));
+                }
+            }
+        }
+        By::Every { every, offset } => {
+            out.extend(
+                (*offset as usize..play.len())
+                    .step_by(*every as usize)
+                    .map(|b| (b as f64, 1.0)),
+            );
+        }
+    }
+    // A first measure that starts before the played window, or a cell past its end.
+    out.retain(|(x, _)| *x >= 0.0 && *x < len);
+    out
+}
+
 fn apply_cap(mut notes: Vec<Note>, cap: &sg_core::take::Cap) -> Vec<Note> {
     notes.sort_by(|a, b| a.t.total_cmp(&b.t));
     let mut last: BTreeMap<usize, f64> = BTreeMap::new();
@@ -1848,6 +2142,12 @@ fn drum_hits(
                 }
                 let db = (accent + if c == b'X' { 6.0 } else { 0.0 } + r.level_db).min(6.0);
                 out.push(Hit {
+                    kit: match r.drum {
+                        sg_core::take::Drum::Block | sg_core::take::Drum::Shaker => {
+                            sg_core::take::KitName::Drawn
+                        }
+                        _ => d.kit,
+                    },
                     t: t0(b) + f64::from(sub) * step_s / f64::from(per),
                     drum: r.drum,
                     // Rounded to 1e-9: wasm and native powf can differ in the last bit (parity check).

@@ -7,7 +7,15 @@ from pathlib import Path
 
 ROLL, OUT = Path(sys.argv[1]).resolve(), Path(sys.argv[2])
 OUT.mkdir(parents=True, exist_ok=True)
-GD = 4447
+def free_port():
+    """A port nothing holds: packs export and test their rolls side by side."""
+    import socket
+    with socket.socket() as k:
+        k.bind(("127.0.0.1", 0))
+        return k.getsockname()[1]
+
+
+GD = free_port()
 fails, res = [], {}
 gd = subprocess.Popen(["geckodriver", "--port", str(GD)], stdout=open(OUT / "geckodriver.log", "w"), stderr=subprocess.STDOUT)
 
@@ -48,6 +56,23 @@ try:
     need(info and all(info["w0"] and isinstance(info["w0"], str) for _ in [0]), "words for the first step")
     ok = js(sid, "const done = arguments[arguments.length-1]; window.__roll.ready().then(done).catch(e => done('ERR ' + e))", asynch=True)
     need(ok is True, f"the inlined samples decode ({ok})")
+    # Every event of the score is asked for once, whatever the size of the scheduler's steps.
+    asked = js(sid, '''const S = window.__roll.score, out = {}; let t = 0, k = 0;
+      while (t < S.duration + 1) { const d = [0.025, 0.31, 0.007, 1.9][k++ % 4], w = JSON.parse(window.__roll.events(t, t + d)); for (const [n, v] of Object.entries(w)) (out[n] ||= []).push(...v); t += d; }
+      return Object.fromEntries(["notes", "drone", "texture", "hits", "bars"].map((n) => [n, [(out[n] || []).length, new Set(out[n] || []).size, (S[n] || []).length]]));''')
+    res["asked"] = asked
+    for n, (got, uniq, want) in asked.items():
+        need(got == uniq == want, f"every one of {n} is asked for once ({got}, {uniq} of {want})")
+    heard = js(sid, "const done = arguments[arguments.length-1]; window.__roll.heard().then(done).catch(e => done('ERR ' + e))", asynch=True)
+    res["heard"] = heard
+    kit = js(sid, "const A = JSON.parse(document.getElementById('assets').textContent); return [[...new Set((window.__roll.score.hits || []).filter((h) => h.kit).map((h) => h.drum))].sort(), Object.keys(A.kit || {}).sort()]")
+    res["kit"] = kit
+    need(set(kit[1]) <= set(kit[0]) and (not kit[0] or kit[1]), f"the roll carries the kit's drums it plays, and no other ({kit})")
+    need(isinstance(heard, dict) and 0.01 < heard["rms"] and heard["peak"] < 0.95, f"the roll sounds, and peaks under 0.95 ({heard})")
+    mk = js(sid, "return window.__roll.makeup()")
+    need(isinstance(mk, (int, float)) and mk > 0, f"the roll plays at a measured level ({mk})")
+    need(js(sid, "return window.__roll.playsAt()") == max(0.05, min(12, mk)), "the roll's player is at that level")
+    need(js(sid, "return performance.getEntriesByType('resource').length") == 0, "nothing is fetched")
     js(sid, "document.getElementById('play').click()")
     # Up to 10 s for the cursor to leave the first step (a slow take's second step starts at 3 s).
     for _ in range(40):

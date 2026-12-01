@@ -9,7 +9,7 @@
   --fs-cap: 11px; --fs-s: 12px; --fs: 13px; --fs-l: 15px;
   --hit: 28px; --tile-h: 56px; --lane-h: 56px; --head-w: 248px; --bar-h: 30px; --hud-h: 40px;
   --dock-w: 320px; --dock-wx: clamp(480px, 33.3vw, 680px); }
-* { box-sizing: border-box; }
+* { box-sizing: border-box; scrollbar-color: var(--edge) transparent; scrollbar-width: thin; }
 [hidden] { display: none !important; }
 body { margin: 0; background: var(--ground); color: var(--ink2); font: 13px/1.45 "Noto Sans", "DejaVu Sans", system-ui, sans-serif; min-height: 100vh; display: flex; flex-direction: column; }
 button, select, input { font: inherit; color: var(--ink); }
@@ -35,7 +35,8 @@ h2 { font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: 
 .pick { color: var(--mute); display: flex; gap: 6px; align-items: center; }
 .primary { min-width: 84px; font-weight: 600; border-color: var(--amber); color: var(--amber); background: transparent; }
 .primary.on { background: var(--amber); color: var(--ground); }
-#now { min-width: 92px; text-align: right; color: var(--ink); }
+#now { min-width: 92px; text-align: right; color: var(--ink); flex: none; white-space: nowrap; }
+#loop { max-width: 250px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .panels { flex-grow: 1; display: flex; flex-direction: column; min-height: 0; }
 .studio, .composer { flex-grow: 1; display: flex; min-height: 0; }
@@ -65,7 +66,8 @@ h2 { font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: 
 .hudtop { display: flex; align-items: center; gap: 10px; }
 .hudtop output { color: var(--ink); font-size: 15px; min-width: 96px; }
 #hudrows { display: flex; flex-wrap: nowrap; overflow: hidden; gap: 4px 16px; flex: 1 1 400px; }
-.hudrow { display: flex; gap: 6px; align-items: center; }
+.hudrow { display: flex; gap: 6px; align-items: center; flex: none; white-space: nowrap; }
+.hudrow > span { overflow: hidden; text-overflow: ellipsis; max-width: 8em; }
 .hudrow .v { font-family: "DejaVu Sans Mono", monospace; color: var(--ink); }
 /* Explain's words overlay the lanes under the HUD, so nothing moves. */
 .hudwords { position: absolute; left: 0; right: 0; top: calc(var(--hud-h) + 4px); z-index: 4; margin: 0; padding: 8px 12px; background: rgba(19, 40, 58, 0.97); border: 1px solid var(--edge); border-radius: var(--r2); color: var(--ink2); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45); }
@@ -124,7 +126,9 @@ h2 { font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: 
 .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
 .presets { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 .presets button { text-align: left; padding: 6px; font-size: 12px; }
-.presets svg { display: block; width: 100%; height: 36px; }
+.presets svg { display: block; width: 100%; height: 22px; }
+.presets button { padding: 4px 6px; }
+input[type=range] { accent-color: var(--amber); }
 .harm { display: flex; flex-direction: column; gap: 8px; }
 .harm label, .stack { display: flex; flex-direction: column; gap: 3px; color: var(--mute); font-size: 12px; }
 .check { display: flex; flex-direction: row !important; align-items: center; gap: 8px; color: var(--ink) !important; margin: 6px 0; }
@@ -203,8 +207,8 @@ table.stations td.n { font-family: "DejaVu Sans Mono", monospace; text-align: ri
 .pick-chips { gap: 4px; }
 .pick-chips button { border-radius: 999px; padding: 2px 10px; font-size: var(--fs-s); min-height: var(--hit); display: inline-flex; align-items: center; gap: 6px; }
 .pick-chips .dot { width: 8px; height: 8px; border-radius: 50%; }
-.pick-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 6px; }
-.pick-tiles .tile { display: flex; flex-direction: column; align-items: center; gap: 4px; min-height: var(--tile-h); padding: 6px 4px; font-size: var(--fs-s); color: var(--ink2); }
+.pick-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(60px, 1fr)); gap: 4px; }
+.pick-tiles .tile { display: flex; flex-direction: column; align-items: center; gap: 4px; min-height: var(--tile-h); padding: 4px 0; font-size: var(--fs-cap); color: var(--ink2); }
 .pick-tiles .glyph { color: var(--blue); }
 .pick-seg [aria-checked="true"], .pick-seg [aria-pressed="true"], .pick-chips [aria-checked="true"], .pick-chips [aria-pressed="true"], .pick-tiles [aria-checked="true"], .pick-tiles [aria-pressed="true"] { border-color: var(--sel); background: #1e3a52; color: var(--ink); font-weight: 600; position: relative; z-index: 1; }
 .pick-tiles [aria-checked="true"] .glyph { color: var(--amber); }
@@ -383,8 +387,23 @@ body.dockwide .sound > .who, body.dockwide .sound > .full { grid-column: 1 / -1;
 .sg-play { position: absolute; top: 0; bottom: 6px; border: 2px solid #e9f1f5; border-radius: 5px; pointer-events: none; }
 .rowstrip { margin-top: 10px; }
 @media (prefers-reduced-motion: no-preference) { .sg-play { transition: left 60ms linear; } }
+.group .morebox > button.more { margin-left: 20px; min-height: 24px; padding: 1px 8px; font-size: 12px; color: var(--mute); background: transparent; }
+.group .morebox > button.more::before { content: "\25b8 "; } .group .morebox > button.more[aria-expanded="true"]::before { content: "\25be "; }
+.group .ghead { margin: 0; padding: 5px 2px; }
+.cellrow { display: grid; grid-template-columns: repeat(8, 1fr); gap: 3px; margin: 8px 0; max-width: 440px; }
+.cellrow button { padding: 0; min-height: 24px; } .cellrow button.beat { border-color: var(--mute); } .cellrow button[aria-pressed="true"] { background: var(--amber, #e8a35c); }
+.rhythm .lenrow > :not(.cap) { flex: 1 1 auto; } .rhythm .lenrow > .cap { flex: none; color: var(--mute); }
+.rhythm select { min-width: 0; max-width: 100%; }
+.spreadpic { display: block; width: 100%; max-width: 440px; height: 22px; margin: 8px 0; }
 .pane .rng { max-width: 440px; }
 .dronelist { list-style: none; margin: 4px 0; padding: 0; display: grid; gap: 4px; }
 .dronerow { display: grid; grid-template-columns: 12px minmax(160px, 1fr) 48px 32px 32px 90px 60px; align-items: center; gap: 8px; }
 #panel-sources label:has(> input[type="checkbox"]) { min-height: 24px; display: inline-flex; align-items: center; gap: 6px; }
 #panel-sources input[type="checkbox"] { width: 16px; height: 16px; margin: 4px; }
+/* With room for it, the window itself does not scroll: each column does, so the transport and the
+   readout stay in view. Below that the page scrolls as one. */
+@media (min-width: 1000px) and (min-height: 600px) {
+  body { height: 100vh; }
+  .panels > * { min-height: 0; overflow: auto; }
+  .panels > .studio, .panels > .composer { overflow: hidden; }
+}

@@ -46,16 +46,20 @@ export async function loadAssets(ctx, base = "", onFile = null) {
   // The manifest's core kinds load now; any other sampled kind loads the first time a score
   // uses it (ensure), so the boot carries only what every take may need.
   const ensure = (kinds) => Promise.all([...new Set(kinds)].filter((k) => Array.isArray(man[k]) && !zones[k]).map((k) => {
-    if (!loading.has(k)) loading.set(k, Promise.all(man[k].map(async (z) => ({ midi: z.midi, loop: z.loop, buf: await dec(z.url) })))
+    if (!loading.has(k)) loading.set(k, Promise.all(man[k].map(async (z) => ({ midi: z.midi, loop: z.loop, fixed: z.fixed, buf: await dec(z.url) })))
       .then((zs) => { zones[k] = zs; }, (e) => { loading.delete(k); throw e; }));
     return loading.get(k);
   }));
+  // The sampled kit: drum -> layers, softest first; a layer plays up to an amplitude.
+  const one = ensure;
+  const kit = async () => { zones.kit ??= Promise.all(Object.entries(man.kit).map(async ([d, ls]) => [d, await Promise.all(ls.map(async (l) => ({ ...l, bufs: await Promise.all(l.urls.map((u) => dec(u))) })))])).then((x) => { zones.kit = Object.fromEntries(x); }, (e) => { delete zones.kit; throw e; }); await zones.kit; };
+  const every = async (kinds) => { await Promise.all([one(kinds), kinds.includes("kit") && man.kit ? kit() : null]); };
   await ensure(man.core ?? Object.keys(man).filter((k) => Array.isArray(man[k])));
-  return { zones, ensure, ir: await dec(man.ir.url, 0) };
+  return { zones, ensure: every, ir: await dec(man.ir.url, 0) };
 }
 
 // The sampled kinds a score plays (its notes and its drone).
-export const scoreKinds = (score) => [...(score.notes ?? []).map((n) => n.kind), ...((score.drone ?? []).length ? ["drone"] : [])];
+export const scoreKinds = (score) => [...(score.notes ?? []).map((n) => n.kind), ...((score.drone ?? []).length ? ["drone"] : []), ...((score.hits ?? []).some((h) => h.kit) ? ["kit"] : [])];
 
 // Re-decodes into another context's sample rate when needed (OfflineAudioContext).
 export async function assetsFor(ctx, assets) {
@@ -76,6 +80,32 @@ function nearest(zones, midi) {
   return best;
 }
 
+// A bowed sample fades at its end, so looping the whole of it would drop to silence and click at
+// every turn. This is a copy that loops over its steady part: from 1 s to the last moment within
+// 6 dB of its median level, the last second crossfaded into the second before the loop starts.
+const heldLoops = new WeakMap();
+function heldLoop(ctx, buf) {
+  if (heldLoops.has(buf)) return heldLoops.get(buf);
+  const sr = buf.sampleRate, w = Math.round(0.1 * sr), x = buf.getChannelData(0), rms = [];
+  for (let i = 0; i + w <= x.length; i += w) { let s = 0; for (let j = i; j < i + w; j++) s += x[j] * x[j]; rms.push(Math.sqrt(s / w)); }
+  const body = rms.slice(Math.floor(rms.length * 0.1), Math.ceil(rms.length * 0.6)).sort((p, q) => p - q), med = body[body.length >> 1] ?? 0;
+  let last = rms.length - 1;
+  while (last > 0 && rms[last] < med / 2) last--;
+  const b = Math.max(1, (last + 1) * w), fade = Math.round(Math.min(1, b / sr / 4) * sr), a = Math.max(fade, Math.round(Math.min(1, b / sr / 3) * sr));
+  const out = ctx.createBuffer(buf.numberOfChannels, b, sr);
+  for (let ch = 0; ch < buf.numberOfChannels; ch++) {
+    const s = buf.getChannelData(ch), d = out.getChannelData(ch);
+    d.set(s.subarray(0, b));
+    for (let i = 0; i < fade; i++) { const k = (Math.PI / 2) * (i / fade); d[b - fade + i] = s[b - fade + i] * Math.cos(k) + s[a - fade + i] * Math.sin(k); }
+  }
+  const L = { buf: out, a: a / sr, b: b / sr };
+  heldLoops.set(buf, L);
+  return L;
+}
+
+// The output's soft ceiling: unchanged up to 0.9, then bent toward 0.99.
+const ceiling = (x) => { const a = Math.abs(x); return a <= 0.9 ? x : Math.sign(x) * (0.9 + 0.09 * Math.tanh((a - 0.9) / 0.09)); };
+
 export class Graph {
   constructor(ctx, assets, nVoices, render, limit = true) {
     this.ctx = ctx;
@@ -93,7 +123,7 @@ export class Graph {
     // the page has measured the level again.
     const pre = c.createGain(), lim = c.createWaveShaper(), curve = new Float32Array(16385);
     pre.gain.value = 1 / 16;
-    for (let i = 0; i < curve.length; i++) { const x = ((i / (curve.length - 1)) * 2 - 1) * 16, a = Math.abs(x); curve[i] = a <= 0.9 ? x : Math.sign(x) * (0.9 + 0.09 * Math.tanh((a - 0.9) / 0.09)); }
+    for (let i = 0; i < curve.length; i++) curve[i] = ceiling(((i / (curve.length - 1)) * 2 - 1) * 16);
     lim.curve = curve;
     this.out = limit ? lim : comp;
     this.master.connect(comp);
@@ -185,10 +215,13 @@ export class Graph {
   bright(into, b, kind) {
     if (b == null || !Number.isFinite(b)) return into;
     const f = this.ctx.createBiquadFilter(); f.type = "lowpass"; f.Q.value = 0.707;
-    const top = Math.max(600, Math.min(4800, this.K[kind]?.lp ?? 4800));
-    f.frequency.value = 300 * (top / 300) ** Math.max(0, Math.min(1, b));
+    f.frequency.value = this.corner(b, kind);
     f.connect(into);
     return f;
+  }
+  corner(b, kind) {
+    const top = Math.max(600, Math.min(4800, this.K[kind]?.lp ?? 4800));
+    return 300 * (top / 300) ** Math.max(0, Math.min(1, b));
   }
 
   // Follow: a carried note with a level path moves to each step's level, through one gain
@@ -232,7 +265,8 @@ export class Graph {
     const z = nearest(this.assets.zones[kind], e.midi);
     const src = c.createBufferSource();
     src.buffer = z.buf;
-    src.playbackRate.value = 2 ** ((e.midi - z.midi) / 12);
+    // A fixed sample (a struck thing with no pitch of its own) plays at its own speed.
+    src.playbackRate.value = z.fixed ? 1 : 2 ** ((e.midi - z.midi) / 12);
     // A held voice's sample loops over its crossfaded tail, so a note holds as long as it lasts.
     if (z.loop) { src.loop = true; src.loopStart = z.loop[0]; src.loopEnd = Math.min(z.loop[1], z.buf.duration); }
     const g = c.createGain();
@@ -280,20 +314,43 @@ export class Graph {
     this.track(o, when + d + rel + 0.02);
   }
 
+  // A run is one held sample. Its level and brightness move along r.path inside it: each new
+  // step's value is reached within a third of the step, 0.4 s at most, so nothing starts again.
   droneRun(r, when, skip = 0) {
     const c = this.ctx;
-    const z = nearest(this.assets.zones.drone, r.midi);
+    const z = nearest(this.assets.zones.drone, r.midi), L = heldLoop(c, z.buf);
     const src = c.createBufferSource();
-    src.buffer = z.buf; src.loop = true;
-    src.loopStart = Math.min(1.0, z.buf.duration / 3); src.loopEnd = Math.max(src.loopStart + 0.05, z.buf.duration - 0.3);
+    src.buffer = L.buf; src.loop = true;
+    src.loopStart = L.a; src.loopEnd = L.b;
     src.playbackRate.value = 2 ** ((r.midi - z.midi) / 12);
     const g = c.createGain();
-    const dur = r.dur - skip, lvl = r.level * (0.35 + 0.65 * 0.5);
-    const atk = Math.min(this.B.drone_attack_max, dur / 3), hold = Math.max(atk, dur - 0.1), rel = this.K.drone.release ?? 0.8;
+    const dur = r.dur - skip, law = 0.35 + 0.65 * 0.5;
+    const path = r.path ?? [{ t: r.t, dur: r.dur, level: r.level, bright: r.bright }];
+    const atk = Math.min(this.B.drone_attack_max, (r.gated ? path[0].dur : dur) / 3), hold = Math.max(atk, dur - 0.1), rel = this.K.drone.release ?? 0.8;
     g.gain.setValueAtTime(0, when);
-    g.gain.linearRampToValueAtTime(lvl, when + atk);
-    g.gain.setValueAtTime(lvl, when + hold);
+    g.gain.linearRampToValueAtTime(1, when + atk);
+    g.gain.setValueAtTime(1, when + hold);
     g.gain.linearRampToValueAtTime(0, when + dur + rel);
+    // Moves a parameter along the path in song time, from the point a seek lands on.
+    const move = (param, val) => {
+      const from = r.t + skip;
+      let k = 0;
+      while (k + 1 < path.length && path[k + 1].t <= from) k++;
+      const glide = (j) => Math.min(this.B.drone_attack_max, path[j].dur / 3, r.gated && j ? path[j - 1].dur / 3 : Infinity), into = k ? (from - path[k].t) / glide(k) : 1;
+      if (into < 1) {
+        param.setValueAtTime(val(path[k - 1]) + (val(path[k]) - val(path[k - 1])) * into, when);
+        param.linearRampToValueAtTime(val(path[k]), when + (1 - into) * glide(k));
+      } else param.setValueAtTime(val(path[k]), when);
+      for (let j = k + 1; j < path.length; j++) {
+        const at = when + (path[j].t - from);
+        param.setValueAtTime(val(path[j - 1]), at);
+        param.linearRampToValueAtTime(val(path[j]), at + glide(j));
+      }
+    };
+    const lv = c.createGain();
+    move(lv.gain, (x) => x.level * law);
+    const bright = this.bright(this.hold(src, when, this.drone), path[0].bright, "drone");
+    if (path.length > 1 && path[0].bright != null && Number.isFinite(path[0].bright)) { bright.frequency.cancelScheduledValues(0); move(bright.frequency, (x) => this.corner(x.bright, "drone")); }
     // Breathing: its own gain stage in front of the envelope's output, a curve in song
     // time from the phase origin, so a swap or a loop wrap lands in phase.
     let head = g;
@@ -302,7 +359,7 @@ export class Graph {
       const curve = Float32Array.from({ length: n }, (_, k) => 1 - (depth * (1 - Math.cos((2 * Math.PI * (t0s + (k / (n - 1)) * span - origin)) / per))) / 2);
       const sw = c.createGain(); sw.gain.setValueCurveAtTime(curve, when, span); g.connect(sw); head = sw;
     }
-    src.connect(g); head.connect(this.bright(this.hold(src, when, this.drone), r.bright, "drone"));
+    src.connect(g); head.connect(lv).connect(bright);
     src.start(when);
     this.track(src, when + dur + rel + 0.1);
   }
@@ -318,11 +375,29 @@ export class Graph {
   // ring on through a swap or a loop wrap, as notes do.
   hit(h, when) {
     if (!(h.amp > 0) || (h.gain ?? 1) <= 0) return;
-    const c = this.ctx, src = c.createBufferSource(); src.buffer = this.kit.buffer(h.drum, h.tune || 0, h.decay);
+    const c = this.ctx, src = c.createBufferSource();
+    if (h.kit) { const layers = this.assets.zones.kit?.[h.drum]; if (layers) this.sampledHit(h, when, src, layers); else this.assets.ensure?.(["kit"]).catch(() => {}); return; }
+    src.buffer = this.kit.buffer(h.drum, h.tune || 0, h.decay);
     const g = c.createGain(); g.gain.value = h.amp * (h.gain ?? 1);
     const p = c.createStereoPanner(); p.pan.value = Math.max(-1, Math.min(1, h.pan || 0));
     src.connect(g).connect(p).connect(this.drums);
     src.start(Math.max(when, c.currentTime)); this.track(src, Math.max(when, c.currentTime) + src.buffer.duration + 0.02);
+  }
+  // A sampled hit: the layer its loudness asks for, one of that layer's takes by its time (the same
+  // every play). Layers are levelled at prep, so loudness is the hit's alone. Under 0.15 s of decay
+  // the sample is cut short in proportion; from there it rings whole.
+  sampledHit(h, when, src, layers) {
+    const c = this.ctx, amp = h.amp * (h.gain ?? 1), L = layers.find((l) => h.amp <= l.upto) ?? layers.at(-1);
+    const n = Math.round((h.t ?? 0) * 1000) % L.bufs.length, gain = amp * L.gain[n];
+    src.buffer = L.bufs[n];
+    src.playbackRate.value = 2 ** ((h.tune || 0) / 12);
+    const t = Math.max(when, c.currentTime), full = src.buffer.duration / src.playbackRate.value, cut = Math.min(1, (h.decay ?? 0.15) / 0.15);
+    const g = c.createGain(), p = c.createStereoPanner(); g.gain.setValueAtTime(gain, t);
+    const len = cut < 1 ? Math.max(0.03, full * cut * cut) : full;
+    if (cut < 1) { g.gain.setValueAtTime(gain, t + len * 0.3); g.gain.linearRampToValueAtTime(0, t + len); }
+    p.pan.value = Math.max(-1, Math.min(1, h.pan || 0));
+    src.connect(g).connect(p).connect(this.drums);
+    src.start(t); this.track(src, t + len + 0.02);
   }
   textureBar(tx, when, skip = 0) {
     const c = this.ctx;
@@ -350,22 +425,30 @@ export class Graph {
     const g = c.createGain(); g.gain.setValueAtTime(curve[0], when);
     if (curve.length > 1) g.gain.setValueCurveAtTime(curve, when, dur);
     src.connect(bp).connect(g).connect(this.hold(src, when, this.texture));
-    src.start(when, (when * 7.3) % 1.5);
+    src.start(when, (((tx.t ?? when) + skip) * 7.3) % 1.5); // where in the noise, by the take's time: the same on every play
     this.track(src, when + dur + 0.02);
   }
 }
 
-// Joins consecutive drone bars of the same pitch and level (as engine A does).
+// Joins consecutive drone bars of one track and pitch into a run, whose path carries each change
+// of level or brightness. A silent bar, a new pitch or a new breathing ends the run.
 export function droneRuns(score) {
   const runs = [];
   // Per track, so two drone tracks interleaved by time still join their own bars.
   const lastOf = new Map();
   for (const d of score.drone) {
-    if (d.level <= 0) continue;
+    if (d.level <= 0 && !d.shut) continue;
     const key = d.track ?? -1, last = lastOf.get(key);
-    if (last && last.midi === d.midi && (last.bright ?? null) === (d.bright ?? null) && String(last.sway ?? "") === String(d.sway ?? "") && Math.abs(last.level - d.level) < 1e-9 && Math.abs(last.t + last.dur - d.t) < 1e-6) last.dur += d.dur;
-    else { const r = { ...d }; runs.push(r); lastOf.set(key, r); }
+    if (last && last.midi === d.midi && (last.bright == null) === (d.bright == null) && String(last.sway ?? "") === String(d.sway ?? "") && Math.abs(last.t + last.dur - d.t) < 1e-6) {
+      last.dur += d.dur;
+      if (d.shut) last.gated = true;
+      const p = last.path.at(-1);
+      if (Math.abs(p.level - d.level) < 1e-9 && (p.bright ?? null) === (d.bright ?? null)) p.dur += d.dur;
+      else last.path.push({ t: d.t, dur: d.dur, level: d.level, bright: d.bright });
+    } else if (!d.shut) { const r = { ...d, path: [{ t: d.t, dur: d.dur, level: d.level, bright: d.bright }] }; runs.push(r); lastOf.set(key, r); }
   }
+  // A run that ends shut ends where it last sounded.
+  for (const r of runs) while (r.gated && r.path.length > 1 && r.path.at(-1).level <= 0) r.dur -= r.path.pop().dur;
   return runs.sort((x, y) => x.t - y.t);
 }
 
@@ -480,7 +563,7 @@ export async function renderOffline(score, assets, render, sampleRate = 44100, m
   const A = await assetsFor(ctx, assets);
   await A.ensure?.(scoreKinds(score));
   const g = new Graph(ctx, A, score.voices.length, render, limit);
-  if (makeup !== 1) g.setVolume(1, makeup);
+  g.master.gain.value = g.B.master_gain * makeup; // from the first sample: a ramp is for a level moved live
   g.setTextureVoices(score); // a pitched texture renders as its voice offline too
   for (const e of score.notes) g.note(e, e.t);
   for (const r of droneRuns(score)) g.droneRun(r, r.t);
@@ -532,8 +615,71 @@ export async function compressDry(dry, render, sampleRate, makeup) {
   const src = ctx.createBufferSource(), g = ctx.createGain(), comp = ctx.createDynamicsCompressor();
   src.buffer = b; g.gain.value = makeup;
   comp.threshold.value = B.comp_threshold_db; comp.ratio.value = B.comp_ratio; comp.attack.value = B.comp_attack; comp.release.value = B.comp_release;
-  src.connect(g).connect(comp).connect(ctx.destination); src.start();
+  // It starts at the first sound, as the live graph's does: a compressor fed silence first meets the
+  // first note in another state.
+  let from = 0; while (from < dry[0].length && !dry[0][from] && !dry[1][from]) from++;
+  from -= from % 128;
+  src.connect(g).connect(comp).connect(ctx.destination); src.start(from / sampleRate, from / sampleRate);
   return ctx.startRendering();
+}
+
+// The take's make-up gain from its dry mix: the louder moments (the 95th percentile of 0.4 s) at
+// -14 dB, and the peak at 0.9 or under. `early` hears the first answer, before the checks.
+export async function levelFrom(dry, render, hz, early = null) {
+  const one = async (makeup) => {
+    const buf = await compressDry(dry, render, hz, makeup);
+    const ch = [...Array(buf.numberOfChannels)].map((_, i) => buf.getChannelData(i)), n = buf.length, win = Math.round(0.4 * buf.sampleRate), rms = [];
+    let peak = 0;
+    for (let a = 0; a + win <= n; a += win) { let e = 0; for (const d of ch) for (let i = a; i < a + win; i++) { e += d[i] * d[i]; const x = Math.abs(d[i]); if (x > peak) peak = x; } rms.push(Math.sqrt(e / (win * ch.length))); }
+    const loud = rms.filter((x) => x > 1e-5).sort((x, y) => x - y);
+    return { peak, r95: loud.length ? loud[Math.floor(0.95 * (loud.length - 1))] : 0 };
+  };
+  const m = await one(1);
+  let makeup = m.r95 > 0 ? Math.max(0.05, Math.min(12, Math.min(0.2 / m.r95, 0.9 / Math.max(m.peak, 1e-6)))) : 1, passes = 1;
+  early?.(makeup);
+  // The compressor does less at a lower gain, so a gain below 1 is checked at the output.
+  while (makeup < 1 && passes < 4) {
+    const p = (await one(makeup)).peak;
+    passes++;
+    if (p <= 0.92) break;
+    makeup = Math.max(0.05, (makeup * 0.9) / p);
+  }
+  return { makeup, rms95: m.r95, peak: m.peak, passes };
+}
+
+// The take as heard, as channels at `sampleRate`: the dry mix in parts, then the compressor and the
+// ceiling once over the whole, so no part's edge is in it. The take's length, then up to 4 s of ring.
+export const RING = 4;
+export async function renderHeard(score, assets, render, sampleRate, makeup, onPart = null, stop = null) {
+  const dry = await renderDry(score, assets, render, sampleRate, onPart, stop);
+  if (!dry) return null;
+  const buf = await compressDry(dry, render, sampleRate, makeup);
+  if (stop?.()) return null;
+  const out = [0, 1].map((c) => buf.getChannelData(c).map(ceiling)), n = out[0].length, body = Math.ceil(score.duration * sampleRate);
+  let end = n;
+  while (end > body && Math.abs(out[0][end - 1]) < 1e-4 && Math.abs(out[1][end - 1]) < 1e-4) end--;
+  const fade = Math.min(Math.round(0.25 * sampleRate), end - body);
+  for (const d of out) for (let i = 0; i < fade; i++) d[end - 1 - i] *= i / fade;
+  return out.map((d) => d.subarray(0, end));
+}
+// 16-bit stereo WAV at the level given (no normalising), with what it is and its credits in an INFO list.
+export function wavFile(chans, sampleRate, info = {}) {
+  const enc = new TextEncoder(), n = chans[0].length, data = n * 4;
+  const tags = Object.entries(info).filter(([, v]) => v).map(([k, v]) => { const b = enc.encode(v); return [k, b, (b.length + 2) & ~1]; });
+  const list = tags.length ? 4 + tags.reduce((a, [, , m]) => a + 8 + m, 0) : 0, head = 44 + (list ? 8 + list : 0);
+  const buf = new ArrayBuffer(head + data), o = new DataView(buf), w = (p, s) => [...s].forEach((c, i) => o.setUint8(p + i, c.charCodeAt(0)));
+  w(0, "RIFF"); o.setUint32(4, head - 8 + data, true); w(8, "WAVEfmt "); o.setUint32(16, 16, true);
+  o.setUint16(20, 1, true); o.setUint16(22, 2, true); o.setUint32(24, sampleRate, true);
+  o.setUint32(28, sampleRate * 4, true); o.setUint16(32, 4, true); o.setUint16(34, 16, true);
+  let p = 36;
+  if (list) {
+    w(p, "LIST"); o.setUint32(p + 4, list, true); w(p + 8, "INFO"); p += 12;
+    for (const [k, b, m] of tags) { w(p, k); o.setUint32(p + 4, m, true); new Uint8Array(buf, p + 8, b.length).set(b); p += 8 + m; }
+  }
+  w(p, "data"); o.setUint32(p + 4, data, true); p += 8;
+  const [L, R] = chans, s = (x) => Math.round(Math.max(-1, Math.min(1, x)) * 32767);
+  for (let i = 0; i < n; i++, p += 4) { o.setInt16(p, s(L[i]), true); o.setInt16(p + 2, s(R[i]), true); }
+  return new Uint8Array(buf);
 }
 
 export function wav16(buf) {

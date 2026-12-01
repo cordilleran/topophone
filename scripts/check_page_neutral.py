@@ -8,12 +8,12 @@ import json, re, sys
 from pathlib import Path
 
 WEB = Path(__file__).resolve().parent.parent / "web"
-FILES = ["app.js", "engine_b.js", "index.html", "workbench.css", "studio.js", "studio.html", "studio.css", "sources.js", "guide.js", "roll.js", "studio_ui.js", "geo.js", "progress.js"]
+FILES = ["app.js", "engine_b.js", "index.html", "workbench.css", "studio.js", "studio.html", "studio.css", "sources.js", "guide.js", "roll.js", "studio_ui.js", "geo.js", "progress.js", "link.js"]
 # Piece words: Snow Course and the river pieces. Whole words, any case.
 WORDS = ["winter", "winters", "course", "courses", "april", "pillow", "swe", "snow", "snowpack",
          "gauge", "gauges", "flow", "river", "ice", "freshet", "harp", "cello", "pluck", "breath", "bare"]
 # Structure: fields a piece owns.
-STRUCT = [r"plan_kind", r"\.piece\b", r"\[[\"']piece[\"']\]", r"snow_course", r"daily_series"]
+STRUCT = [r"plan_kind", r"\.piece\b", r"\[[\"']piece[\"']\]", r"snow_course", r"daily_series", r"time_series"]
 
 
 def names_from_catalogue():

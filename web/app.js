@@ -5,6 +5,7 @@
 import initTerrio, { openMultidim, transformPoints } from "./vendor/terrio/terrio.js";
 import initSg, { WasmSession } from "./pkg/sg_web.js";
 import { expressionInterpreter } from "./vendor/vega/vega-interpreter/vega-interpreter.js";
+import { linkPost, probeLink as probe, tellHidden } from "./link.js";
 import { Graph, Player, checkRender, loadAssets, renderOffline, wav16 } from "./engine_b.js";
 
 const $ = (id) => document.getElementById(id);
@@ -574,6 +575,7 @@ $("solo").addEventListener("change", (e) => setSolo(e.target.value === "" ? null
 $("version").addEventListener("change", (e) => { AB = null; holdPlan(e.target.value); });
 $("hide").addEventListener("change", async () => {
   // Blind marking: the engine's mode first, then every mounted view rebuilt from it.
+  tellHidden(blind, say);
   cmd("session.disclosure", { mode: blind() ? "blind" : "open" });
   $("modebadge").hidden = !blind();
   showBar(lastBar < 0 ? 0 : lastBar); // the canvas first, at once; then the views
@@ -650,10 +652,9 @@ async function boot() {
 // The bench orders every edit; this page and the agent's process apply them in that order
 // through the same engine, so both hold the same take. Only on a bench that answers link/state.
 let LINK = null, LINK_OK = false;
-const linkPost = (path, body) => fetch(path, { method: "POST", headers: { "Content-Type": "application/json", "X-SG-Link": "1" }, body: JSON.stringify(body) }).then(async (r) => { const j = await r.json(); if (!r.ok) throw new Error(j.error || r.status); return j; });
 const isTake = (name) => { try { return cmd("plan.get", { name }).kind === "take/1"; } catch { return false; } };
 async function probeLink() {
-  try { const s = await (await fetch("link/state", { cache: "no-store" })).json(); LINK_OK = s.schema === "sg-link/1"; } catch { LINK_OK = false; }
+  LINK_OK = await probe();
   updateShare();
 }
 function updateShare() {
@@ -667,7 +668,8 @@ function updateShare() {
 async function toggleShare() {
   if (LINK) { LINK = null; updateShare(); say("Stopped sharing. The agent's edits no longer reach this page."); return; }
   const doc = cmd("plan.get", { name: PLAN }); delete doc.kind;
-  const r = await linkPost("link/base", { take: PLAN, entry: ENTRY.id, plan: doc });
+  const r = await linkPost("link/base", { take: PLAN, entry: ENTRY.id, plan: doc, hidden: blind() });
+  tellHidden(blind, say); // a toggle while the take was on its way
   cmd("plan.set", { name: PLAN, plan: { ...doc, kind: "take/1" } }); // the log starts again, as the agent's will
   LINK = { take: PLAN, epoch: r.epoch, after: 0, rev: 0, gen: entryGen };
   updateShare();

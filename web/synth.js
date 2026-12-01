@@ -7,10 +7,10 @@
 // bar (marimba), a Karplus-Strong string (pluck) and bowed glass (glass), each with the deck's trim in dB and its
 // envelope (soft for the held voices; the struck ones ring down on their own).
 
-export const DECK = ["sine", "soft", "reed", "hollow", "pad", "bell", "epiano", "marimba", "pluck", "glass"];
+export const DECK = ["sine", "soft", "reed", "hollow", "pad", "bell", "epiano", "marimba", "pluck", "glass", "drop"];
 // The deck's trims, except pluck: 9 dB on a peak-normalised burst drove the compressor on every
 // attack, so the string sits at +3 dB here.
-const TRIM_DB = { sine: -3, soft: -2, reed: 0, hollow: -3, pad: 1, epiano: -1, marimba: -2.5, bell: 0, pluck: 3, glass: -3 };
+const TRIM_DB = { sine: -3, soft: -2, reed: 0, hollow: -3, pad: 1, epiano: -1, marimba: -2.5, bell: 0, pluck: 3, glass: -3, drop: 0 };
 const PLUCK_CACHE = 64;
 const H = 20;
 const upTo = (step = 1) => { const o = []; for (let h = 1; h <= H; h += step) o.push(h); return o; };
@@ -58,6 +58,28 @@ export class Deck {
     const buf = this.ctx.createBuffer(1, n, sr);
     buf.getChannelData(0).set(out.map((x) => x / (peak || 1)));
     this.plucks.set(key, buf);
+    if (this.plucks.size > PLUCK_CACHE) this.plucks.delete(this.plucks.keys().next().value); // oldest first
+    return buf;
+  }
+  // A falling drop (sonify-viz icecover.py's drop(), our own code): a sine that starts higher and settles
+  // on its note, ringing down, with a short crack of noise between 400 and 1400 Hz. Seeded by pitch.
+  dropBuffer(freq) {
+    const sr = this.ctx.sampleRate, key = Math.round(freq * 100), id = `drop${key}`;
+    if (this.plucks.has(id)) return this.plucks.get(id);
+    const n = Math.ceil(sr * 2.2), out = new Float32Array(n), r = seeded(key);
+    // A band-pass biquad (constant 0 dB peak) centred between the crack's edges.
+    const w = 2 * Math.PI * Math.sqrt(400 * 1400) / sr, al = Math.sin(w) * (1000 / Math.sqrt(400 * 1400)) / 2, a0 = 1 + al;
+    let x1 = 0, x2 = 0, y1 = 0, y2 = 0, peak = 0;
+    for (let i = 0; i < n; i++) {
+      const t = i / sr, x = 2 * r() - 1, y = (al * (x - x2) + 2 * Math.cos(w) * y1 - (1 - al) * y2) / a0;
+      x2 = x1; x1 = x; y2 = y1; y1 = y;
+      const v = (Math.sin(2 * Math.PI * freq * (1 + 0.6 * Math.exp(-t / 0.06)) * t) * Math.exp(-t / 0.55) + y * Math.exp(-t / 0.08) * 0.2)
+        * Math.min(1, i / 48) * Math.min(1, (n - i) / (0.03 * sr));
+      out[i] = v; peak = Math.max(peak, Math.abs(v));
+    }
+    const buf = this.ctx.createBuffer(1, n, sr);
+    buf.getChannelData(0).set(out.map((x) => x / (peak || 1)));
+    this.plucks.set(id, buf);
     if (this.plucks.size > PLUCK_CACHE) this.plucks.delete(this.plucks.keys().next().value); // oldest first
     return buf;
   }
@@ -126,6 +148,12 @@ export class Deck {
         o.connect(mg).connect(g); o.start(when); o.stop(end); stops.push(o); nodes.push(mg);
       }
       return { srcs: stops, nodes };
+    }
+    if (voice === "drop") {
+      const s = c.createBufferSource(); s.buffer = this.dropBuffer(freq);
+      g.gain.setValueAtTime(amp, when);
+      s.connect(g); s.start(when); s.stop(when + 2.21); stops.push(s);
+      return { srcs: stops, nodes: [g] };
     }
     if (voice === "pluck") {
       const s = c.createBufferSource(); s.buffer = this.pluckBuffer(freq);

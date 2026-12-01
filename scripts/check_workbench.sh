@@ -4,6 +4,7 @@
 # 2. sg-score/3: every heard event equals the spike's (scripts/check_events.py).
 # 3. The second piece kind runs from source to charts on the synthetic river.
 # 4. Lift gate: each piece plan written as a take sounds as the piece (scripts/check_takes.py).
+# 5. The Godbout count take's hits against the song's rules (scripts/check_godbout_hits.py).
 # Exits non-zero on any failure.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd); cd "$ROOT"
@@ -41,3 +42,6 @@ PY
 $T/release/sg batch data/batches/takes.json "$O/takes" 2>"$O/takes.stderr"
 python3 -I scripts/check_takes.py "$O/takes" > "$O/takes.jsonl" || { cat "$O/takes.jsonl"; echo "FAIL lift gate"; exit 1; }
 echo "ok   lift gate: 5 plans as takes sound as their pieces (scripts/check_takes.py)"
+$T/release/sg batch data/batches/godbout.json "$O/godbout" 2>"$O/godbout.stderr"
+python3 -I scripts/check_godbout_hits.py data/godbout_aifs_20261016.json "$O/godbout/counts.json" > "$O/godbout.jsonl" || { cat "$O/godbout.jsonl"; echo "FAIL Godbout hit counts"; exit 1; }
+echo "ok   Godbout: hits on 61 bars equal the song's rules, but the one known rain bar (scripts/check_godbout_hits.py)"

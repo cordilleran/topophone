@@ -14,7 +14,7 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *a): pass
 srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=web))
 threading.Thread(target=srv.serve_forever, daemon=True).start(); base = f"http://127.0.0.1:{srv.server_address[1]}/"
-PACKS = ["granby", "snow", "okanagan", "superior", "models", "granby-snow"]
+PACKS = ["granby", "snow", "okanagan", "superior", "godbout", "models", "granby-snow"]
 S = "window.__studio"
 STATES = [("default", ""), ("dock-sound", "document.getElementById('dt-sound').click()"), ("dock-harmony", "document.getElementById('dt-harmony').click()"),
           ("pane-drums", f"{S}.state && document.dispatchEvent(new KeyboardEvent('keydown', {{key: '5', bubbles: true}}))"),

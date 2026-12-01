@@ -94,6 +94,7 @@
       <div class="row"><button id="tfprev" type="button" aria-label="Previous transform">&lt;</button><button id="tfnext" type="button" aria-label="Next transform">&gt;</button><span class="mute small">heard live while looping</span></div>
       <div id="presets" class="presets"></div>
       <div id="measuregap"></div>
+      <div id="percentiles"></div>
       <p id="chain" class="mute small"></p>
       <div id="levelbars"></div>
     </section>
@@ -112,7 +113,7 @@
     <div id="maplayers"></div>
     <p class="mute small">The top layer draws on top. Drag a grip, or use Alt+Up and Alt+Down, to change the order. A site lights when its track sounds there.</p>
   </aside>
-  <section class="centre" aria-labelledby="map-h">
+  <section class="centre" aria-labelledby="map-h" tabindex="0">
     <h2 id="map-h">Map</h2>
     <figure class="mapfig"><svg id="mapsvg" role="img"></svg><figcaption id="mapcap" class="mute small"></figcaption></figure>
   </section>
@@ -146,11 +147,9 @@
     <h2>Presentation blocks</h2>
     <div id="blocks"></div>
     <h2>Take</h2>
-    <div class="row"><button id="exporttake" type="button" title="Save this take (its layers and tracks) as a JSON file">Save take (JSON)</button></div>
+    <div class="row"><button id="exporttake" type="button" title="Save this take (its layers and tracks) as a JSON file">Save take (JSON)</button> <button id="exportwav" type="button" title="Save what this take sounds like as a WAV file (16-bit, 48 kHz), at the level it plays at">Save sound (WAV)</button></div>
     <label class="stack small">Open a take (JSON) <input id="importtake" type="file" accept=".json,application/json"></label>
-    <!-- Hidden in 0.1: a roll plays no drum hits and not at the measured level. -->
-    <div id="rollbox" hidden><h2>Export</h2>
-    <div class="row"><button id="exportroll" type="button" title="One HTML file that plays this take from disk, with nothing fetched: the score, the samples, the words for every step and a chart">Export roll (HTML)</button></div></div>
+    <div class="row" id="rollbox"><button id="exportroll" type="button" title="One HTML file that plays this take from disk, with nothing fetched: the score, the samples, the words for every step and a chart">Save roll (HTML)</button></div>
   </aside>
   <section class="centre"><p class="mute">Preview of the published page: the blocks reflow by width, and the take plays as a player piano.</p><div id="preview" class="preview"></div></section>
 </div>

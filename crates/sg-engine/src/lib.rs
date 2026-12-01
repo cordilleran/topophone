@@ -7,7 +7,7 @@ pub mod session;
 pub mod store;
 
 pub use policy::Caller;
-pub use session::Session;
+pub use session::{PAUSED, Session};
 pub use store::{ArrayData, Arrays};
 
 #[cfg(test)]

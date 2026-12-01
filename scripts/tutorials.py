@@ -67,6 +67,16 @@ T = {
              ("Hear only the top quarter", steps_of("region_ice", [{"op": "slice", "above": 0.75}, {"op": "fit"}]))),
         step("The Map tab places the regions; each lights as it sounds, and its size follows its ice.", "map"),
     ]},
+    "godbout": {"take": "take_godbout_starter", "steps": [
+        step("Press Play, or Space. Each bar is six hours of a 15-day weather forecast made on 16 October 2026. Nothing here was measured: you hear what the model expected.", "play"),
+        step("The sun is the pulse. Sunshine sets how hard the first drum kit hits and how many of its plain hits sound, so it swells by day and thins at night.", "laydown"),
+        step("Rain or snow brings in the second kit, with ride and crash. Rain adds log drums and snow adds the glockenspiel: more of it, more hits in the bar.", "laydown"),
+        step("The congas count the wind. Select them and open Sound: the number of hits follows the layer, spread as evenly as they go over 16 slots.", "sound"),
+        step("The baritone saxophone falls and grows as the pressure drops. Its Rhythm is Spread; try Events, Falls past, to hear it only where the pressure crosses below its own median.", "sound",
+             ("Hear the sax as the pressure falls past its median", [{"op": "replace", "path": "/tracks/@sax/sampler", "value": {"by": {"kind": "event", "on": {"falls": 0.5}}, "between": "hold"}}])),
+        step("Switch on the wind at 700 hPa, about 3 km up: a pizzicato line whose hits follow it.", "layers", ("Load the wind aloft", load("wind_up"))),
+        step("The catalogue lists the forecast's other variables under its source: open the list and add one as a layer.", "layers"),
+    ]},
 }
 
 # the new controls, the same four steps for every pack, after the pack's own.

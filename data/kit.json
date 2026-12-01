@@ -1,11 +1,19 @@
 {
  "about": "The drum kit: names, hints and the default pattern. The page's code names no drum; it reads them here.",
+ "kits": [
+  {"id": "drawn", "label": "Drawn", "hint": "Drums made by the synth deck: short and dry"},
+  {"id": "sampled", "label": "Big Rusty", "hint": "An old drum set, recorded; about 1 MB, loaded when used"}
+ ],
  "drums": [
   {"id": "kick", "label": "Kick", "short": "K", "hint": "A low thump whose pitch falls"},
   {"id": "snare", "label": "Snare", "short": "S", "hint": "A tone with a burst of bright noise"},
   {"id": "hat", "label": "Hi-hat", "short": "H", "hint": "A short tick of high noise"},
-  {"id": "block", "label": "Woodblock", "short": "W", "hint": "A dry wooden knock"},
-  {"id": "shaker", "label": "Shaker", "short": "Sh", "hint": "A soft rush of noise"}
+  {"id": "block", "label": "Woodblock", "short": "W", "hint": "A dry wooden knock", "shared": true},
+  {"id": "shaker", "label": "Shaker", "short": "Sh", "hint": "A soft rush of noise", "shared": true},
+  {"id": "tom", "label": "Tom", "short": "T", "hint": "A round, tuned drum", "kits": ["sampled"], "else": "kick"},
+  {"id": "ride", "label": "Ride", "short": "R", "hint": "A long, steady cymbal", "kits": ["sampled"], "else": "hat"},
+  {"id": "crash", "label": "Crash", "short": "C", "hint": "A cymbal that bursts and rings", "kits": ["sampled"], "else": "shaker"},
+  {"id": "china", "label": "China", "short": "Ch", "hint": "A short, trashy cymbal", "kits": ["sampled"], "else": "shaker"}
  ],
  "default": {
   "name": "Drums",

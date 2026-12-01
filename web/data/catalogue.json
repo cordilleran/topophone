@@ -840,6 +840,165 @@
      }
     ]
    }
+  },
+  {
+   "id": "godbout",
+   "title": "Godbout Outlook, a 15-day forecast",
+   "lede": "One run of ECMWF's AI weather model, from 16 October 2026, read at Godbout on the north shore of the St Lawrence, Quebec. Every six hours of the forecast is one bar. Snow opens the run and rain closes it, with dry, sunny days between. Every value is a forecast; none was measured.",
+   "source": {
+    "id": "godbout",
+    "format": "sg-source-json/1",
+    "url": "data/godbout_aifs_20261016.json"
+   },
+   "variable": "t2m",
+   "map": {
+    "crs": "EPSG:3857",
+    "caption": "The one forecast point, in Web Mercator; no basemap is drawn."
+   },
+   "credits": "Forecast data © 2026 European Centre for Medium-Range Weather Forecasts (ECMWF), licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). AIFS Single, run of 16 October 2026 12 UTC, from ECMWF's open data. Changed: interpolated from the 0.25-degree grid to one point; rain and snow in each six hours taken from running totals. Samples: VSCO 2 Community Edition, and Karoryfer Samples' Bear Sax and Big Rusty Drums (CC0).",
+   "test_bar": 4,
+   "plans": [
+    {
+     "name": "take_godbout_starter",
+     "label": "Starter: Godbout Outlook in layers",
+     "kind": "take/1",
+     "url": "data/take_godbout_starter.json"
+    },
+    {
+     "name": "counts",
+     "label": "The song's counts alone",
+     "kind": "take/1",
+     "url": "data/take_godbout_counts.json"
+    }
+   ],
+   "tutorial": {
+    "take": "take_godbout_starter",
+    "steps": [
+     {
+      "say": "Press Play, or Space. Each bar is six hours of a 15-day weather forecast made on 16 October 2026. Nothing here was measured: you hear what the model expected.",
+      "at": "play"
+     },
+     {
+      "say": "The sun is the pulse. Sunshine sets how hard the first drum kit hits and how many of its plain hits sound, so it swells by day and thins at night.",
+      "at": "laydown"
+     },
+     {
+      "say": "Rain or snow brings in the second kit, with ride and crash. Rain adds log drums and snow adds the glockenspiel: more of it, more hits in the bar.",
+      "at": "laydown"
+     },
+     {
+      "say": "The congas count the wind. Select them and open Sound: the number of hits follows the layer, spread as evenly as they go over 16 slots.",
+      "at": "sound"
+     },
+     {
+      "say": "The baritone saxophone falls and grows as the pressure drops. Its Rhythm is Spread; try Events, Falls past, to hear it only where the pressure crosses below its own median.",
+      "at": "sound",
+      "try": {
+       "label": "Hear the sax as the pressure falls past its median",
+       "ops": [
+        {
+         "op": "replace",
+         "path": "/tracks/@sax/sampler",
+         "value": {
+          "by": {
+           "kind": "event",
+           "on": {
+            "falls": 0.5
+           }
+          },
+          "between": "hold"
+         }
+        }
+       ]
+      }
+     },
+     {
+      "say": "Switch on the wind at 700 hPa, about 3 km up: a pizzicato line whose hits follow it.",
+      "at": "layers",
+      "try": {
+       "label": "Load the wind aloft",
+       "ops": [
+        {
+         "op": "replace",
+         "path": "/layers/@wind_up/loaded",
+         "value": true
+        }
+       ]
+      }
+     },
+     {
+      "say": "The catalogue lists the forecast's other variables under its source: open the list and add one as a layer.",
+      "at": "layers"
+     },
+     {
+      "say": "Strike, Carry and Swell in Sound (press 2) set how each note starts. Carry holds a note while its pitch stays the same, so a steady stretch becomes one long tone; Swell lets each note rise.",
+      "at": "sound"
+     },
+     {
+      "say": "The chord lane under the ruler holds a progression. In Harmony, pick a starter such as I IV V I: every pitched track follows the chords, and drones follow when Drones follow the chords is on.",
+      "at": "harmony"
+     },
+     {
+      "say": "Regions let a track play only part of the take. Set the loop, then press Region from loop in Sound; select the region to give it its own key, voice or level. S splits a track at the playhead.",
+      "at": "sound"
+     },
+     {
+      "say": "The EDA's Style button sets how its charts draw (a log scale, bins by pitch level) without touching the take, and Table lists the same numbers.",
+      "at": "eda"
+     },
+     {
+      "say": "The Drums pane (press 5) holds a drum lane: a grid of cells that repeats under the take. Arrows move between cells, Enter or Space turns a hit on or off, and A marks it as an accent.",
+      "at": "panes",
+      "try": {
+       "label": "Add a drum track",
+       "ops": [
+        {
+         "op": "add",
+         "path": "/tracks/-",
+         "value": {
+          "id": "drums_guide",
+          "name": "Drums",
+          "kind": "kit",
+          "emitter": {
+           "type": "drums",
+           "rows": [
+            {
+             "id": "kick",
+             "drum": "kick",
+             "steps": "x...x...x...x..."
+            },
+            {
+             "id": "snare",
+             "drum": "snare",
+             "steps": "....X.......X..."
+            },
+            {
+             "id": "hat",
+             "drum": "hat",
+             "steps": "x.x.x.x.x.x.x.x."
+            }
+           ]
+          },
+          "strip": {
+           "level": 1,
+           "mute": false,
+           "solo": false
+          }
+         }
+        }
+       ]
+      }
+     },
+     {
+      "say": "Select the drum track and open its Sound. Hit chance can follow a layer, so the data thins the plain hits or fills them in; accents always sound. Shuffle draws again.",
+      "at": "sound"
+     },
+     {
+      "say": "The Drones pane (press 6) holds the drone bed and every drone. Breathing makes the drones swell and ease back every few steps, on the take's own clock.",
+      "at": "panes"
+     }
+    ]
+   }
   }
  ]
 }

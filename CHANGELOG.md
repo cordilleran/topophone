@@ -2,6 +2,42 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follow [Semantic Versioning](https://semver.org/). Before 1.0, any release can change a format; each change is named here.
 
+## [0.2.0] - 2026-12-01
+
+Listened to by the author: the voices, a saved WAV (in VLC on headphones and in a podcast app on an Android phone) and a saved roll. Not a systematic listen, and by one person. The roll's chart axes need work.
+
+### Added
+
+- The shaper `time_series`: a window of a time-stamped source (six-hour forecast steps, hourly records) on a fixed grid, several variables as fields, labels that carry their offset from UTC. A stamp the source lacks is a rest.
+- `octave` on a track of notes, with a control in the Spacing card; the voice Falling drop, a low sine that falls onto its note with a short crack.
+- A forecast source (ECMWF AIFS, one point, one run) and a count take, checked against a song's own hit counts.
+- Ten sampled voices, on any track of notes in any pack: double bass bowed and plucked, Bear Sax, congas, log drums, tambourine, triangle, bell tree, crash cymbal and timpani. The last seven play each sample at its own pitch; a note chooses among them where there are several.
+- Nine more sampled voices: Growlybass, War Tuba (short), gong, bowed cymbal, vibraphone, wine glasses, frame drum, cajon and ocean drum.
+- `scripts/check.sh`: the page checks in three tiers (quick, full, release). `scripts/test_sound.py`: what the engine renders and schedules, checked against the score.
+- Percentiles in the Transform section: two ends, with the values kept stretched or in place. Three more presets: Top half, Up to the median, Middle half.
+- Rhythm in the Sound section, for notes and drones: hits spread over the slots of each measure or step, a drawn grid, a chance, events in the data, or every nth step, with a rest or a hold between hits. A drone is opened and shut, and its sample does not start again.
+- A fifth starter pack, Godbout Outlook: a 15-day forecast from ECMWF's AIFS model, one bar for every six hours, with the song's own hit counts and the sampled kit.
+- A sampled drum kit (Big Rusty Drums, about 1 MB, loaded when a take uses it): a Kit control in the Drums pane, with tom, ride, crash and china besides kick, snare and hi-hat. Woodblock and shaker are drawn in both kits.
+- Save roll (HTML) is back: one file that plays the take from disk with nothing fetched. It plays the drums (both kits), gated drones and struck voices at the measured level, and carries only the samples it uses. Not made while values are hidden.
+- Save sound (WAV), in the Composer: what the take sounds like, at the level the page plays it (16-bit stereo, 48 kHz), with its credits in the file.
+- With values hidden, an agent joined to a page is off: it gets one refusal for everything but its command list and stop. Both pages tell the bench; `sg mcp --bench` refuses a bench that does not say.
+- The catalogue lists, under each source of the pack, the variables the take does not read yet. Adding one makes its layer and its track in one edit.
+
+### Changed
+
+- Voices with no pitch of their own have a family of their own, Percussion. Tiles stand four in a row, and the scroll bars are thin and dark.
+- The take format is `sg-take/2`. A `sg-take/1` take opens unchanged; 0.1 refuses a `sg-take/2` take in words. New and optional: a slice's `below`, a track's `sampler` (five kinds), a drum track's `kit`.
+- The score format is `sg-score/5`: a drone entry may be `shut`. Measure transforms are hidden until the take has measures.
+- A drone holds one sample through every change of level and brightness, where it used to start again at each. Each step's level is reached within a third of the step, 0.4 s at most.
+
+### Fixed
+
+- Values hidden reaches the bench when the bench was away the first time the page asked, and the page says when it did not. A share that does not say whether values are hidden is refused.
+- `scripts/check.sh` says when it skips the bench tests, `release` fails without them, and a stopped run leaves nothing running.
+- The hall reverb's row in DATA-LICENSES names its maker (the author's sampler, CC0).
+- The readout and the transport stay in view while a column scrolls; the whole page used to scroll them away.
+- A long drone faded to near silence each time its sample looped (about every 12 s). It now loops the steady part of the sample.
+
 ## [0.1.0] - unreleased
 
 First public preview.

@@ -54,7 +54,7 @@ svg { width: 100%; height: auto; margin: 0.6rem 0; }
 @@ENGINE@@
 const $ = (id) => document.getElementById(id);
 const SCORE = JSON.parse($("score").textContent), WORDS = JSON.parse($("words-data").textContent), META = JSON.parse($("meta").textContent);
-for (const k of ["notes", "drone", "texture", "voices", "bars"]) SCORE[k] ||= [];
+for (const k of ["notes", "drone", "texture", "hits", "voices", "bars"]) SCORE[k] ||= [];
 const RENDER = checkRender(JSON.parse($("render").textContent));
 document.title = `${META.title} · roll`;
 $("title").textContent = META.title; $("lede").textContent = META.lede || "";
@@ -97,7 +97,7 @@ const svgEl = (tag, a, text) => { const n = document.createElementNS(NS, tag); f
 
 // The wasm session's transport, in a few lines: what starts in [t0, t1), by binary search.
 const starts = (v, t0, t1) => { const p = (t) => { let a = 0, b = v.length; while (a < b) { const m = (a + b) >> 1; if (v[m].t < t) a = m + 1; else b = m; } return a; }; const out = []; for (let i = p(t0), j = p(t1); i < j; i++) out.push(i); return out; };
-const TR = { events: (t0, t1) => JSON.stringify(t1 > t0 ? { notes: starts(SCORE.notes, t0, t1), drone: starts(SCORE.drone, t0, t1), texture: starts(SCORE.texture, t0, t1), bars: starts(SCORE.bars, t0, t1) } : { notes: [], drone: [], texture: [], bars: [] }) };
+const TR = { events: (t0, t1) => JSON.stringify(t1 > t0 ? { notes: starts(SCORE.notes, t0, t1), drone: starts(SCORE.drone, t0, t1), texture: starts(SCORE.texture, t0, t1), hits: starts(SCORE.hits, t0, t1), bars: starts(SCORE.bars, t0, t1) } : { notes: [], drone: [], texture: [], hits: [], bars: [] }) };
 let CTX = null, PLAYER = null, last = -1, idleT = 0;
 const barAt = (t) => { let i = 0; while (i + 1 < SCORE.bars.length && SCORE.bars[i + 1].t <= t) i++; return i; };
 function show(i, speak) {
@@ -106,11 +106,19 @@ function show(i, speak) {
   $("cursor").setAttribute("x1", cx); $("cursor").setAttribute("x2", cx);
   if (speak) $("words").textContent = WORDS[i];
 }
+// The level the studio measured, or (a roll made on the command line) measured here, once.
+let MAKEUP = META.makeup ?? null;
+async function level() {
+  const hz = 22050, A = await loadAssets(new OfflineAudioContext(2, 1, hz));
+  return (await levelFrom(await renderDry(SCORE, A, RENDER, hz), RENDER, hz)).makeup;
+}
 async function ready() {
   if (PLAYER) return;
   CTX = new AudioContext();
   const assets = await loadAssets(CTX);
   const g = new Graph(CTX, assets, SCORE.voices.length, RENDER);
+  if (MAKEUP == null) { $("words").textContent = "Measuring the level…"; MAKEUP = await level(); $("words").textContent = ""; }
+  g.setVolume(1, MAKEUP);
   PLAYER = new Player(g, SCORE, TR);
   PLAYER.offset = idleT; // a seek made before the first play
   PLAYER.onEnd = () => ($("play").textContent = "Play");
@@ -131,7 +139,9 @@ $("seek").addEventListener("input", () => {
 });
 (function tick() { if (PLAYER?.playing) { const i = barAt(PLAYER.now()); if (i !== last) { last = i; show(i, false); } } requestAnimationFrame(tick); })();
 show(0, true);
-window.__roll = { ready: async () => { await ready(); return true; }, bars: SCORE.bars.length, notes: SCORE.notes.length, kinds: Object.keys(JSON.parse($("assets").textContent).zones), words: (i) => WORDS[i] };
+window.__roll = { ready: async () => { await ready(); return true; }, bars: SCORE.bars.length, notes: SCORE.notes.length, kinds: Object.keys(JSON.parse($("assets").textContent).zones), words: (i) => WORDS[i],
+  score: SCORE, events: TR.events, makeup: () => MAKEUP, playsAt: () => PLAYER?.g.makeup, runs: () => droneRuns(SCORE).length,
+  heard: async (hz = 22050) => { const b = await renderOffline(SCORE, await loadAssets(new OfflineAudioContext(2, 1, hz)), RENDER, hz, MAKEUP); let e = 0, peak = 0; for (let c = 0; c < 2; c++) for (const x of b.getChannelData(c)) { e += x * x; peak = Math.max(peak, Math.abs(x)); } return { rms: Math.sqrt(e / (2 * b.length)), peak, seconds: b.length / hz }; } };
 </script>
 </body>
 </html>

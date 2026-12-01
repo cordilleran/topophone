@@ -1,6 +1,6 @@
 """Map data for the Snow Course basemap. Usage: prepare_map_data.py <stations.json> <fwa_kettle.geojson> <outdir>
 Writes extent.json (stations plus 14 km, 4:5 portrait, EPSG:3005) and map.gpkg (extent, streams order >= 4).
-The FWA Kettle extract's CRS tag says WGS84 but its coordinates are BC Albers (memory note), so the CRS is set, not reprojected."""
+The FWA Kettle extract's CRS tag says WGS84 but its coordinates are BC Albers, so the CRS is set, not reprojected."""
 import json, sys
 import geopandas as gpd, shapely.geometry as sg
 from pyproj import Transformer

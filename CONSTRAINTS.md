@@ -38,7 +38,7 @@ Each rule has a check. The **Enforced** table names the command and when it runs
 | Render spec | engine A rendered from `data/render.json` is byte-identical to the last render at the same seed; engine B's bar loudness correlates with A's (r ≥ 0.95); both readers refuse unknown keys and note kinds; `check_render.py` fails a non-finite, clipped or silent render | `scripts/render_a.py` then `cmp`; `scripts/check_render.py` | each render-spec or engine change |
 | Data parity | terrio equals xarray; shaping equals pandas | `scripts/check_q1_and_shape.py` | each read or shaping change |
 | Dependencies | licences and sources allowed; advisories only as in E1 | `cargo deny --offline check`, `cargo audit --no-fetch` | before a release |
-| Accessibility | keyboard path and values-hidden marking on every entry at DPR 1 and 2; zero critical or serious axe violations | `scripts/test_workbench_page.py`, `scripts/test_studio.py`; `scripts/axe_studio.py` (6 packs, 10 UI states, Chromium and Firefox) | each change to `web/`; axe before a release and after a style change |
+| Accessibility | keyboard path and values-hidden marking on every entry at DPR 1 and 2; zero critical or serious axe violations | `scripts/test_workbench_page.py`, `scripts/test_studio.py`; `scripts/axe_studio.py` (7 packs, 11 UI states, Chromium and Firefox) | each change to `web/`; axe before a release and after a style change |
 
 ## Engines A and B
 
@@ -48,9 +48,9 @@ Engine B (the page) plays everything a score holds. Engine A (the offline WAV re
 
 | Metric | Now | Direction |
 |---|---|---|
-| sg-web wasm | 1,508 KB | hold |
+| sg-web wasm | 1,644 KB | hold |
 | Studio boot transfer, a pack with no netCDF | 2.5 MB (no gzip) | down |
-| Sampled voices loaded when used (six, VSCO 2 CE) | 4.9 MB in all, 0.3 to 1.7 MB each | hold |
+| Sampled voices loaded when used (25) and the sampled kit | 10.7 MB in all, 0.02 to 1.6 MB each; the kit 1.0 MB | hold |
 | terrio wasm (netCDF/HDF5 and Zarr), loaded only for a netCDF or Zarr read | 15.6 MB, 5.9 MB gzipped | down (a multidim-only build) |
 | Workbench page ready (headless Firefox, Snow Course) | about 370 ms netCDF, 440 ms Zarr | down |
 | Engine B against A | bar dB r 0.96; B is 1.1 dB louder on average | toward a calibration record |

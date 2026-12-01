@@ -1,0 +1,201 @@
+// The sound checks, run in the page by scripts/test_sound.py: what engine B renders and what its
+// scheduler asks for, against the score. Calls done({checks, failures}).
+const done = arguments[arguments.length - 1];
+(async () => {
+  const E = await import("./engine_b.js"), render = await (await fetch("data/render.json")).json(), sr = 22050;
+  const dry = structuredClone(render);
+  for (const k of Object.values(dry.shared.kinds)) k.send = 0;
+  const kinds = Object.keys(render.shared.kinds).filter((k) => k !== "drone" && k !== "texture");
+  const A = await E.loadAssets(new OfflineAudioContext(1, 100, sr));
+  await A.ensure(kinds);
+  let checks = 0; const failures = [];
+  const need = (ok, what) => { checks++; if (!ok) failures.push(what); };
+  const graph = (secs) => { const c = new OfflineAudioContext(2, Math.ceil(secs * sr), sr), g = new E.Graph(c, A, 1, dry, false); g.master.disconnect(); g.master.connect(c.destination); return [c, g]; };
+  const play = async (secs, f) => { const [c, g] = graph(secs); f(g); const b = await c.startRendering(); return [b.getChannelData(0), b.getChannelData(1)]; };
+  const rms = (x, a = 0, b = x.length / sr) => { let q = 0; const i = Math.round(a * sr), j = Math.round(b * sr); for (let k = i; k < j; k++) q += x[k] * x[k]; return Math.sqrt(q / (j - i)); };
+  const peak = (x) => x.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+  const near = (a, b, tol) => Math.abs(a / b - 1) < tol;
+  const note = (kind, more = {}) => ({ t: 0, dur: 0.8, midi: 60, vel: 0.5, kind, voice: 0, pan: 0, ...more });
+  const one = (e) => play(1.6, (g) => g.note(e, 0));
+  // Energy at f, by one Goertzel bin over 0.2 to 0.7 s.
+  const at = (x, f) => { const w = 2 * Math.cos((2 * Math.PI * f) / sr); let s1 = 0, s2 = 0; for (let i = Math.round(0.2 * sr); i < 0.7 * sr; i++) { const s0 = x[i] + w * s1 - s2; s2 = s1; s1 = s0; } return s1 * s1 + s2 * s2 - w * s1 * s2; };
+  const band = (x, f) => { let m = 0; for (let c = -40; c <= 40; c += 10) m = Math.max(m, at(x, f * 2 ** (c / 1200))); return m; };
+  const hz = (m) => 440 * 2 ** ((m - 69) / 12);
+  // A note track can pick every voice: each has a family the page offers.
+  const V = await (await fetch("data/voices.json")).json();
+  for (const k of kinds) need(V.voices[k] && V.voices[k].family !== "noise" && V.families.some((f) => f.id === V.voices[k].family), `${k}: a note track can pick it`);
+  for (const k of kinds) {
+    const [l, r] = await one(note(k));
+    need(peak(l) > 0.002, `${k}: a note sounds (${peak(l)})`);
+    // The level law 0.35 + 0.65 v, then the fader.
+    need(near(rms((await one(note(k, { vel: 1 })))[0]) / rms(l), 1 / 0.675, 0.02), `${k}: velocity follows the level law`);
+    need(near(rms((await one(note(k, { gain: 0.5 })))[0]) / rms(l), 0.5, 0.02), `${k}: the fader halves the level`);
+    need(rms(l) < 3.2 * rms(r) && rms(r) < 3.2 * rms(l), `${k}: a centred note is in both ears (${rms(l)}, ${rms(r)})`);
+    const [hl, hr] = await one(note(k, { pan: 1 })), [gl, gr] = await one(note(k, { pan: -1 }));
+    need(rms(hl) < rms(hr) / 50 && rms(gr) < rms(gl) / 50, `${k}: pan moves a note to one ear`);
+    const dark = (await one(note(k, { bright: 0, midi: 72 })))[0], open = (await one(note(k, { midi: 72 })))[0];
+    const diff = (x) => x.map((v, i) => v - (x[i - 1] ?? 0)), edge = (x) => rms(diff(diff(diff(x))));
+    need(edge(dark) < edge(open) * 0.9, `${k}: low brightness takes the high sound out (${edge(dark)}, ${edge(open)})`);
+    const soft = (await one(note(k, { attack: 0.5 })))[0];
+    need(rms(soft, 0, 0.1) < rms(l, 0, 0.1) * 0.5, `${k}: an attack rises from silence`);
+    if (A.zones[k]?.some((z) => z.fixed)) {
+      const [a1] = await one(note(k, { midi: 72 })), [a2] = await one(note(k, { midi: 79 }));
+      need(rms(a1.map((v, i) => v - a2[i])) < 1e-6, `${k}: a fixed sample plays at its own speed`);
+      continue;
+    }
+    // Pitch: at each of three notes, the note's own harmonics hold more than those of the notes beside it.
+    for (const m of [48, 55, 67]) {
+      const x = (await one(note(k, { midi: m })))[0];
+      const sum = (mm) => [1, 2, 3].reduce((q, h) => Math.max(q, hz(mm) * h < 3000 ? band(x, hz(mm) * h) : 0), 0);
+      const own = sum(m);
+      need([-3, -2, -1, 1, 2, 3].every((d) => own > sum(m + d)), `${k}: MIDI ${m} sounds at its pitch`);
+      // A sample named an octave off would sound an octave low: nothing of it is there.
+      need(band(x, hz(m - 12)) < own * 0.3, `${k}: MIDI ${m} is not an octave low (${band(x, hz(m - 12)) / own})`);
+    }
+  }
+  // Octave: for the plain tone, the fundamental itself.
+  for (const m of [48, 60, 72]) { const x = (await one(note("sine", { midi: m })))[0]; need(band(x, hz(m)) > 10 * band(x, hz(m - 12)) && band(x, hz(m)) > 10 * band(x, hz(m + 12)), `sine: MIDI ${m} is in its octave`); }
+  // Follow: a carried note moves to each level.
+  { const lv = [[0, 0.1], [1, 0.9], [2, 0.9]], x = (await play(3, (g) => g.note({ ...note("sine", { dur: 3, vel: 0.1 }), levels: lv }, 0)))[0]; need(near(rms(x, 2, 2.5) / rms(x, 0.05, 0.4), (0.35 + 0.65 * 0.9) / (0.35 + 0.065), 0.06), "a note that follows reaches its step's level"); }
+  // Drums: level, fader and pan.
+  const kit = await (await fetch("data/kit.json")).json();
+  for (const d of kit.drums.filter((q) => !q.kits)) {
+    const h = (more) => play(1.5, (g) => g.hit({ drum: d.id, amp: 0.4, tune: 0, decay: 0.2, pan: 0, ...more }, 0));
+    const [l, r] = await h({});
+    need(peak(l) > 0.002, `drum ${d.id} sounds`);
+    need(near(rms((await h({ amp: 0.8 }))[0]) / rms(l), 2, 0.01) && near(rms((await h({ gain: 0.5 }))[0]) / rms(l), 0.5, 0.01), `drum ${d.id}: accent and fader set its level`);
+    const [pl, pr] = await h({ pan: 1 }); need(rms(pl) < rms(pr) / 50, `drum ${d.id}: pan`);
+  }
+  // The sampled kit: every layer sounds, at its own loudness, on time, tuned, cut short by decay.
+  {
+    await A.ensure(["kit"]);
+    const energy = (x) => rms(x, 0, 0.3);
+    for (const d of kit.drums.filter((q) => !q.shared)) {
+      const h = (more) => play(4, (g) => g.hit({ t: 0, kit: "sampled", drum: d.id, amp: 0.5, tune: 0, decay: 0.15, pan: 0, ...more }, 0));
+      const [l, r] = await h({}), ls = A.zones.kit[d.id];
+      need(ls.length === 3 && ls.every((q) => q.bufs.length === q.gain.length), `kit ${d.id}: three layers, each take with its level`);
+      need(peak(l) > 0.02 && Math.abs(20 * Math.log10(rms(l) / rms(r))) < 1.5, `kit ${d.id} sounds in both ears (${peak(l)}, ${rms(l) / rms(r)})`);
+      for (const a of [0.1, 0.25, 0.4, 0.9]) { const q = 20 * Math.log10(energy((await h({ amp: a }))[0]) / energy(l) / (a / 0.5)); need(Math.abs(q) < 2, `kit ${d.id}: loudness follows the hit across layers (${a}: ${q} dB)`); }
+      need(near(rms((await h({ gain: 0.5 }))[0]) / rms(l), 0.5, 0.01), `kit ${d.id}: the fader halves it`);
+      const [pl, pr] = await h({ pan: 1 }); need(rms(pl) < rms(pr) / 50, `kit ${d.id}: pan`);
+      const on = l.findIndex((v) => Math.abs(v) > 0.02 * peak(l)) / sr; need(on < 0.015, `kit ${d.id}: starts on time (${on})`);
+      const short = (await h({ decay: 0.04 }))[0]; need(rms(short, 0.5, 1) < 1e-4 && energy(short) > 0.001, `kit ${d.id}: a short decay cuts it (${energy(short)})`);
+      const loudOne = (await h({ amp: 0.9 }))[0], softOne = (await h({ amp: 0.1 }))[0]; need(rms(loudOne.map((v, i) => v / 9 - softOne[i])) > 0.1 * rms(softOne), `kit ${d.id}: a hard hit is another recording`);
+      const end = short.findLastIndex((v) => Math.abs(v) > 1e-5) / sr, tail = (x) => rms(x, end * 0.9, end); need(tail(short) < tail(l) * 0.25, `kit ${d.id}: the cut fades (${tail(short) / tail(l)})`);
+      const up = (await h({ tune: 12 }))[0]; need(rms(up.map((v, i) => v - l[i])) > 0.05 * rms(l), `kit ${d.id}: tuning moves it`);
+    }
+    need(!E.scoreKinds({ hits: [{ drum: "kick" }] }).includes("kit") && E.scoreKinds({ hits: [{ drum: "kick", kit: "sampled" }] }).includes("kit"), "only a take with sampled hits asks for the kit");
+  }
+  // Texture: its curve is its level.
+  { const x = (await play(4, (g) => { g.setTextureVoices({ tracks: [], drone: [] }); g.textureBar({ t: 0, dur: 4, env: [0, 0, 1, 1] }, 0); }))[0]; need(rms(x, 3, 3.9) > 0.005 && rms(x, 0.1, 1) < rms(x, 3, 3.9) / 20, "a texture follows its curve"); }
+  // A drone whose level moves is one held sample: one start, each step's own level, from the start
+  // and from a seek; a steady one never fades out where its sample loops.
+  {
+    const n = 366, want = (i) => 0.4 + 0.3 * Math.sin(i / 9), mk = (f, b) => ({ drone: Array.from({ length: n }, (_, i) => ({ t: i / 2, dur: 0.5, midi: 47, level: f(i), bright: b?.(i), track: 0 })) });
+    const go = async (f, skip = 0, b = null) => { const runs = E.droneRuns(mk(f, b)); return [(await play(n / 2, (g) => { for (const r of runs) g.droneRun(r, 0, skip); }))[0], runs.length]; };
+    const [x, runs] = await go(want), [u] = await go(() => 1), [y] = await go(want, 60.3), [v] = await go(() => 1, 60.3);
+    const mid = (z, t) => rms(z, t, t + 0.15);
+    let err = 0, errSeek = 0; const lv = [];
+    for (let i = 2; i < n - 3; i++) { err = Math.max(err, Math.abs(mid(x, i / 2 + 0.3) / mid(u, i / 2 + 0.3) - want(i))); if (i > 4) lv.push(mid(u, i / 2)); }
+    for (let i = 124; i < n - 3; i++) { const t = i / 2 + 0.3 - 60.3; errSeek = Math.max(errSeek, Math.abs(mid(y, t) / mid(v, t) - want(i))); }
+    lv.sort((a, b) => a - b);
+    // A sampler opens and shuts the drone: one held sample, silent where shut, each open cell at its level.
+    {
+      const sh = (ds) => E.droneRuns({ drone: ds }), cell = (i, on, len = 0.25) => ({ t: i * len, dur: len, midi: 47, level: on ? 0.6 : 0, track: 0, ...(on ? {} : { shut: true }) });
+      const ds = Array.from({ length: 80 }, (_, i) => cell(i, i % 4 === 0)), rs = sh(ds);
+      const [z] = await play(24, (g) => { for (const r of rs) g.droneRun(r, 0); }), [st] = await play(24, (g) => { for (const r of sh([{ t: 0, dur: 20, midi: 47, level: 0.6, track: 0 }])) g.droneRun(r, 0); });
+      let op = 0, shut = 0;
+      for (let i = 4; i < 76; i++) { const q = (w) => rms(w, i / 4 + 0.12, i / 4 + 0.24); if (i % 4 === 0) op = Math.max(op, Math.abs(q(z) / q(st) - 1)); else shut = Math.max(shut, q(z) / q(st)); }
+      need(rs.length === 1 && op < 0.02 && shut < 1e-3, `a shut drone is silent and the same sample opens again (${rs.length} runs, ${op}, ${shut})`);
+      need(Math.abs(rs[0].dur - 19.25) < 1e-9, `a run that ends shut ends where it last sounded (${rs[0].dur})`);
+      need(sh(Array.from({ length: 8 }, (_, i) => cell(i, false))).length === 0, "a drone shut throughout starts nothing");
+      need(rms(z, 0.1, 0.2) > rms(st, 4.1, 4.2) * 0.8, "the first cell is at its level, however short");
+    }
+    need(runs === 1 && err < 1e-3, `a moving drone is one held sample at each step's level (${runs} runs, error ${err})`);
+    need(errSeek < 1e-3, `a seek into a drone lands on the step's level (${errSeek})`);
+    need(20 * Math.log10(lv[0] / lv[lv.length >> 1]) > -6, `a steady drone stays up where its sample loops (${20 * Math.log10(lv[0] / lv[lv.length >> 1])} dB)`);
+    const [bx, bruns] = await go(() => 1, 0, (i) => (i < n / 2 ? 1 : 0));
+    need(bruns === 1 && rms(bx, 150, 180) < rms(bx, 10, 40) * 0.95, "a drone's brightness moves inside the run");
+    const gap = mk(want); gap.drone[100].level = 0; need(E.droneRuns(gap).length === 2, "a silent step ends a drone's run");
+  }
+  // The ceiling: a mix driven far too hard stays under 0.991, and the make-up gain acts below it.
+  {
+    const loud = (mk, n = 8) => E.renderOffline({ duration: 1, voices: [{}], notes: Array.from({ length: n }, (_, i) => note("sine", { midi: 48 + 3 * i, vel: 1 })), drone: [], texture: [], tracks: [] }, A, render, sr, mk);
+    const a = peak((await loud(12)).getChannelData(0)), q = rms((await loud(0.06, 1)).getChannelData(0), 0.2, 0.7), q2 = rms((await loud(0.12, 1)).getChannelData(0), 0.2, 0.7);
+    need(a < 0.991 && a > 0.8, `the output stays under the ceiling (${a})`);
+    need(near(q2 / q, 2, 0.02), `the make-up gain sets the level (${q2 / q})`);
+  }
+  // renderDry, which measures the level, adds up to the whole.
+  {
+    const s = { duration: 20, voices: [{}], tracks: [], notes: Array.from({ length: 40 }, (_, i) => note("marimba", { t: i / 2 })), drone: Array.from({ length: 40 }, (_, i) => ({ t: i / 2, dur: 0.5, midi: 47, level: 0.5, track: 0 })), texture: [], hits: [{ t: 9, drum: kit.drums[0].id, amp: 0.5, tune: 0, decay: 0.2, pan: 0 }] };
+    const parts = await E.renderDry(s, A, dry, sr), whole = (await play(24, (g) => { g.setTextureVoices(s); for (const e of s.notes) g.note(e, e.t); for (const r of E.droneRuns(s)) g.droneRun(r, r.t); for (const h of s.hits) g.hit(h, h.t); }))[0];
+    need(rms(parts[0].map((v, i) => v - (whole[i] ?? 0))) < rms(whole) * 1e-3, "the level is measured on the whole take");
+  }
+  // A WAV is what the page plays: same level in every 8 s, no click where the parts join, the take's
+  // length and its ring, at the level given (not normalised), with its words in the file.
+  {
+    const S = (extra) => ({ duration: 30, voices: [{}], tracks: [], notes: Array.from({ length: 75 }, (_, i) => note(i % 3 ? "marimba" : "sine", { t: i * 0.4, dur: 1.5, vel: 0.9 })), drone: Array.from({ length: 60 }, (_, i) => ({ t: i / 2, dur: 0.5, midi: 47, level: 0.5, track: 0 })), texture: [], hits: Array.from({ length: 30 }, (_, i) => ({ t: i + 0.02, drum: kit.drums[0].id, amp: 0.7, tune: 0, decay: 0.2, pan: 0 })), ...extra });
+    const hz = 48000, s = S({}), AH = await E.assetsFor(new OfflineAudioContext(2, 1, hz), A), render48 = render;
+    await AH.ensure?.(E.scoreKinds(s));
+    for (const mk of [0.5, 9]) {
+      const w = await E.renderHeard(s, AH, render48, hz, mk), whole = await E.renderOffline(s, AH, render48, hz, mk), N = [0, 1].map((c) => whole.getChannelData(c));
+      let off = 0, most = 0;
+      for (let t = 0; t + 8 <= 32; t += 8) for (const c of [0, 1]) off = Math.max(off, Math.abs(20 * Math.log10(rms(w[c].subarray(t * hz, Math.min(30, t + 8) * hz)) / rms(N[c].subarray(t * hz, Math.min(30, t + 8) * hz)))));
+      for (const c of [0, 1]) for (let i = 0; i < 30 * hz; i++) most = Math.max(most, Math.abs(w[c][i] - N[c][i]));
+      need(off < 0.1, `a WAV is at the level heard in every 8 s, make-up ${mk} (${off} dB)`);
+      need(most < 0.01, `a WAV's parts join without a click, make-up ${mk} (${most})`);
+      need(w[0].length >= 30 * hz && w[0].length <= 34 * hz && Math.abs(w[0].at(-1)) < 1e-6 && Math.abs(w[1].at(-1)) < 1e-6, `a WAV holds the take and its ring, and ends at silence (${w[0].length / hz})`);
+      if (mk === 9) need(Math.max(peak(w[0]), peak(w[1])) > 0.9 && Math.max(peak(w[0]), peak(w[1])) < 0.991, "a WAV passes the same ceiling");
+      if (mk === 0.5) {
+        const f = E.wavFile(w, hz, { INAM: "a name", ISFT: "", ICMT: "Cr\u00e9dits: odd" }), v = new DataView(f.buffer), txt = new TextDecoder("latin1").decode(f.subarray(0, 300)), at = txt.indexOf("data");
+        const dec = await new OfflineAudioContext(2, 1, hz).decodeAudioData(f.slice().buffer);
+        let d = 0; for (const c of [0, 1]) { const q = dec.getChannelData(c); for (let i = 0; i < q.length; i += 7) d = Math.max(d, Math.abs(q[i] - w[c][i])); }
+        need(d < 1e-4 && dec.length === w[0].length && dec.sampleRate === hz, `a WAV reads back as the samples given (${d})`);
+        need(v.getUint32(4, true) === f.length - 8 && v.getUint32(at + 4, true) === w[0].length * 4 && at % 2 === 0, "a WAV's sizes are right");
+        need(new TextDecoder().decode(f.subarray(0, at)).includes("Cr\u00e9dits: odd") && txt.includes("INAM") && !txt.includes("ISFT"), "a WAV carries its name and credits, and no empty tag");
+      }
+    }
+    {
+      const late = S({ notes: s.notes.filter((e) => e.t > 1).map((e) => ({ ...e, t: e.t + 0.013 })), drone: [], hits: [] }), w = await E.renderHeard(late, AH, render48, hz, 1), whole = await E.renderOffline(late, AH, render48, hz, 1), N = whole.getChannelData(0);
+      let most = 0; for (let i = 0; i < 5 * hz; i++) most = Math.max(most, Math.abs(w[0][i] - N[i]));
+      need(most < 1e-3, `the first sound after a lead-in is as heard (${most})`);
+    }
+    need((await E.renderHeard(s, AH, render48, hz, 1, null, () => true)) === null, "a WAV can be stopped");
+    const loudEnd = await E.renderHeard(S({ duration: 29.9 }), AH, render48, hz, 1); need(Math.abs(loudEnd[0].at(-1)) < 1e-6, "a WAV ends at silence");
+  }
+  // The scheduler, on a clock the test moves: every event is asked for once, at its own time, from
+  // the start, from a seek, over a loop's wraps and across a swap.
+  {
+    const score = { duration: 40, voices: [{}], tracks: [], notes: [], hits: [], texture: [], drone: [] };
+    for (let i = 0; i < 80; i++) { score.notes.push(note("sine", { t: i / 2, dur: 0.2 })); score.hits.push({ t: i / 2 + 0.25, drum: "x", amp: 1 }); }
+    for (let i = 0; i < 20; i++) { score.texture.push({ t: i * 2, dur: 2, env: [1, 1] }); score.drone.push({ t: i * 2, dur: 2, midi: 47 + (i % 2), level: 1, track: 0 }); }
+    const tr = { events: (a, b) => JSON.stringify(Object.fromEntries(["notes", "hits", "texture"].map((k) => [k, score[k].map((e, i) => [e.t, i]).filter(([t]) => t >= a && t < b).map(([, i]) => i)]))) };
+    const run = (loop, from, upTo, swapAt = null) => {
+      const ctx = { currentTime: 100 }, log = [];
+      const g = { ctx, voiceOf: { sine: [1] }, setTextureVoices() {}, stopAll() {}, note: (e, w) => log.push(["notes", e.t, w]), hit: (e, w) => log.push(["hits", e.t, w]), textureBar: (e, w, s = 0) => log.push(["texture", e.t + s, w, s]), droneRun: (e, w, s = 0) => log.push(["drone", e.t + s, w, s]), fadeHeld: (w) => log.push(["fade", null, w]) };
+      const p = new E.Player(g, score, tr); if (loop) p.loop = { a: loop[0], b: loop[1] };
+      p.start(from); clearInterval(p.timer);
+      let swapped = false;
+      while (p.playing && ctx.currentTime < 100 + upTo) { ctx.currentTime += 0.025; if (swapAt && !swapped && ctx.currentTime > 100 + swapAt) { swapped = true; p.swap(score); } p.tick(); }
+      clearInterval(p.timer);
+      return log;
+    };
+    const onTime = (log, kind, from) => log.filter((x) => x[0] === kind && !x[3]).every((x) => Math.abs(x[2] - (100.08 + x[1] - from)) < 1e-6);
+    const count = (log, kind) => log.filter((x) => x[0] === kind && !x[3]).length;
+    const all = run(null, 0, 45);
+    for (const [k, n] of [["notes", 80], ["hits", 80], ["texture", 20], ["drone", 20]]) need(count(all, k) === n && onTime(all, k, 0), `live: every ${k} event once, on time (${count(all, k)} of ${n})`);
+    const seek = run(null, 11, 45);
+    for (const [k, n] of [["notes", 58], ["hits", 58], ["texture", 14], ["drone", 14]]) need(count(seek, k) === n && onTime(seek, k, 11), `seek: every ${k} event once, on time (${count(seek, k)} of ${n})`);
+    need(["texture", "drone"].every((k) => seek.some((x) => x[0] === k && x[3] === 1)), "seek: the layers under way are joined part way");
+    const lp = run([10, 14], 10, 40), wraps = lp.filter((x) => x[0] === "fade").map((x) => x[2]);
+    need(wraps.length >= 9 && wraps.every((w, i) => Math.abs(w - (100.08 + 4 * (i + 1))) < 1e-6), `loop: the held layers fade at each wrap (${wraps.length})`);
+    for (const k of ["notes", "hits"]) { const ts = lp.filter((x) => x[0] === k).map((x) => x[2]), gap = ts.slice(1).map((t, i) => t - ts[i]); need(ts.length >= 72 && gap.every((d) => Math.abs(d - 0.5) < 1e-6), `loop: ${k} run on evenly through the wraps (${ts.length})`); }
+    for (const k of ["texture", "drone"]) need(lp.filter((x) => x[0] === k && x[1] === 10).length >= 9, `loop: ${k} starts again at each wrap`);
+    const sw = run(null, 0, 45, 11.3), f = sw.filter((x) => x[0] === "fade");
+    need(f.length === 1 && sw.some((x) => x[0] === "drone" && x[3] > 0 && Math.abs(x[2] - f[0][2]) < 1e-6), "swap: the held layers fade once and come back at the cut");
+    need(count(sw, "notes") === 80 && count(sw, "hits") === 80, `swap: no note or hit lost or doubled (${count(sw, "notes")}, ${count(sw, "hits")})`);
+  }
+  // Fading held layers leaves silence.
+  { const [c, g] = graph(3); for (const r of E.droneRuns({ drone: [{ t: 0, dur: 3, midi: 47, level: 1, track: 0 }] })) g.droneRun(r, 0); g.fadeHeld(1.5); const x = (await c.startRendering()).getChannelData(0); need(rms(x, 1.7, 2.9) < 1e-6 && rms(x, 0.6, 1.4) > 0.005, "a faded drone is silent"); }
+  done({ checks, failures });
+})().catch((e) => done({ checks: 0, failures: [`threw: ${e} ${e?.stack ?? ""}`] }));

@@ -93,6 +93,7 @@ pub fn to_v3(v2: &V2, sources: BTreeMap<String, String>) -> Score {
                 track: None,
                 bright: None,
                 sway: None,
+                shut: false,
             })
             .collect(),
         texture: v2

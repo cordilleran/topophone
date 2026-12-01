@@ -56,11 +56,17 @@ if pmeta["kind"] == "take/1" and pmeta.get("url"):
 render = json.loads((WEB / "data/render.json").read_text())
 man = json.loads((WEB / "samples/manifest.json").read_text())
 # An empty list is left out of a score: read each as [].
-for k in ("notes", "drone", "texture", "voices", "bars"):
+for k in ("notes", "drone", "texture", "hits", "voices", "bars"):
     score[k] = score.get(k) or []
 kinds = {n["kind"] for n in score["notes"]} | ({"drone"} if score["drone"] else set())
 b64 = lambda p: base64.b64encode((WEB / p).read_bytes()).decode()
-assets = {"zones": {k: [{"midi": z["midi"], **({"loop": z["loop"]} if "loop" in z else {}), "b64": b64(z["url"])} for z in man[k]] for k in sorted(kinds) if isinstance(man.get(k), list)},
+# Only the samples this score reaches: of each kind, those nearest to some note it plays.
+pitches = lambda k: {n["midi"] for n in score["notes"] if n["kind"] == k} | ({d["midi"] for d in score["drone"]} if k == "drone" else set())
+used = lambda k: {min(man[k], key=lambda z: abs(z["midi"] - p))["url"] for p in pitches(k)}
+struck = sorted({h["drum"] for h in score["hits"] if h.get("kit")} & set(man.get("kit", {})))
+assets = {"zones": {k: [{"midi": z["midi"], **({"loop": z["loop"]} if "loop" in z else {}), **({"fixed": True} if z.get("fixed") else {}), "b64": b64(z["url"])} for z in man[k] if z["url"] in used(k)]
+                    for k in sorted(kinds) if isinstance(man.get(k), list)},
+          **({"kit": {d: [{**{k: v for k, v in l.items() if k != "urls"}, "b64": [b64(u) for u in l["urls"]]} for l in man["kit"][d]] for d in struck}} if struck else {}),
           "ir": b64(man["ir"]["url"])}
 
 # 3. The player: engine_b.js as a plain script, its loader reading the inlined bytes.
@@ -76,7 +82,8 @@ eng = eng[:start] + """async function loadAssets(ctx) {
   const bytes = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0)).buffer;
   const A = JSON.parse(document.getElementById("assets").textContent);
   const zones = {};
-  for (const [k, zs] of Object.entries(A.zones)) zones[k] = await Promise.all(zs.map(async (z) => ({ midi: z.midi, loop: z.loop, buf: await ctx.decodeAudioData(bytes(z.b64)) })));
+  for (const [k, zs] of Object.entries(A.zones)) zones[k] = await Promise.all(zs.map(async (z) => ({ midi: z.midi, loop: z.loop, fixed: z.fixed, buf: await ctx.decodeAudioData(bytes(z.b64)) })));
+  if (A.kit) zones.kit = Object.fromEntries(await Promise.all(Object.entries(A.kit).map(async ([d, ls]) => [d, await Promise.all(ls.map(async (l) => ({ ...l, b64: null, bufs: await Promise.all(l.b64.map((x) => ctx.decodeAudioData(bytes(x)))) })))])));
   return { zones, ir: await ctx.decodeAudioData(bytes(A.ir)) };
 }
 """ + eng[end:]

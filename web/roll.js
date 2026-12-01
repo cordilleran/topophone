@@ -27,7 +27,8 @@ async function engineText() {
   const bytes = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0)).buffer;
   const A = JSON.parse(document.getElementById("assets").textContent);
   const zones = {};
-  for (const [k, zs] of Object.entries(A.zones)) zones[k] = await Promise.all(zs.map(async (z) => ({ midi: z.midi, loop: z.loop, buf: await ctx.decodeAudioData(bytes(z.b64)) })));
+  for (const [k, zs] of Object.entries(A.zones)) zones[k] = await Promise.all(zs.map(async (z) => ({ midi: z.midi, loop: z.loop, fixed: z.fixed, buf: await ctx.decodeAudioData(bytes(z.b64)) })));
+  if (A.kit) zones.kit = Object.fromEntries(await Promise.all(Object.entries(A.kit).map(async ([d, ls]) => [d, await Promise.all(ls.map(async (l) => ({ ...l, b64: null, bufs: await Promise.all(l.b64.map((x) => ctx.decodeAudioData(bytes(x)))) })))])));
   return { zones, ir: await ctx.decodeAudioData(bytes(A.ir)) };
 }
 ` + eng.slice(b);
@@ -40,9 +41,14 @@ async function engineText() {
 export async function makeRoll(o) {
   const man = await (await get("samples/manifest.json")).json();
   const kinds = [...new Set([...o.score.notes.map((n) => n.kind), ...(o.score.drone.length ? ["drone"] : [])])].filter((k) => Array.isArray(man[k])).sort();
-  const zones = {};
-  for (const k of kinds) zones[k] = await Promise.all(man[k].map(async (z) => ({ midi: z.midi, ...(z.loop ? { loop: z.loop } : {}), b64: b64(await (await get(z.url)).arrayBuffer()) })));
-  const assets = { zones, ir: b64(await (await get(man.ir.url)).arrayBuffer()) };
+  // Only the samples this score reaches: of each kind, those nearest to some note it plays.
+  const zones = {}, url64 = async (u) => b64(await (await get(u)).arrayBuffer());
+  const pitches = (k) => [...new Set([...o.score.notes.filter((n) => n.kind === k).map((n) => n.midi), ...(k === "drone" ? o.score.drone.map((d) => d.midi) : [])])];
+  const near = (zs, p) => zs.reduce((m, z) => (Math.abs(z.midi - p) < Math.abs(m.midi - p) ? z : m));
+  for (const k of kinds) { const use = new Set(pitches(k).map((p) => near(man[k], p))); zones[k] = await Promise.all(man[k].filter((z) => use.has(z)).map(async (z) => ({ midi: z.midi, ...(z.loop ? { loop: z.loop } : {}), ...(z.fixed ? { fixed: true } : {}), b64: await url64(z.url) }))); }
+  const struck = [...new Set((o.score.hits || []).filter((h) => h.kit).map((h) => h.drum))].filter((d) => man.kit?.[d]).sort(), kit = {};
+  for (const d of struck) kit[d] = await Promise.all(man.kit[d].map(async ({ urls, ...l }) => ({ ...l, b64: await Promise.all(urls.map(url64)) })));
+  const assets = { zones, ...(struck.length ? { kit } : {}), ir: b64(await (await get(man.ir.url)).arrayBuffer()) };
   const fill = { SCORE: safeJson(o.score), WORDS: safeJson(o.words), RENDER: safeJson(o.render), ASSETS: safeJson(assets), TAKE: safeJson(o.take), META: safeJson({ ...o.meta, legend: o.legend }), ENGINE: await engineText() };
   const tpl = await (await get("roll_template.html")).text();
   const marks = [...tpl.matchAll(/@@([A-Z]+)@@/g)].map((m) => m[1]).sort();

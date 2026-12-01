@@ -261,6 +261,20 @@ fn piece_legend(score: &Score) -> Vec<String> {
             "When courses drop out, that is a change in who measured, not in the snow.".into(),
             "The trends are description, not attribution.".into(),
         ],
+        "time_series/1" => {
+            let m = score.piece["step_minutes"].as_u64().unwrap_or(0);
+            let long = match m {
+                _ if m >= 60 && m.is_multiple_of(60) => {
+                    format!("{} {}", m / 60, if m == 60 { "hour" } else { "hours" })
+                }
+                _ => format!("{m} minutes"),
+            };
+            vec![
+                format!("One bar is one step of {long}, {step} seconds each, {n} steps from {first} to {last}."),
+                format!("Each track reads one value of each {} at that step.", score.voice_noun),
+                "A rest means no value at that step.".into(),
+            ]
+        }
         _ => {
             // Gated on the plan's own rule, never on a field that might be present.
             let usual = match (score.piece["usual"].as_str(), score.piece["usual_years"].as_array(), score.piece["usual_n"].as_u64()) {

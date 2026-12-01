@@ -250,7 +250,7 @@ pub static COMMANDS: &[CommandSpec] = &[
     },
     CommandSpec {
         id: "score.build",
-        summary: "Build the plan's score (sg-score/3, or sg-score/4 for a take) and its cast check.",
+        summary: "Build the plan's score (sg-score/3, or sg-score/5 for a take) and its cast check.",
         params: &[p("plan", ID, true, "plan name")],
         effects: &[ReadProject, ReadSource],
         mutates: false,

@@ -1,4 +1,4 @@
-//! A take (the `sg-take/1` document; `take/1` is its plan kind in a session): what a piece plays,
+//! A take (the `sg-take/2` document; `take/1` is its plan kind in a session): what a piece plays,
 //! as data. Shapers read sources into a step table; `derive` adds fields to it; each track turns
 //! fields into sound through one emitter, and a strip sets its level, pan, mute and solo. One
 //! harmony lane per take: pitched tracks name scale degrees, never MIDI notes, so a change of
@@ -10,14 +10,15 @@ use crate::error::Error;
 use crate::source::valid_id;
 use serde::{Deserialize, Serialize};
 
-pub const SCHEMA: &str = "sg-take/1";
+pub const SCHEMA: &str = "sg-take/2";
 /// The take format this build reads and writes. Before 1.0 the number goes up with any change
 /// to the format, and `upgrade` carries a take from each older number forward.
-pub const VERSION: u32 = 1;
+pub const VERSION: u32 = 2;
 
 /// Checks a take document's schema before it is parsed. A take from a newer build is refused in
 /// words, not by an unknown-field error; a take from an older format is carried forward, one
-/// number at a time (none yet: 1 is the first).
+/// number at a time. 2 added only optional fields (a slice's `below`, a track's `sampler`, a drum
+/// track's `kit`), and the `time_series` shaper, `octave` and `sum` before it, so a 1 becomes a 2 unchanged.
 pub fn upgrade(doc: &mut serde_json::Value) -> Result<(), Error> {
     let schema = doc
         .get("schema")
@@ -28,6 +29,10 @@ pub fn upgrade(doc: &mut serde_json::Value) -> Result<(), Error> {
         .and_then(|n| n.parse::<u32>().ok())
     {
         Some(VERSION) => Ok(()),
+        Some(1) => {
+            doc["schema"] = SCHEMA.into();
+            Ok(())
+        }
         Some(n) if n > VERSION => Err(bad(
             "take.schema",
             format!("this take is {schema}, made by a newer version; this version reads {SCHEMA}"),
@@ -63,7 +68,7 @@ pub const KERNELS: &[KernelSpec] = &[KernelSpec {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Take {
-    /// `sg-take/1`.
+    /// `sg-take/2`.
     pub schema: String,
     pub id: String,
     #[serde(default)]
@@ -190,6 +195,10 @@ pub enum Shaper {
     /// One water year of a daily series per gauge (fields `value`, `usual`).
     #[serde(rename = "daily_series")]
     DailySeries(DailyShaper),
+    /// A window of a time-stamped source, on a fixed grid of minutes: several variables as
+    /// fields of the same sites, and the step fields `hour` and `elapsed_hours`.
+    #[serde(rename = "time_series")]
+    TimeSeries(TimeShaper),
 }
 
 impl Shaper {
@@ -197,12 +206,14 @@ impl Shaper {
         match self {
             Shaper::SnowCourse(s) => &s.id,
             Shaper::DailySeries(s) => &s.id,
+            Shaper::TimeSeries(s) => &s.id,
         }
     }
     pub fn source(&self) -> &str {
         match self {
             Shaper::SnowCourse(s) => &s.source,
             Shaper::DailySeries(s) => &s.source,
+            Shaper::TimeSeries(s) => &s.source,
         }
     }
     /// Derive steps on the shaper's own steps, before it is fused (a baseline over its whole
@@ -211,12 +222,14 @@ impl Shaper {
         match self {
             Shaper::SnowCourse(s) => &s.derive,
             Shaper::DailySeries(s) => &s.derive,
+            Shaper::TimeSeries(s) => &s.derive,
         }
     }
     pub fn align(&self) -> Option<&Align> {
         match self {
             Shaper::SnowCourse(s) => s.align.as_ref(),
             Shaper::DailySeries(s) => s.align.as_ref(),
+            Shaper::TimeSeries(_) => None,
         }
     }
     /// The piece kind whose words the shaper's fields carry.
@@ -224,6 +237,7 @@ impl Shaper {
         match self {
             Shaper::SnowCourse(_) => "snow_course/1",
             Shaper::DailySeries(_) => "daily_series/1",
+            Shaper::TimeSeries(_) => "time_series/1",
         }
     }
 }
@@ -293,6 +307,70 @@ pub struct DailyShaper {
     pub derive: Vec<Derive>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub align: Option<Align>,
+}
+
+/// One step per grid stamp; a stamp the source lacks is a step with no values. `from` and `to`
+/// are labels in the shaper's own offset (`2026-10-16T07:00-05:00`, or `Z` at 0).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TimeShaper {
+    pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<Origin>,
+    pub source: String,
+    #[serde(default = "time_var")]
+    pub time_variable: String,
+    pub sites: Vec<String>,
+    pub fields: Vec<TimeField>,
+    pub step_minutes: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to: Option<String>,
+    /// Added to UTC for the labels and `hour`: fixed, with no daylight saving.
+    #[serde(default, skip_serializing_if = "is_zero_i16")]
+    pub utc_offset_minutes: i16,
+    #[serde(default)]
+    pub derive: Vec<Derive>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TimeField {
+    pub id: String,
+    pub variable: String,
+}
+
+/// The end of a stamp label: `Z`, or the offset as `-05:00`.
+pub fn offset_suffix(minutes: i16) -> String {
+    if minutes == 0 {
+        return "Z".into();
+    }
+    let m = minutes.unsigned_abs();
+    let sign = if minutes < 0 { '-' } else { '+' };
+    format!("{sign}{:02}:{:02}", m / 60, m % 60)
+}
+
+/// A label like `2026-10-16T07:00` followed by the shaper's own offset.
+fn is_stamp(s: &str, offset: i16) -> bool {
+    let Some(t) = s.strip_suffix(offset_suffix(offset).as_str()) else {
+        return false;
+    };
+    t.len() == 16
+        && t.bytes()
+            .zip("0000-00-00T00:00".bytes())
+            .all(|(c, p)| match p {
+                b'0' => c.is_ascii_digit(),
+                _ => c == p,
+            })
+}
+
+fn is_zero_i8(x: &i8) -> bool {
+    *x == 0
+}
+
+fn is_zero_i16(x: &i16) -> bool {
+    *x == 0
 }
 
 fn snw() -> String {
@@ -488,8 +566,15 @@ pub enum Derive {
         #[serde(default)]
         over: Over,
     },
-    /// Per voice, only values at or above the voice's `above` quantile (0 to 1) stay.
-    Slice { id: String, of: String, above: f64 },
+    /// Per voice, only values from the voice's `above` quantile to its `below` quantile stay
+    /// (0 to 1, both ends kept). No `below`: no top end.
+    Slice {
+        id: String,
+        of: String,
+        above: f64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        below: Option<f64>,
+    },
     /// Per voice, each value divided by how many voices sound at that step, to the power `exp`
     /// (0.5: the square root). A voice sounds when its value is at or above `above` (0 to 1) of
     /// the way from the field's lowest value to its highest, over every voice and the record;
@@ -849,6 +934,9 @@ pub struct Drums {
     pub length: u32,
     #[serde(default, skip_serializing_if = "Cell::is_default")]
     pub cell: Cell,
+    /// The sounds: drawn by the synth deck, or sampled.
+    #[serde(default, skip_serializing_if = "KitName::is_drawn")]
+    pub kit: KitName,
     pub rows: Vec<DrumRow>,
     /// dB, -24 to 0; fixed -6 when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -900,6 +988,21 @@ impl Cell {
     }
 }
 
+/// A drum track's sounds. The sampled kit has no woodblock or shaker: those two are drawn in both.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum KitName {
+    #[default]
+    Drawn,
+    Sampled,
+}
+
+impl KitName {
+    pub fn is_drawn(&self) -> bool {
+        *self == KitName::Drawn
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DrumRow {
@@ -923,6 +1026,10 @@ pub enum Drum {
     Hat,
     Block,
     Shaker,
+    Crash,
+    Ride,
+    China,
+    Tom,
 }
 
 impl Emitter {
@@ -1004,6 +1111,10 @@ pub struct Track {
     /// The render kind (`course`, `flow`, `drone`): which instrument the render spec gives it.
     pub kind: String,
     pub emitter: Emitter,
+    /// Every note of the track moved by whole octaves, after the key, the chord and any variant
+    /// chose it. Note tracks only.
+    #[serde(default, skip_serializing_if = "is_zero_i8")]
+    pub octave: i8,
     #[serde(default)]
     pub strip: Strip,
     /// Emit only where this holds.
@@ -1011,6 +1122,10 @@ pub struct Track {
     pub when: Option<Predicate>,
     #[serde(default)]
     pub cap: Option<Cap>,
+    /// When the track samples its data, in place of every step. `series` and `hold` tracks.
+    /// A drone is opened and shut by it, and never started again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sampler: Option<Sampler>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub origin: Option<Origin>,
     /// The layer this track plays: when that layer is unloaded, the track is not compiled.
@@ -1023,6 +1138,83 @@ pub struct Track {
     /// whole take, as before.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub regions: Vec<Region>,
+}
+
+/// A sampler: the moments at which a note track reads its data and plays, one note per voice and
+/// moment. While it is set, `count`, `sub_steps`, the walk, Carry and Follow are not read. Pitch
+/// and loudness stay the data's at the moment's own step.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Sampler {
+    pub by: By,
+    /// Between moments: rest (the note rings for its length) or hold (until the voice's next
+    /// moment, ending at a gap, where the track's `when` fails, or at a region's edge).
+    #[serde(default, skip_serializing_if = "Between::is_rest")]
+    pub between: Between,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Between {
+    #[default]
+    Rest,
+    Hold,
+}
+
+impl Between {
+    fn is_rest(&self) -> bool {
+        *self == Between::Rest
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum By {
+    /// `hits` spread over `grid` slots of each measure (of each step with no measures), as evenly
+    /// as they go, then turned by `rotate` slots. Hits are read at the measure's first step.
+    Spread {
+        hits: Count,
+        grid: u32,
+        #[serde(default, skip_serializing_if = "is_zero_u32")]
+        rotate: u32,
+    },
+    /// A drawn grid ('.' rest, 'x' moment) that repeats from the first played step.
+    Grid {
+        steps: String,
+        #[serde(default, skip_serializing_if = "Cell::is_default")]
+        cell: Cell,
+    },
+    /// Each step, with this probability, drawn from a seeded hash for each voice.
+    Chance {
+        chance: Num,
+        #[serde(default, skip_serializing_if = "is_zero_u32")]
+        seed: u32,
+    },
+    /// The steps at which the gate does something.
+    Event { on: Happening },
+    /// Every `every`th step from the first played one, `offset` steps in.
+    Every {
+        every: u32,
+        #[serde(default, skip_serializing_if = "is_zero_u32")]
+        offset: u32,
+    },
+}
+
+/// What a gate does at a step, against its neighbours (a gap beside it is not a neighbour) or
+/// against one of the voice's own quantiles over the record, as in a slice.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Happening {
+    /// Higher than the step before, and the next different value is lower.
+    Peak,
+    /// Lower than the step before, and the next different value is higher.
+    Trough,
+    /// At or above the quantile, from below it the step before.
+    Rises(f64),
+    /// Below the quantile, from at or above it the step before.
+    Falls(f64),
+    /// A change from the step before at or above this quantile of the voice's changes, up or down.
+    Jumps(f64),
 }
 
 /// A span of a track, from one step label to another (both inclusive), with its own mute,
@@ -1098,8 +1290,13 @@ pub enum Step {
         #[serde(default)]
         over: Over,
     },
-    /// Per voice, only values at or above the `above` quantile (0 to 1) stay; the rest rest.
-    Slice { above: f64 },
+    /// Per voice, only values from the `above` quantile to the `below` quantile stay (0 to 1,
+    /// both ends kept); the rest rest. No `below`: no top end.
+    Slice {
+        above: f64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        below: Option<f64>,
+    },
     /// Per voice, each value over the voice's usual (its median, or `stat`, over the record).
     Usual {
         #[serde(default = "median")]
@@ -1173,10 +1370,11 @@ impl Layer {
                     of: of.clone(),
                     over: *over,
                 }),
-                Step::Slice { above } => out.push(Derive::Slice {
+                Step::Slice { above, below } => out.push(Derive::Slice {
                     id: id.clone(),
                     of: of.clone(),
                     above: *above,
+                    below: *below,
                 }),
                 Step::Crowd { above, exp } => out.push(Derive::Crowd {
                     id: id.clone(),
@@ -1250,9 +1448,7 @@ fn check_derive(path: &str, list: &[Derive], names: &[&str]) -> Result<(), Error
             ));
         }
         match d {
-            Derive::Slice { above, .. } if !(0.0..=1.0).contains(above) => {
-                return Err(bad(format!("{p}.above"), "must be 0 to 1"));
-            }
+            Derive::Slice { above, below, .. } => check_slice(&p, *above, *below)?,
             Derive::Crowd { above, exp, .. }
                 if !(0.0..=1.0).contains(above) || !(0.0..=2.0).contains(exp) =>
             {
@@ -1399,7 +1595,78 @@ fn check_count(path: &str, c: &Count, most: u32) -> Result<(), Error> {
     Ok(())
 }
 
+/// A slice's two ends, as shares of the record.
+fn check_slice(p: &str, above: f64, below: Option<f64>) -> Result<(), Error> {
+    check_range(&format!("{p}.above"), above, 0.0, 1.0)?;
+    if let Some(b) = below {
+        check_range(&format!("{p}.below"), b, 0.0, 1.0)?;
+        if b < above {
+            return Err(bad(format!("{p}.below"), "must not be under `above`"));
+        }
+    }
+    Ok(())
+}
+
+fn check_sampler(p: &str, by: &By) -> Result<(), Error> {
+    match by {
+        By::Spread { hits, grid, rotate } => {
+            if !(1..=64).contains(grid) {
+                return Err(bad(format!("{p}.grid"), "must be 1 to 64"));
+            }
+            if rotate >= grid {
+                return Err(bad(format!("{p}.rotate"), "must be below grid"));
+            }
+            check_count(&format!("{p}.hits"), hits, *grid)
+        }
+        By::Grid { steps, cell } => {
+            if !(1..=64).contains(&steps.len()) || steps.bytes().any(|c| !matches!(c, b'.' | b'x'))
+            {
+                return Err(bad(
+                    format!("{p}.steps"),
+                    "1 to 64 cells: '.' rest or 'x' moment",
+                ));
+            }
+            match cell {
+                Cell::Steps(n) if !(1..=64).contains(n) => {
+                    Err(bad(format!("{p}.cell.steps"), "a cell is 1 to 64 steps"))
+                }
+                Cell::PerStep(n) if !(2..=16).contains(n) => {
+                    Err(bad(format!("{p}.cell.per_step"), "2 to 16 cells a step"))
+                }
+                _ => Ok(()),
+            }
+        }
+        By::Chance { chance, .. } => check_num(&format!("{p}.chance"), chance, 0.0, 1.0),
+        By::Event { on } => match on {
+            Happening::Peak | Happening::Trough => Ok(()),
+            Happening::Rises(q) | Happening::Falls(q) | Happening::Jumps(q) => {
+                check_range(&format!("{p}.on"), *q, 0.0, 1.0)
+            }
+        },
+        By::Every { every, offset } => {
+            if !(1..=366).contains(every) {
+                return Err(bad(format!("{p}.every"), "must be 1 to 366"));
+            }
+            if offset >= every {
+                return Err(bad(format!("{p}.offset"), "must be below every"));
+            }
+            Ok(())
+        }
+    }
+}
+
 fn check_drums(e: &str, d: &Drums) -> Result<(), Error> {
+    if d.kit.is_drawn()
+        && let Some(j) = d
+            .rows
+            .iter()
+            .position(|r| matches!(r.drum, Drum::Crash | Drum::Ride | Drum::China | Drum::Tom))
+    {
+        return Err(bad(
+            format!("{e}.rows[{j}].drum"),
+            "only the sampled kit has this drum",
+        ));
+    }
     if !(1..=64).contains(&d.length) {
         return Err(bad(format!("{e}.length"), "a pattern is 1 to 64 cells"));
     }
@@ -1450,6 +1717,62 @@ fn check_drums(e: &str, d: &Drums) -> Result<(), Error> {
 fn check_range(path: &str, x: f64, lo: f64, hi: f64) -> Result<(), Error> {
     if !(lo..=hi).contains(&x) {
         return Err(bad(path, format!("must be {lo} to {hi}")));
+    }
+    Ok(())
+}
+
+fn check_time_shaper(p: &str, x: &TimeShaper) -> Result<(), Error> {
+    let n = &x.sites;
+    if n.is_empty() || n.len() > 16 || n.iter().enumerate().any(|(i, a)| n[..i].contains(a)) {
+        return Err(bad(format!("{p}.sites"), "name 1 to 16 distinct sites"));
+    }
+    let ids: Vec<&str> = x.fields.iter().map(|f| f.id.as_str()).collect();
+    if ids.is_empty() || ids.len() > 16 || ids.iter().enumerate().any(|(i, a)| ids[..i].contains(a))
+    {
+        return Err(bad(
+            format!("{p}.fields"),
+            "name 1 to 16 fields with distinct ids",
+        ));
+    }
+    for (j, f) in x.fields.iter().enumerate() {
+        let q = format!("{p}.fields[{j}].id");
+        valid_id(&q, &f.id)?;
+        if f.id.contains('.') || f.id == "hour" || f.id == "elapsed_hours" {
+            return Err(bad(
+                q,
+                "a field id has no dot, and hour and elapsed_hours are the shaper's own",
+            ));
+        }
+    }
+    if x.step_minutes == 0 || 1440 % x.step_minutes != 0 {
+        return Err(bad(
+            format!("{p}.step_minutes"),
+            "must be 1 to 1440 and divide a day (1440 minutes) evenly",
+        ));
+    }
+    if !(-720..=840).contains(&x.utc_offset_minutes) || x.utc_offset_minutes % 15 != 0 {
+        return Err(bad(
+            format!("{p}.utc_offset_minutes"),
+            "must be -720 to 840, in quarter hours",
+        ));
+    }
+    for (k, v) in [("from", &x.from), ("to", &x.to)] {
+        if v.as_deref()
+            .is_some_and(|s| !is_stamp(s, x.utc_offset_minutes))
+        {
+            return Err(bad(
+                format!("{p}.{k}"),
+                format!(
+                    "a time stamp in the shaper's own offset, like 2026-10-16T12:00{}",
+                    offset_suffix(x.utc_offset_minutes)
+                ),
+            ));
+        }
+    }
+    if let (Some(a), Some(b)) = (&x.from, &x.to)
+        && a > b
+    {
+        return Err(bad(format!("{p}.from"), "from must not be after to"));
     }
     Ok(())
 }
@@ -1578,6 +1901,7 @@ impl Take {
                         return Err(bad(format!("{p}.year"), "must be 1 to 9999"));
                     }
                 }
+                Shaper::TimeSeries(x) => check_time_shaper(&p, x)?,
             }
         }
         let c = &self.clock;
@@ -1676,8 +2000,8 @@ impl Take {
             }
             for (k, st) in l.steps.iter().enumerate() {
                 match st {
-                    Step::Slice { above } if !(0.0..=1.0).contains(above) => {
-                        return Err(bad(format!("{p}.steps[{k}].above"), "must be 0 to 1"));
+                    Step::Slice { above, below } => {
+                        check_slice(&format!("{p}.steps[{k}]"), *above, *below)?
                     }
                     Step::Crowd { above, exp }
                         if !(0.0..=1.0).contains(above) || !(0.0..=2.0).contains(exp) =>
@@ -1713,6 +2037,37 @@ impl Take {
         }
         for (i, t) in self.tracks.iter().enumerate() {
             let p = format!("take.tracks[{i}]");
+            if t.octave != 0 {
+                if !(-4..=4).contains(&t.octave) {
+                    return Err(bad(format!("{p}.octave"), "must be -4 to 4"));
+                }
+                if !matches!(
+                    t.emitter,
+                    Emitter::Series(_) | Emitter::Pattern(_) | Emitter::Events(_)
+                ) {
+                    return Err(bad(
+                        format!("{p}.octave"),
+                        "only a track of notes has an octave: a drone names its own note, and drums have tuning",
+                    ));
+                }
+            }
+            if let Some(s) = &t.sampler {
+                if !matches!(t.emitter, Emitter::Series(_) | Emitter::Hold(_)) {
+                    return Err(bad(
+                        format!("{p}.sampler"),
+                        "only a series or a hold track takes a sampler",
+                    ));
+                }
+                if matches!(&t.emitter, Emitter::Hold(h) if h.field.is_none())
+                    && matches!(s.by, By::Event { .. })
+                {
+                    return Err(bad(
+                        format!("{p}.sampler.by"),
+                        "a bed has no data for an event to happen in",
+                    ));
+                }
+                check_sampler(&format!("{p}.sampler.by"), &s.by)?;
+            }
             valid_id(&format!("{p}.id"), &t.id)?;
             valid_id(&format!("{p}.kind"), &t.kind)?;
             if self.tracks[..i].iter().any(|u| u.id == t.id) {

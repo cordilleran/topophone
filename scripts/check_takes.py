@@ -31,7 +31,7 @@ for p in PAIRS:
     keys = ("label", "t", "values", "coverage", "summary")
     bars = [[x[k] for k in keys] for x in sa["bars"]] == [[x[k] for k in keys] for x in sb["bars"]]
     rest = sa["baselines"] == sb["baselines"] and sa["duration"] == sb["duration"] and a["cast_check"] == b["cast_check"]
-    ok = same_n and drone and tex and bars and rest and sb["schema"] == "sg-score/4"
+    ok = same_n and drone and tex and bars and rest and sb["schema"] == "sg-score/5"
     print(json.dumps({"pair": p, "notes": len(na), "notes_equal": same_n, "t_bit_identical": exact_t, "max_dt": dmax,
                       "drone_equal": drone, "texture_equal": tex, "bars_equal": bars, "rest_equal": rest,
                       "tracks": [t["id"] for t in sb["tracks"]], "ok": ok}))

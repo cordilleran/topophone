@@ -2,13 +2,13 @@
 
 This file is for coding agents and the people who work with them. Read it before you change anything. `CONSTRAINTS.md` has the full rules and the checks that enforce them.
 
-## What this is
+## Description
 
-Topophone turns geographic time series (snow courses, rivers, lake ice) into music you can play, take apart and learn from, in the browser. A Rust engine compiles a **take** (a JSON document: sources, layers, tracks, harmony) into a **score**. The page plays the score with Web Audio. The CLI and the page run the same engine.
+Topophone turns geographic time series (snow courses, rivers, lake ice, weather) into music you can play, take apart and learn from, in the browser. A Rust engine compiles a **take** (a JSON document: sources, layers, tracks, harmony) into a **score**. The page plays the score with Web Audio. The CLI and the page run the same engine.
 
 ## Map
 
-| Path | What it holds | May it do I/O? |
+| Path | Contains | May it do I/O? |
 |---|---|---|
 | `crates/sg-core` | Types and validation: sources, plans, takes, scores, render spec, charts | no |
 | `crates/sg-timeseries` | Statistics on daily series | no |
@@ -18,6 +18,7 @@ Topophone turns geographic time series (snow courses, rivers, lake ice) into mus
 | `crates/sg-web` | The Session for the page, as WebAssembly | yes (arrays handed in) |
 | `web/studio.*`, `web/studio_ui.js` | The studio page | browser only |
 | `web/engine_b.js`, `web/synth.js` | Engine B: plays a score with Web Audio | browser only |
+| `web/link.js` | The bench's live link, as both pages speak to it; tells the bench when values are hidden | browser only |
 | `web/progress.js` | What the page is waiting for, as a percentage in the status bar | browser only |
 | `web/sources.js`, `web/geo.js` | Read a pack's sources; project site points | browser only |
 | `web/app.js`, `web/index.html` | The workbench page (EDA and parity) | browser only |
@@ -27,7 +28,7 @@ Topophone turns geographic time series (snow courses, rivers, lake ice) into mus
 | `tests/golden-3fc74d6/` | Byte-exact scores the gates compare against | — |
 | `scripts/` | Build, data, and check scripts (`scripts/README.md`) | — |
 
-**Big files: search them, do not read them whole.** `web/studio.js` is about 2,400 lines. Its sections start with `// ---- ` (State, Fields, Edits, Rendering, Harmony, Regions, Sound, Map tab, Sources tab, Playback, Wiring, Test hooks). `crates/sg-core/src/take.rs` (about 1,800 lines) holds every take type. `crates/sg-score/src/take/mod.rs` (about 1,900 lines) is the compiler.
+**Big files: search them, do not read them whole.** `web/studio.js` is about 2,900 lines. Its sections start with `// ---- ` (State, Fields, Edits, Rendering, Harmony, Regions, Sound, Map tab, Sources tab, Playback, Wiring, Test hooks). `crates/sg-core/src/take.rs` (about 2,300 lines) holds every take type. `crates/sg-score/src/take/mod.rs` (about 2,300 lines) is the compiler.
 
 ## Commands
 
@@ -42,9 +43,10 @@ Run from the repo root. `docs/dev/BUILDING.md` gives the tool versions.
 | Workbench gates | `bash scripts/check_workbench.sh` | `ok   lift gate: ...` |
 | Page neutrality | `python3 -I scripts/check_page_neutral.py --selftest` | `0 hits in ...` |
 | Docs | `python3 -I scripts/check_docs.py` (after the workbench gates, which build `sg`) | `examples: 3 of 3 compiled` |
-| Studio page tests | `python3 -I scripts/test_studio.py out/studio` (needs Firefox and geckodriver; about 15 minutes) | `"failures": []` |
+| Sound tests | `python3 -I scripts/test_sound.py out/sound` (needs Firefox and geckodriver; about 20 seconds) | `"failures": []` |
+| Page tests | `bash scripts/check.sh quick` after an edit, `full` before a merge (about 3 minutes), `release` before a push; the bench tests in both need the `sg` binary (`SG`, or `target/release/sg`) | every line starts with `ok` |
 | Workbench page tests | `python3 -I scripts/test_workbench_page.py out/workbench` (Firefox) | `"failures": []` |
-| Accessibility (axe) | `uv run --no-project --with playwright --with axe-playwright-python python scripts/axe_studio.py web out/axe.json` | `axe: 30 runs, 30 with no violation` |
+| Accessibility (axe) | `uv run --no-project --with playwright --with axe-playwright-python python scripts/axe_studio.py web out/axe.json` | `axe: 34 runs, 34 with no violation` |
 | Serve the page | `python3 -I scripts/bench.py --dir web --port 8841 --bind 127.0.0.1` | then open `http://127.0.0.1:8841/studio.html` |
 
 From a clean clone, run `cargo fetch --locked` once first: the commands above run offline. Run the page tests after the page build. They compare the page with the CLI output the build writes.

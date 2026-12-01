@@ -1013,7 +1013,7 @@ fn a_lifted_river_plan_sounds_as_the_piece() {
             .unwrap();
         let piece = s.run("score.build", &json!({"plan": "wy"})).unwrap();
         let take = s.run("score.build", &json!({"plan": "wy_take"})).unwrap();
-        assert_eq!(take["score"]["schema"], "sg-score/4");
+        assert_eq!(take["score"]["schema"], "sg-score/5");
         assert_eq!(take["score"]["tracks"][0]["id"], "flow");
         same_heard(&piece["score"], &take["score"]);
         assert_eq!(
@@ -1382,6 +1382,14 @@ fn takes_carry_their_version_and_a_newer_take_is_refused_in_words() {
         .unwrap_err();
     assert_eq!(e.path, "take.schema");
     assert!(e.message.contains("newer version"), "{}", e.message);
+    // A take from format 1 is carried forward, and plays the same.
+    let mut old = doc.clone();
+    old["schema"] = json!("sg-take/1");
+    s.run("plan.set", &json!({"name": "t5", "plan": old}))
+        .unwrap();
+    let mut back = s.run("plan.get", &json!({"name": "t5"})).unwrap();
+    back["made_with"] = doc["made_with"].clone();
+    assert_eq!(back, doc);
     // Anything else is not a take.
     for bad in ["sg-take/x", "take/1", ""] {
         let mut d = doc.clone();
@@ -1389,6 +1397,59 @@ fn takes_carry_their_version_and_a_newer_take_is_refused_in_words() {
         let e = s
             .run("plan.set", &json!({"name": "t4", "plan": d}))
             .unwrap_err();
-        assert_eq!(e.message, "expected sg-take/1", "{bad}");
+        assert_eq!(e.message, "expected sg-take/2", "{bad}");
     }
+}
+
+#[test]
+fn with_values_hidden_an_agent_gets_no_reply_from_any_command() {
+    // Each read and edit, with the parameters that work while values are shown.
+    let calls = [
+        ("project.save", json!({})),
+        ("history", json!({})),
+        ("source.list", json!({})),
+        ("plan.get", json!({"name": "t"})),
+        ("score.build", json!({"plan": "t"})),
+        ("score.describe", json!({"plan": "t", "bar": 3})),
+        ("take.log", json!({"take": "t"})),
+        (
+            "take.op",
+            json!({"take": "t", "rev": 0, "ops": [{"op": "replace", "path": "/tracks/@flow/strip/level", "value": 0.5}]}),
+        ),
+        ("take.undo", json!({"take": "t", "rev": 1})),
+    ];
+    let mut m = lifted_river().into_caller(Caller::Mcp);
+    for (id, p) in &calls {
+        assert!(m.run(id, p).is_ok(), "{id} works while values are shown");
+    }
+    let shown = m.run("plan.get", &json!({"name": "t"})).unwrap();
+    m.set_disclosure(sg_core::score::Disclosure::Blind);
+    assert!(m.paused());
+    for (id, p) in &calls {
+        let e = m.run(id, p).unwrap_err();
+        assert_eq!(
+            (e.code, e.path.as_str()),
+            ("denied", "values_hidden"),
+            "{id}"
+        );
+        assert_eq!(e.message, crate::PAUSED, "{id}");
+    }
+    // Every other command too, junk or not: one refusal, so no refusal can carry a value.
+    for c in COMMANDS {
+        for p in [Value::Object(base(c)), json!({"zz": 1})] {
+            let r = m.run(c.id, &p);
+            if c.id == "commands" {
+                continue;
+            }
+            assert_eq!(r.unwrap_err().code, "denied", "{}", c.id);
+        }
+    }
+    assert!(m.score("t").is_err(), "the typed channel too");
+    assert!(m.run("commands", &json!({})).is_ok());
+    // The page and the command line keep their own rules, and the take did not move.
+    m.set_disclosure(sg_core::score::Disclosure::Open);
+    assert_eq!(m.run("plan.get", &json!({"name": "t"})).unwrap(), shown);
+    let mut w = m.into_caller(Caller::Web);
+    w.set_disclosure(sg_core::score::Disclosure::Blind);
+    assert!(!w.paused() && w.run("score.build", &json!({"plan": "t"})).is_ok());
 }

@@ -4,11 +4,12 @@
 // from the catalogue or the engine: this file names no piece, source, variable or plan.
 import { loadTerrio, project, projects } from "./geo.js";
 import initSg, { WasmSession, version as sgVersion } from "./pkg/sg_web.js";
-const TAKE_SCHEMA = "sg-take/1";
+const TAKE_SCHEMA = "sg-take/2";
 const madeWith = () => `Topophone ${sgVersion()}`;
-import { Graph, Player, checkRender, assetsFor, compressDry, loadAssets, renderDry, renderOffline, scoreKinds } from "./engine_b.js";
+import { Graph, Player, checkRender, assetsFor, levelFrom, loadAssets, renderDry, renderHeard, renderOffline, scoreKinds, wavFile } from "./engine_b.js";
 import { get, readSource, safeRel, stage } from "./sources.js";
 import { Guide } from "./guide.js";
+import { tellHidden } from "./link.js";
 import { job, mountProgress, progress, reading } from "./progress.js";
 import { makeRoll } from "./roll.js";
 import { MON, closePopover, el, fmtAxis, glyph, histChart, lineChart, niceTicks, picker, popover, popoverOpen, roving, seriesColors, stepGrid, sv } from "./studio_ui.js";
@@ -33,6 +34,9 @@ const PRESETS = [
   { name: "Log", hint: "Log scale: the highest and the lowest values both stay audible", steps: [{ op: "fit", log: true }] },
   { name: "Rank", hint: "Each value by its place among the voice's values", steps: [{ op: "rank" }] },
   { name: "Top quarter", hint: "Only the highest quarter sounds; the rest rest", steps: [{ op: "slice", above: 0.75 }, { op: "fit" }] },
+  { name: "Top half", hint: "Only values at or above the median sound", steps: [{ op: "slice", above: 0.5 }, { op: "fit" }] },
+  { name: "Up to the median", hint: "Only values at or below the median sound", steps: [{ op: "slice", above: 0, below: 0.5 }, { op: "fit" }] },
+  { name: "Middle half", hint: "Only values from the 25th to the 75th percentile sound", steps: [{ op: "slice", above: 0.25, below: 0.75 }, { op: "fit" }] },
   { name: "Share of usual", hint: "Each value over the voice's median", steps: [{ op: "usual" }, { op: "fit" }] },
   { name: "Smooth 7", hint: "A seven-step mean", steps: [{ op: "smooth", window: 7 }, { op: "fit" }] },
   { name: "Step to step", hint: "The change from the step before", steps: [{ op: "diff", lag: 1 }, { op: "fit" }] },
@@ -130,7 +134,7 @@ function preview(steps, xs0) {
     const q = (p) => (sorted.length ? sorted[Math.floor(p * (sorted.length - 1))] : 0);
     if (s.op === "fit") { const f = s.log ? (x) => Math.log(Math.max(x, 1e-12)) : (x) => x; const lo = f(sorted[0]), hi = f(sorted[sorted.length - 1]); xs = xs.map((x) => (x == null ? null : hi > lo ? (f(x) - lo) / (hi - lo) : 0.5)); }
     else if (s.op === "rank") xs = xs.map((x) => (x == null ? null : sorted.findIndex((y) => y >= x) / Math.max(1, sorted.length - 1)));
-    else if (s.op === "slice") { const c = q(s.above); xs = xs.map((x) => (x != null && x >= c ? x : null)); }
+    else if (s.op === "slice") { const c = q(s.above), z = s.below == null ? Infinity : q(s.below); xs = xs.map((x) => (x != null && x >= c && x <= z ? x : null)); }
     else if (s.op === "usual") { const m = q(0.5) || 1; xs = xs.map((x) => (x == null ? null : x / m)); }
     else if (s.op === "smooth") xs = xs.map((_, i) => { const w = xs.slice(Math.max(0, i - s.window + 1), i + 1).filter((y) => y != null); return w.length ? w.reduce((a, b) => a + b, 0) / w.length : null; });
     else if (s.op === "diff") xs = xs.map((x, i) => (i >= s.lag && x != null && xs[i - s.lag] != null ? x - xs[i - s.lag] : null));
@@ -143,7 +147,7 @@ const canon = (steps) => JSON.stringify((steps || []).map((s) => {
   const c = { op: s.op };
   if (s.op === "fit") { c.log = !!s.log; c.over = s.over || "all"; }
   if (s.op === "rank") c.over = s.over || "all";
-  if (s.op === "slice") c.above = s.above;
+  if (s.op === "slice") { c.above = s.above; if (s.below != null) c.below = s.below; }
   if (s.op === "usual") c.stat = s.stat || "median";
   if (s.op === "smooth") { c.window = s.window; c.centred = !!s.centred; }
   if (s.op === "diff") c.lag = s.lag;
@@ -230,13 +234,13 @@ function soundFor(as, id) {
         emitter: { type: "series", gate: id, register: { order: "listed", spacing_degrees: 2 }, degree: { bind: { field: id, domain: dom, range: [0, 10], flip: false, round: true } }, velocity: bind([0.25, 0.75]), count: { fixed: 1 }, sub_steps: 1, stagger: 0.25, ring_slots: 1.5, variants: [] } }
     : { kind: "drone", emitter: { type: "hold", field: id, midi: Math.max(24, DOC.harmony.root_midi - 12), level: bind([0.05, 0.3]), variants: [] } };
 }
-function addLayer(field, as) {
-  const f = FIELD_LIST.find((x) => x.name === field);
+function addLayer(field, as, first = [], voiced = null) {
+  const f = voiced == null ? FIELD_LIST.find((x) => x.name === field) : { voices: voiced };
   const notes = as ? as === "notes" : f && f.voices != null;
   const id = uniqueId(field);
   const layer = { id, name: field, of: field, steps: [{ op: "fit" }], loaded: true, color: freeSlot() };
   const track = { id: uniqueId(`${id}_t`), name: field, layer: id, ...soundFor(notes ? "notes" : "drone", id), strip: { level: 1, mute: false, solo: false } };
-  const ops = DOC.layers?.length ? [{ op: "add", path: "/layers/-", value: layer }] : [{ op: "add", path: "/layers", value: [layer] }];
+  const ops = [...first, DOC.layers?.length ? { op: "add", path: "/layers/-", value: layer } : { op: "add", path: "/layers", value: [layer] }];
   ops.push({ op: "add", path: "/tracks/-", value: track });
   if (edit(ops, `${field} added as a layer and laid down`)) { selLayer = id; selTrack = track.id; renderAll(); }
 }
@@ -351,12 +355,66 @@ function restoreFocus(force) {
   const n = focusKey.startsWith("#") ? document.getElementById(focusKey.slice(1)) : [...document.querySelectorAll("[aria-label]")].find((x) => x.getAttribute("aria-label") === focusKey);
   n?.focus();
 }
+// The variables of the pack's own sources that the open take does not read yet, each with the
+// sites that have a value in the take's span. Adding one is one edit: a shaper cut from the
+// take's own (or one more field of it), the layer, and its track.
+let PACK = [];
+const MORE = new Set(); // sources whose list is open
+// The key under which a shaper lists its sites: the list whose every entry is a site of its source.
+function sitesKey(x) { const ids = new Set(PACK.find((r) => r.descriptor.id === x.source)?.descriptor.sites.map((q) => q.id)); return Object.keys(x).find((k) => Array.isArray(x[k]) && x[k].length && x[k].every((q) => ids.has(q))); }
+function moreOf(r) {
+  const d = r.descriptor, mine = DOC.shapers.filter((x) => x.source === d.id), ck = clockOf();
+  const tname = Object.keys(d.variables).find((k) => d.variables[k].dims?.length === 1), n = r.arrays[tname]?.length, unit = String(d.variables[tname]?.units || "");
+  const list = mine.find((x) => Array.isArray(x.fields)), like = mine.find((x) => x.year != null && x.variable) || (ck.year != null && ck.variable && !mine.length && /^days since/.test(unit) ? ck : null);
+  if (!n || (!list && !like)) return [];
+  let k0 = 0, k1 = n;
+  if (like) {
+    const o = Date.parse(`${unit.split(" since ")[1]?.trim().slice(0, 10)}T00:00:00Z`) / 864e5, [a, b] = yearSpan(ck).map((x) => Date.parse(`${x}T00:00:00Z`) / 864e5 - o), t = r.arrays[tname];
+    while (k0 < n && t[k0] < a) k0++;
+    while (k1 > k0 && t[k1 - 1] > b) k1--;
+  }
+  const used = new Set(mine.flatMap((x) => (x.fields ? x.fields.map((f) => f.variable) : [x.variable])));
+  // The sites the take already hears from this source come first; a variable none of them has
+  // takes every site that has it.
+  const heard = mine.map((x) => x[sitesKey(x)] || []).sort((x, y) => y.length - x.length)[0] || [];
+  return Object.entries(d.variables).filter(([v, m]) => m.dims?.length === 2 && !m.attributes?.flag_values && !used.has(v)).map(([v, m]) => {
+    const has = d.sites.map((x, i) => ({ id: x.id, n: r.arrays[v].slice(i * n + k0, i * n + k1).reduce((q, y) => q + Number.isFinite(y), 0) })).filter((x) => x.n > 0).map((x) => x.id);
+    const sites = heard.filter((x) => has.includes(x)).length ? heard.filter((x) => has.includes(x)) : has;
+    return { v, name: m.attributes?.long_name || v, units: m.units, sites, like, list };
+  }).filter((x) => x.sites.length);
+}
+function addVariable(r, m) {
+  const src = r.descriptor.id, id = uniqueId(m.list ? `${m.list.id}_${m.v}`.slice(0, 40) : m.v);
+  if (m.list) {
+    const fid = m.v;
+    return addLayer(`${m.list.id}.${fid}`, "notes", [{ op: "add", path: `/shapers/@${m.list.id}/fields/-`, value: { id: fid, variable: m.v } }], m.list.sites.length);
+  }
+  // "The same day in other years" only where the source's own shaper asks for it.
+  const x = { ...structuredClone(m.like), id, source: src, variable: m.v, [sitesKey(m.like)]: m.sites, derive: [], usual: m.like.source === src ? m.like.usual : "year", origin: { pack: null, take: null, by: "studio catalogue" } };
+  addLayer(`${id}.value`, "notes", [{ op: "add", path: "/shapers/-", value: x }], m.sites.length);
+}
+function moreBox(r) {
+  const ms = moreOf(r), src = r.descriptor.id; if (!ms.length) return null;
+  const list = el("div", { hidden: !MORE.has(src) }), b = el("button", { type: "button", className: "more", textContent: `${ms.length} more` });
+  b.title = `Variables of ${src} this take does not read yet`; b.setAttribute("aria-label", `${ms.length} more variables of ${src}`); b.setAttribute("aria-expanded", String(MORE.has(src)));
+  b.addEventListener("click", () => { if (MORE.has(src)) MORE.delete(src); else MORE.add(src); list.hidden = !MORE.has(src); b.setAttribute("aria-expanded", String(!list.hidden)); });
+  for (const m of ms) {
+    const add = el("button", { type: "button", textContent: "+ layer", title: `${m.name} (${m.units}), ${m.sites.length} site${m.sites.length === 1 ? "" : "s"}` });
+    add.setAttribute("aria-label", `Add ${src} ${m.v}, ${m.name}, as a layer`);
+    add.addEventListener("click", () => addVariable(r, m));
+    list.append(el("div", { className: "field" }, el("span", { textContent: m.v, title: `${m.name} (${m.units})` }), add));
+  }
+  return el("div", { className: "morebox" }, b, list);
+}
 function renderCatalogue() {
   if (blind()) { $("catalogue").replaceChildren(el("p", { className: "mute small", textContent: "Fields are hidden while values are hidden." })); return; }
   const layerIds = new Set((DOC.layers || []).map((l) => l.id));
   const groups = DOC.shapers.map((sh) => ({ name: sh.id, kind: sh.kind, source: sh.source, hint: `${sh.kind} from source ${sh.source}`, fields: FIELD_LIST.filter((f) => f.name.startsWith(`${sh.id}.`)) }));
   groups.push({ name: "Derived", kind: "take", hint: "Fields the take derives", fields: FIELD_LIST.filter((f) => !f.name.includes(".") && !layerIds.has(f.name)) });
-  $("catalogue").replaceChildren(...groups.filter((g) => g.fields.length).map((g) => {
+  const shown = groups.filter((g) => g.fields.length);
+  // Each source's other variables sit under the last of its groups; a source of the pack the
+  // take does not read yet has a group of its own.
+  const boxes = shown.map((g) => {
     const box = el("div", { className: "group" });
     const list = el("div");
     const src = srcById(g.source);
@@ -373,10 +431,17 @@ function renderCatalogue() {
       list.append(el("div", { className: "field" }, el("span", { textContent: f.name.replace(`${g.name}.`, ""), title: `${f.name}: ${f.voices == null ? "one value per step" : `${f.voices} voices`}` }), ...adds));
     }
     box.append(head);
-    if (src) box.append(el("p", { className: "prov", textContent: `${src.provider.split(" (")[0]} · ${src.first_date.slice(0, 4)} to ${src.last_date.slice(0, 4)} · ${src.licence}` }));
+    if (src && shown.find((x) => x.source === g.source) === g) box.append(el("p", { className: "prov", textContent: `${src.provider.split(" (")[0]} · ${src.first_date.slice(0, 4)} to ${src.last_date.slice(0, 4)} · ${src.licence}` }));
     box.append(list);
+    const r = g.source && shown.findLast((x) => x.source === g.source) === g && PACK.find((x) => x.descriptor.id === g.source), more = r && moreBox(r);
+    if (more) box.append(more);
     return box;
-  }));
+  });
+  for (const r of PACK.filter((x) => !shown.some((g) => g.source === x.descriptor.id))) {
+    const more = moreBox(r); if (!more) continue;
+    boxes.splice(-1, 0, el("div", { className: "group" }, el("p", { className: "ghead", textContent: r.descriptor.id }), more));
+  }
+  $("catalogue").replaceChildren(...boxes);
 }
 function renderLayers() {
   const ls = DOC.layers || [];
@@ -461,6 +526,11 @@ $("panetabs").addEventListener("keydown", (e) => {
 // Every toggle is one op on the row's steps (one Undo); the grid names no drum (kit.json does).
 const DRUMS = { track: null, focus: null, row: null, from: null };
 const drumTracks = () => (DOC?.tracks || []).filter((t) => t.emitter.type === "drums");
+// A drum track's kit (the first in kit.json where the take names none), and the drums that kit has.
+const kitOf = (em) => em.kit ?? KIT.kits?.[0]?.id;
+const drumsOf = (em) => KIT.drums.filter((d) => !d.kits || d.kits.includes(kitOf(em)));
+// The kit an auditioned drum plays from: none for a drum every kit shares.
+const kitFor = (em, drum) => (em?.kit && !KIT.drums.find((d) => d.id === drum)?.shared ? { kit: em.kit } : {});
 const drumLabel = (r) => KIT.drums.find((x) => x.id === r.drum)?.label || r.drum;
 function cellRate() {
   // The cell nearest 0.125 s at the take's pace, from 16 a step to 8 steps.
@@ -519,7 +589,14 @@ function renderDrums() {
   const clear = el("button", { type: "button", textContent: "Clear" }); clear.addEventListener("click", () => setEm({ rows: em.rows.map((r) => ({ ...r, steps: ".".repeat(len) })) }, "pattern cleared"));
   starters.append(clear);
   const info = el("p", { className: "mute small", id: "drumsinfo", textContent: `${len} cells · ${(len * cellS).toFixed(1)} s · ${c.per_step ? `${+(len / c.per_step).toFixed(2)} steps` : `${len * c.steps} steps`} a pattern` });
-  const head = el("div", { className: "drumshead" }, el("span", { className: "mute small", textContent: "Length" }), lenSeg, minus, el("output", { className: "mono", textContent: String(len) }), plus, el("span", { className: "mute small", textContent: "One cell" }), cellSeg);
+  // Another kit keeps the pattern; a row whose drum it lacks takes the drum kit.json names instead.
+  const setKit = (k) => {
+    const has = drumsOf({ kit: k }), swap = (r) => (has.some((d) => d.id === r.drum) ? r : { ...r, drum: KIT.drums.find((d) => d.id === r.drum)?.else ?? has[0].id }), moved = em.rows.filter((r) => swap(r) !== r);
+    const e2 = { ...structuredClone(em), kit: k, rows: em.rows.map(swap) }; if (k === KIT.kits[0].id) delete e2.kit;
+    edit([{ op: "replace", path: ep, value: e2 }], `${tr.name || tr.id}: kit ${KIT.kits.find((x) => x.id === k).label}${moved.length ? `; ${moved.map((r) => `${drumLabel(r)} is now ${drumLabel(swap(r))}`).join(", ")}` : ""}`);
+  };
+  const kits = KIT.kits?.length > 1 ? [el("span", { className: "mute small", textContent: "Kit" }), picker(`${tr.name || tr.id} kit`, KIT.kits.map((k) => ({ value: k.id, label: k.label, hint: k.hint })), kitOf(em), setKit, { kind: "seg" })] : [];
+  const head = el("div", { className: "drumshead" }, ...kits, el("span", { className: "mute small", textContent: "Length" }), lenSeg, minus, el("output", { className: "mono", textContent: String(len) }), plus, el("span", { className: "mute small", textContent: "One cell" }), cellSeg);
   // The playhead column: one aria-hidden marker the frame loop moves; no cell redraws.
   const scroll = el("div", { className: "sg-scroll" }, grid, el("div", { className: "sg-play", "aria-hidden": "true" }));
   box.replaceChildren(h, head, info, starters, scroll, rowStrip(tr, em));
@@ -530,7 +607,7 @@ function renderDrums() {
 function rowStrip(tr, em) {
   const r = em.rows.find((x) => x.id === DRUMS.row) || em.rows[0], path = `/tracks/@${tr.id}/emitter/rows`, rp = `${path}/@${r.id}`;
   const lbl = drumLabel(r), put = (key, v, def, words) => edit([v === def ? (key in r ? { op: "remove", path: `${rp}/${key}` } : null) : { op: key in r ? "replace" : "add", path: `${rp}/${key}`, value: v }].filter(Boolean), `${lbl}: ${words}`);
-  const drum = picker(`${lbl} row drum`, KIT.drums.map((d) => ({ value: d.id, label: d.label, hint: d.hint })), r.drum, (v) => edit([{ op: "replace", path: `${rp}/drum`, value: v }], `row is now ${KIT.drums.find((d) => d.id === v)?.label || v}`), { kind: "seg" });
+  const drum = picker(`${lbl} row drum`, drumsOf(em).map((d) => ({ value: d.id, label: d.label, hint: d.hint })), r.drum, (v) => edit([{ op: "replace", path: `${rp}/drum`, value: v }], `row is now ${KIT.drums.find((d) => d.id === v)?.label || v}`), { kind: "seg" });
   const rng = (label, v, lo, hi, st, words, write) => { const x = el("input", { type: "range", min: String(lo), max: String(hi), step: String(st), value: String(v) }); x.setAttribute("aria-label", `${lbl} ${label.toLowerCase()}`); x.setAttribute("aria-valuetext", words(v)); const o = el("output", { className: "mono", textContent: words(v) }); x.addEventListener("input", () => { o.textContent = words(Number(x.value)); x.setAttribute("aria-valuetext", o.textContent); }); x.addEventListener("change", () => write(Number(x.value))); return el("label", { className: "rng" }, el("span", { textContent: label }), o, x); };
   const dbw = (x) => `${x > 0 ? "+" : x < 0 ? "−" : ""}${Math.abs(x)} dB`, panw = (x) => (Math.abs(x) < 0.01 ? "centre" : `${Math.round(Math.abs(x) * 100)}% ${x < 0 ? "left" : "right"}`);
   const lvl = rng("Level", r.level_db ?? 0, -24, 6, 1, dbw, (x) => put("level_db", x, 0, `level ${dbw(x)}`));
@@ -540,13 +617,14 @@ function rowStrip(tr, em) {
   const hear = el("button", { type: "button", textContent: "Hear" }); hear.addEventListener("click", () => hearDrum(r));
   const rm = el("button", { type: "button", textContent: "Remove", disabled: em.rows.length <= 1 });
   rm.addEventListener("click", () => { DRUMS.row = null; edit([{ op: "remove", path: rp }], `${lbl} row removed`); });
-  const free = KIT.drums.find((d) => !em.rows.some((x) => x.drum === d.id)) || KIT.drums[0];
+  const free = drumsOf(em).find((d) => !em.rows.some((x) => x.drum === d.id)) || drumsOf(em)[0];
   const add = el("button", { type: "button", textContent: "+ Row", disabled: em.rows.length >= 8 || !free });
   add.addEventListener("click", () => { const used = new Set(em.rows.map((x) => x.id)); let id = free.id, k = 2; while (used.has(id)) id = `${free.id}${k++}`; DRUMS.row = id; edit([{ op: "add", path: `${path}/-`, value: { id, drum: free.id, steps: ".".repeat(em.length ?? 16) } }], `${free.label} row added`); });
   return el("div", { className: "card full rowstrip" }, el("h3", { textContent: `Row: ${lbl}` }), drum, lvl, pan, el("div", { className: "row" }, mute, hear, rm, add));
 }
 async function hearDrum(r) {
-  try { await ensureAudio(); if (!GRAPH) makePlayer(); if (CTX.state !== "running") await CTX.resume(); GRAPH.hit({ drum: r.drum, amp: 10 ** (((r.level_db ?? 0) - 6) / 20), decay: 0.15, tune: 0, pan: r.pan ?? 0 }, CTX.currentTime + 0.03); }
+  const em = drumTracks().find((t) => t.id === DRUMS.track)?.emitter;
+  try { await ensureAudio(); if (em?.kit) await ASSETS.ensure(["kit"]); if (!GRAPH) makePlayer(); if (CTX.state !== "running") await CTX.resume(); GRAPH.hit({ drum: r.drum, ...kitFor(em, r.drum), amp: 10 ** (((r.level_db ?? 0) - 6) / 20), decay: 0.15, tune: 0, pan: r.pan ?? 0 }, CTX.currentTime + 0.03); }
   catch (e) { toast(`Not heard: ${e.message}`); }
 }
 // Where the playhead is in the pattern: the cell under song time t (regions ignored here: the
@@ -646,6 +724,40 @@ function renderMeasureGap(l) {
     picker(`${l.name || l.id} measure with a gap`, [{ value: "rest", label: "Rests", hint: "Every step of the measure must have a value" }, { value: "use", label: "Uses what is there", hint: "One value is enough" }], on ? "use" : "rest",
       (v) => { if ((v === "use") !== on) edit([v === "use" ? { op: "add", path, value: 1 } : { op: "remove", path }], v === "use" ? "a measure with a gap uses what is there" : "a measure with a gap rests"); }, { kind: "seg" }));
 }
+// Percentiles: the layer's slice, as two ends. "Stretched" puts the slice before the layer's last
+// Fit or Rank, so what is kept fills the whole range; "In place" puts it last, so each kept value
+// stays where it was. The whole range (0 to 100) is no slice.
+function withSlice(steps, lo, hi, stretch) {
+  const rest = steps.filter((s) => s.op !== "slice");
+  if (lo <= 0 && hi >= 1) return rest;
+  const cut = { op: "slice", above: lo, ...(hi < 1 ? { below: hi } : {}) };
+  if (!stretch) return [...rest, cut];
+  const k = rest.findLastIndex((s) => s.op === "fit" || s.op === "rank");
+  return k < 0 ? [...rest, cut, { op: "fit" }] : [...rest.slice(0, k), cut, ...rest.slice(k)];
+}
+let STRETCH = true; // kept while the range is whole, where the steps cannot say it
+function renderPercentiles(l) {
+  const box = $("percentiles");
+  if (!l) { box.replaceChildren(); return; }
+  const steps = l.steps || [], k = steps.findIndex((s) => s.op === "slice"), cut = k < 0 ? { above: 0 } : steps[k], who = l.name || l.id;
+  const stretch = k < 0 ? STRETCH : steps.slice(k + 1).some((s) => s.op === "fit" || s.op === "rank");
+  let lo = Math.round(cut.above * 100), hi = Math.round((cut.below ?? 1) * 100);
+  const ord = (p) => (p <= 0 ? "lowest" : p >= 100 ? "highest" : p === 50 ? "median" : `${p}${p % 10 === 1 && p !== 11 ? "st" : p % 10 === 2 && p !== 12 ? "nd" : p % 10 === 3 && p !== 13 ? "rd" : "th"} percentile`);
+  const words = () => (lo <= 0 && hi >= 100 ? "every value sounds" : `values from the ${ord(lo)} to the ${ord(hi)} sound; the rest rest`);
+  const note = el("p", { className: "small mute", textContent: `${words()[0].toUpperCase()}${words().slice(1)}.` });
+  const commit = (s = stretch) => setLayer(l, "steps", withSlice(steps, lo / 100, hi / 100, s), `${who}: ${words()}`);
+  const end = (label, get, put) => {
+    const r = el("input", { type: "range", min: "0", max: "100", step: "1", value: String(get()) }), o = el("output", { className: "mono", textContent: String(get()) });
+    r.setAttribute("aria-label", `${who} percentiles ${label.toLowerCase()}`); r.setAttribute("aria-valuetext", ord(get()));
+    r.addEventListener("input", () => { put(Number(r.value)); r.value = String(get()); o.textContent = String(get()); r.setAttribute("aria-valuetext", ord(get())); note.textContent = `${words()[0].toUpperCase()}${words().slice(1)}.`; });
+    r.addEventListener("change", () => commit());
+    return el("label", { className: "rng" }, el("span", { textContent: label }), o, r);
+  };
+  box.replaceChildren(el("h2", { textContent: "Percentiles" }),
+    end("From", () => lo, (x) => { lo = Math.min(x, hi); }), end("To", () => hi, (x) => { hi = Math.max(x, lo); }),
+    el("p", { className: "small mute", textContent: "Values kept" }),
+    picker(`${who} values kept`, [{ value: true, label: "Stretched", hint: "The values kept fill the whole range" }, { value: false, label: "In place", hint: "Each value kept stays where it was in the range" }], stretch, (s) => { STRETCH = s; if (k >= 0) commit(s); else renderPercentiles(l); }, { kind: "seg" }), note);
+}
 function renderDock() {
   const l = layerById(selLayer);
   dockHeading();
@@ -656,6 +768,7 @@ function renderDock() {
   $("presets").replaceChildren(...PRESETS.map((p, k) => {
     const off = p.measure && !DOC.clock.measure_steps;
     const b = el("button", { type: "button", title: off ? "Set a measure first (Measure, beside Pace)" : p.hint, disabled: !l || off });
+    b.hidden = !!off; // measure transforms show once the take has measures
     b.setAttribute("aria-pressed", String(k === cur)); b.setAttribute("aria-label", `Transform: ${p.name}`);
     const svg = sv("svg", { viewBox: "0 0 120 36", preserveAspectRatio: "none", "aria-hidden": "true" });
     svg.append(sv("path", { d: pathOf(preview(p.steps, base), 120, 36), fill: "none", stroke: k === cur ? "#e8a35c" : "#7fb2d6", "stroke-width": "1.25", "vector-effect": "non-scaling-stroke" }));
@@ -664,8 +777,9 @@ function renderDock() {
     return b;
   }));
   $("tfprev").disabled = $("tfnext").disabled = !l;
-  $("chain").textContent = l ? `Chain: ${l.of}${(l.steps || []).map((s) => ` → ${s.op}${s.log ? " (log)" : ""}${s.above != null ? ` ${s.above}` : ""}${s.window ? ` ${s.window}` : ""}${s.lag ? ` ${s.lag}` : ""}`).join("")} → ${l.id}` : "";
+  $("chain").textContent = l ? `Chain: ${l.of}${(l.steps || []).map((s) => ` → ${s.op}${s.log ? " (log)" : ""}${s.above != null ? ` ${s.above}` : ""}${s.below != null ? ` to ${s.below}` : ""}${s.window ? ` ${s.window}` : ""}${s.lag ? ` ${s.lag}` : ""}`).join("")} → ${l.id}` : "";
   renderMeasureGap(l);
+  renderPercentiles(l);
   renderHarmony();
   renderLevelBars();
 
@@ -910,7 +1024,7 @@ function renderChords() {
     const d = el("div", { className: `chord${bk.key ? " key" : ""}${k === CH.at ? " at" : ""}`, id: `chord-${k}`, role: "option", textContent: locked ? "by data" : chordName(bk) });
     d.style.left = `${(bk.a / n) * 100}%`; d.style.width = `${((bk.b - bk.a) / n) * 100}%`;
     d.setAttribute("aria-selected", String(k === CH.at));
-    d.setAttribute("aria-label", `Chord ${k + 1} of ${bks.length}, ${chordName(bk)}${bk.key ? ", the take's key" : `, ${QUALS.find((q) => q[0] === chordQual(bk.c))[1]}`}, ${SCORE.bars[bk.a].label} to ${SCORE.bars[bk.b - 1].label}, ${bk.b - bk.a} steps`);
+    d.setAttribute("aria-label", `Chord ${k + 1} of ${bks.length}, ${locked ? "by data, " : ""}${chordName(bk)}${bk.key ? ", the take's key" : `, ${QUALS.find((q) => q[0] === chordQual(bk.c))[1]}`}, ${SCORE.bars[bk.a].label} to ${SCORE.bars[bk.b - 1].label}, ${bk.b - bk.a} steps`);
     d.addEventListener("click", () => { CH.at = k; renderChords(); if (!locked) chordPopover(d, k); });
     return d;
   }));
@@ -1153,11 +1267,13 @@ function renderSound() {
       const extra = to === "hold" ? [
         ...(tr.strip?.pan != null ? [{ op: "remove", path: `${path}/strip/pan` }] : []),
         ...(tr.cap != null ? [{ op: "remove", path: `${path}/cap` }] : []),
+        ...(tr.sampler != null ? [{ op: "remove", path: `${path}/sampler` }] : []),
         ...((tr.regions || []).some((r) => r.kind) ? [{ op: "replace", path: `${path}/regions`, value: tr.regions.map((r) => { const y = { ...r }; delete y.kind; return y; }) }] : []),
       ] : [];
       edit([{ op: "replace", path: `${path}/kind`, value: t.kind }, { op: "replace", path: `${path}/emitter`, value: t.emitter }, ...extra], `${who} plays as ${to === "series" ? "notes" : "a drone"}`);
     }, { kind: "seg" })));
   }
+  if (em.type === "series" || em.type === "hold") kids.push(rhythmCard(tr, who, path));
   // Articulation (the Brewer's): Strike, Carry, Follow or Swell, and how long a note rings.
   if (em.type === "series") {
     const ring = em.ring_slots ?? 1.5, cur = em.tie ? (em.glide ? "follow" : "carry") : (em.attack ?? 0) > 0 ? "swell" : "strike";
@@ -1175,7 +1291,7 @@ function renderSound() {
     }, { kind: "tiles" });
     const len = el("input", { type: "range", min: "0.25", max: "4", step: "0.25", value: String(ring) });
     len.setAttribute("aria-label", `${who} note length`);
-    const lw = (x) => `${x} step${x === 1 ? "" : "s"}`;
+    const unit = tr.sampler ? "slot" : "step", lw = (x) => `${x} ${unit}${x === 1 ? "" : "s"}`;
     len.setAttribute("aria-valuetext", lw(ring));
     const out = el("output", { className: "mono", textContent: lw(ring) });
     len.addEventListener("input", () => { out.textContent = lw(Number(len.value)); len.setAttribute("aria-valuetext", out.textContent); });
@@ -1189,6 +1305,8 @@ function renderSound() {
     stg.addEventListener("change", () => set("stagger", Number(stg.value), Number(stg.value) > 0 ? `voices staggered across ${sw(Number(stg.value))}` : "voices start together"));
     kids.push(el("div", { className: "card full" }, el("h3", { textContent: "Articulation" }), art, el("label", { className: "lenrow" }, "Length", len, out),
       voicesOf(em) > 1 ? el("label", { className: "lenrow" }, "Stagger", stg, so) : null,
+      tr.sampler && (em.tie || em.glide) ? el("p", { className: "mute small", textContent: "Carry and Follow wait while a rhythm is set." }) : null,
+      tr.sampler?.between === "hold" ? el("p", { className: "mute small", textContent: "Length waits while the rhythm holds between hits." }) : null,
       rings ? el("p", { className: "mute small", textContent: `${vs[tr.kind].label} rings out: a carried note fades before it ends.` }) : null,
       el("p", { className: "hint", textContent: "Strike, Carry and Swell are articulations; Follow is Carry with the loudness moving step by step. Length is how long each note rings, in steps; Stagger spreads the voices' starts across the step." })));
   }
@@ -1300,7 +1418,13 @@ function renderSound() {
           (v) => set("register/order", v, `voices ordered ${orders.find((o) => o[0] === v)[1].toLowerCase()}`), { kind: "seg" }));
     }
   }
-  if (em.count && "fixed" in em.count) {
+  if (!["hold", "kernel", "drums"].includes(em.type)) {
+    const oc = tr.octave ?? 0, words = (k) => (k ? `${Math.abs(k)} octave${Math.abs(k) === 1 ? "" : "s"} ${k < 0 ? "down" : "up"}` : "as written");
+    spacing.append(el("p", { className: "small mute", textContent: "Octave: the whole track, moved" }),
+      picker(`${who} octave`, [-4, -3, -2, -1, 0, 1, 2, 3, 4].map((k) => ({ value: k, label: k > 0 ? `+${k}` : String(k).replace("-", "−"), hint: k ? `Every note ${words(k)}` : "Every note where the key and the chord put it" })), oc,
+        (k) => edit([k === 0 ? { op: "remove", path: `${path}/octave` } : { op: "octave" in tr ? "replace" : "add", path: `${path}/octave`, value: k }], `${who}: ${words(k)}`), { kind: "seg" }));
+  }
+  if (em.count && "fixed" in em.count && !tr.sampler) {
     // More notes need as many sub-steps: the engine caps count at sub_steps.
     spacing.append(el("p", { className: "small mute", textContent: MEASURE ? "Notes per measure" : "Notes per step" }),
       picker(`${who} notes per ${MEASURE ? "measure" : "step"}`, (MEASURE ? [1, 2, 3, 4, 6, 8] : [1, 2, 3, 4]).map((k) => ({ value: k, label: String(k), hint: `${k} note${k === 1 ? "" : "s"} each ${MEASURE ? "measure" : "step"}, spread across it` })), em.count.fixed, (k) => {
@@ -1312,6 +1436,94 @@ function renderSound() {
   if (spacing.children.length > 1) kids.push(spacing);
   if (em.type !== "hold") kids.push(stereoArc(tr, who, path, own));
   box.replaceChildren(...kids);
+}
+// Rhythm: when a track reads its data (the take's sampler). Spread places k hits over n slots of
+// each measure (each step, with no measures), as evenly as they go.
+function spreadSlots(k, n, rot) { return Array.from({ length: n }, (_, i) => i).filter((i) => (i * k) % n < k).map((i) => (i + rot) % n); }
+const RHYTHM = [
+  ["spread", "Spread", (per) => `Hits spread evenly over the slots of each ${per}`],
+  ["grid", "Grid", () => "Hits where you draw them, repeating: the rhythm is yours, the pitch and loudness are the data's"],
+  ["chance", "Chance", () => "Each step sounds with a probability, fixed or read from a layer; the same draw every time"],
+  ["event", "Events", () => "Only where the data does something: a peak, a crossing, a jump"],
+  ["every", "Every nth", () => "One step in so many"],
+];
+const HAPPENS = [["peak", "Peaks"], ["trough", "Troughs"], ["rises", "Rises past"], ["falls", "Falls past"], ["jumps", "Jumps"]];
+const slug = (x, k) => `${x} ${k}${x === 1 ? "" : "s"}`;
+function rhythmCard(tr, who, path) {
+  const em = tr.emitter, s = tr.sampler, by = s?.by, per = MEASURE ? "measure" : "step", hold = em.type === "hold";
+  const put = (v, words) => edit([v ? { op: s ? "replace" : "add", path: `${path}/sampler`, value: v } : { op: "remove", path: `${path}/sampler` }], `${who}: ${words}`);
+  const write = (p, words) => put({ ...s, by: { ...by, ...p } }, words);
+  const card = el("div", { className: "card full rhythm" }, el("h3", { textContent: "Rhythm" }));
+  // What each kind starts as; a grid's cell is the one nearest an eighth of a second.
+  const start = { spread: { hits: { fixed: 3 }, grid: 8 }, grid: { steps: "x..x..x.", cell: cellRate() }, chance: { chance: { fixed: 0.5 }, seed: 1 }, event: { on: "peak" }, every: { every: MEASURE?.steps || 4 } };
+  const modes = [{ value: "", label: "Every step", hint: hold ? "The drone sounds all the time" : "A note at each step, as the data comes" },
+    ...RHYTHM.map(([k, label, hint]) => ({ value: k, label, hint: hint(per), disabled: k === "event" && hold && !em.field }))];
+  card.append(picker(`${who} rhythm`, modes, by?.kind ?? "", (m) => put(m ? { by: { kind: m, ...start[m] }, ...(s?.between ? { between: s.between } : {}) } : null, m ? `rhythm: ${RHYTHM.find((x) => x[0] === m)[1].toLowerCase()}` : "every step"), { kind: "chips" }));
+  if (!s) return card;
+  const range = (label, value, min, max, w, done, step = 1) => {
+    const r = el("input", { type: "range", min: String(min), max: String(max), step: String(step), value: String(value) }), o = el("output", { className: "mono", textContent: w(value) });
+    r.setAttribute("aria-label", `${who} ${label.toLowerCase()}`); r.setAttribute("aria-valuetext", w(value));
+    r.addEventListener("input", () => { o.textContent = w(Number(r.value)); r.setAttribute("aria-valuetext", o.textContent); });
+    r.addEventListener("change", () => done(Number(r.value)));
+    return el("label", { className: "rng" }, el("span", { textContent: label }), o, r);
+  };
+  // A control that reads a layer: only the layers this track can read, as a small list.
+  const own = FIELD_LIST.find((f) => f.name === trackField(tr));
+  const fits = (id) => { const f = FIELD_LIST.find((x) => x.name === id); return !f || f.voices == null || (!hold && own?.voices != null && f.first_voice === own.first_voice && f.voices === own.voices); };
+  const inline = (label, node) => el("div", { className: "lenrow" }, el("span", { className: "cap", textContent: label }), node);
+  const from = (label, cur, pick) => {
+    const sel = el("select", {}, new Option("Fixed", ""), ...(DOC.layers || []).filter((l) => (l.loaded && fits(l.id)) || l.id === cur).map((l) => new Option(l.name || l.id, l.id)));
+    sel.value = cur ?? ""; sel.setAttribute("aria-label", `${who} ${label.toLowerCase()}`);
+    sel.addEventListener("change", () => pick(sel.value || null));
+    return el("label", { className: "lenrow" }, label, sel);
+  };
+  if (by.kind === "spread") {
+    if (!MEASURE) card.append(el("p", { className: "mute small", textContent: "No measure is set, so the slots lie inside one step. Set a measure (beside Pace) to spread the hits over several steps." }));
+    const rot = by.rotate ?? 0, lv = by.hits.levels, most = lv ? lv.base + lv.edges.length : by.hits.fixed;
+    // A layer gives 1 hit at its lowest and `k` at its highest, in k equal parts of its range.
+    const hits = (field, k) => { if (!field) return { fixed: k }; const [a, b] = domainFor(field); return { levels: { field, edges: Array.from({ length: k - 1 }, (_, i) => a + ((b - a) * (i + 1)) / k), base: 1 } }; };
+    const W = 240, svg = sv("svg", { viewBox: `0 0 ${W} 22`, class: "spreadpic", "aria-hidden": "true" }), on = new Set(spreadSlots(Math.min(most, by.grid), by.grid, rot));
+    for (let i = 0; i < by.grid; i++) svg.append(sv("circle", { cx: (((i + 0.5) / by.grid) * W).toFixed(1), cy: 11, r: Math.min(6, W / by.grid / 2.6).toFixed(1), fill: on.has(i) ? trackColor(tr, 0) : "none", stroke: trackColor(tr, 0), "stroke-width": "1.2" }));
+    const hw = (x) => slug(x, "hit");
+    card.append(svg, from("Number of hits", lv?.field, (f) => write({ hits: hits(f, f ? Math.max(2, most) : most) }, f ? `1 to ${Math.max(2, most)} hits, following ${layerById(f)?.name || f}` : hw(most))),
+      range(lv ? "Most hits" : "Hits", most, lv ? 2 : 1, by.grid, String, (k) => write({ hits: hits(lv?.field, k) }, lv ? `1 to ${hw(k)}` : hw(k))),
+      el("p", { className: "small mute", textContent: `Slots in each ${per}` }),
+      picker(`${who} slots`, [...new Set([2, 3, 4, 5, 6, 7, 8, 12, 16, by.grid])].sort((a, b) => a - b).map((n) => ({ value: n, label: String(n) })), by.grid, (n) => { const k = Math.min(most, n); write({ grid: n, rotate: rot % n, hits: hits(lv?.field, k) }, `${n} slots in each ${per}`); }, { kind: "seg" }),
+      range("Turn", rot, 0, by.grid - 1, (x) => (x ? `${slug(x, "slot")} later` : "not turned"), (x) => write({ rotate: x }, x ? `turned ${slug(x, "slot")} later` : "not turned")));
+  } else if (by.kind === "grid") {
+    const cells = [...by.steps], n = cells.length, c = by.cell || { steps: 1 }, sp = DOC.clock.step_seconds, dur = (q) => (q.per_step ? sp / q.per_step : sp * q.steps), key = (q) => (q.per_step ? `p${q.per_step}` : `s${q.steps}`);
+    const g = el("div", { className: "cellrow", role: "group" }); g.setAttribute("aria-label", `${who} grid, ${slug(n, "cell")}`);
+    cells.forEach((x, i) => {
+      const b = el("button", { type: "button", className: i % 4 ? "" : "beat" });
+      b.setAttribute("aria-pressed", String(x === "x")); b.setAttribute("aria-label", `Cell ${i + 1}`);
+      b.addEventListener("click", () => { const y = [...cells]; y[i] = x === "x" ? "." : "x"; write({ steps: y.join("") }, `cell ${i + 1} ${x === "x" ? "off" : "on"}`); });
+      g.append(b);
+    });
+    const rates = [{ per_step: 8 }, { per_step: 4 }, { per_step: 2 }, { steps: 1 }, { steps: 2 }, { steps: 4 }, { steps: 8 }].filter((q) => (dur(q) >= 0.05 && dur(q) <= 4) || key(q) === key(c));
+    if (!rates.some((q) => key(q) === key(c))) rates.push(c);
+    card.append(roving(g),
+      inline("Cells", picker(`${who} grid length`, [...new Set([4, 8, 12, 16, 32, n])].sort((a, b) => a - b).map((k) => ({ value: k, label: String(k) })), n, (k) => write({ steps: by.steps.repeat(Math.ceil(k / n)).slice(0, k) }, slug(k, "cell")), { kind: "seg" })),
+      el("p", { className: "small mute", textContent: `One cell, in steps (${dur(c).toFixed(2)} s)` }), picker(`${who} grid cell`, rates.map((q) => ({ value: key(q), label: q.per_step ? `1/${q.per_step}` : String(q.steps), aria: q.per_step ? `1/${q.per_step} step` : slug(q.steps, "step"), hint: `${dur(q).toFixed(2)} s` })), key(c), (k) => write({ cell: rates.find((q) => key(q) === k) }, `one cell ${k.startsWith("p") ? `1/${k.slice(1)} step` : slug(Number(k.slice(1)), "step")}`), { kind: "seg" }));
+  } else if (by.kind === "chance") {
+    const b = by.chance.bind, top = b ? b.range[1] : by.chance.fixed, pc = (x) => `${Math.round(x * 100)}%`;
+    const make = (field, x) => (field ? { bind: { field, domain: domainFor(field), range: [0, x], flip: !!b?.flip, round: false } } : { fixed: x });
+    card.append(from("Chance", b?.field, (f) => write({ chance: make(f, f ? Math.max(top, 0.05) : top) }, f ? `chance follows ${layerById(f)?.name || f}` : `chance ${pc(top)}`)),
+      range(b ? "Highest chance" : "How likely", top, b ? 0.05 : 0, 1, pc, (x) => write({ chance: make(b?.field, x) }, `chance ${b ? "up to " : ""}${pc(x)}`), 0.05));
+    if (b) card.append(picker(`${who} chance direction`, [{ value: false, label: "More where high" }, { value: true, label: "More where low" }], !!b.flip, (f) => write({ chance: { bind: { ...b, flip: f } } }, f ? "more where the layer is low" : "more where the layer is high"), { kind: "seg" }));
+    const again = el("button", { type: "button", textContent: "Draw again", title: "Another draw with the same chances; a take keeps its draw" });
+    again.addEventListener("click", () => write({ seed: ((by.seed ?? 0) + 1) % 4294967296 }, `draw ${(by.seed ?? 0) + 1}`));
+    card.append(el("div", { className: "row" }, again, el("span", { className: "mute small", textContent: `Draw ${by.seed ?? 0}` })));
+  } else if (by.kind === "event") {
+    const k = typeof by.on === "string" ? by.on : Object.keys(by.on)[0], q = typeof by.on === "string" ? null : by.on[k];
+    card.append(picker(`${who} events`, HAPPENS.map(([v, l]) => ({ value: v, label: l })), k, (v) => write({ on: v === "peak" || v === "trough" ? v : { [v]: q ?? (v === "jumps" ? 0.9 : 0.5) } }, `at ${HAPPENS.find((x) => x[0] === v)[1].toLowerCase()}`), { kind: "chips" }));
+    if (q != null) card.append(range(k === "jumps" ? "Changes from this percentile up" : "Percentile", Math.round(q * 100), 0, 100, String, (x) => write({ on: { [k]: x / 100 } }, `percentile ${x}`)));
+  } else if (by.kind === "every") {
+    const off = by.offset ?? 0;
+    card.append(range("Every", by.every, 1, Math.max(32, by.every), (x) => slug(x, "step"), (x) => write({ every: x, offset: Math.min(off, x - 1) }, `every ${slug(x, "step")}`)),
+      range("Starting", off, 0, Math.max(1, by.every - 1), (x) => `${slug(x, "step")} in`, (x) => write({ offset: Math.min(x, by.every - 1) }, `starting ${slug(x, "step")} in`)));
+  }
+  card.append(inline("Between hits", picker(`${who} between hits`, [{ value: "rest", label: "Rest", hint: hold ? "The drone opens for one cell, then closes" : "Each note rings for its length" }, { value: "hold", label: "Hold", hint: hold ? "The drone keeps the hit's level until the next, or until the data rests" : "Each note lasts until the next hit, or until the data rests" }], s.between ?? "rest", (b) => put({ ...s, between: b }, b === "hold" ? "each hit held until the next" : "rests between hits"), { kind: "seg" })));
+  return card;
 }
 // The drum channels: the Brewer's V4 channels, each fixed or following a layer
 // with one value a step, with its range and levels; each level chip hears one hit.
@@ -1371,13 +1583,13 @@ async function hearDrumAt(tr, key, x) {
   const r = tr.emitter.rows.find((q) => q.id === DRUMS.row) || tr.emitter.rows[0];
   const p = { accent: -6, decay: 0.15, tune: 0, [key === "tuning" ? "tune" : key]: x };
   if (key === "chance") {
-    try { await ensureAudio(); if (!GRAPH) makePlayer(); if (CTX.state !== "running") await CTX.resume();
+    try { await ensureAudio(); if (tr.emitter.kit) await ASSETS.ensure(["kit"]); if (!GRAPH) makePlayer(); if (CTX.state !== "running") await CTX.resume();
       const n = Math.round(8 * x), on = new Set([0, 4, 2, 6, 1, 5, 3, 7].slice(0, n)), t0 = CTX.currentTime + 0.03;
-      for (let q = 0; q < 8; q++) if (on.has(q)) GRAPH.hit({ drum: r.drum, amp: 10 ** ((-6 + (r.level_db ?? 0)) / 20), decay: 0.12, tune: 0, pan: r.pan ?? 0 }, t0 + q * 0.125);
+      for (let q = 0; q < 8; q++) if (on.has(q)) GRAPH.hit({ drum: r.drum, ...kitFor(tr.emitter, r.drum), amp: 10 ** ((-6 + (r.level_db ?? 0)) / 20), decay: 0.12, tune: 0, pan: r.pan ?? 0 }, t0 + q * 0.125);
     } catch (e) { toast(`Not heard: ${e.message}`); }
     return;
   }
-  try { await ensureAudio(); if (!GRAPH) makePlayer(); if (CTX.state !== "running") await CTX.resume(); GRAPH.hit({ drum: r.drum, amp: 10 ** (((p.accent) + (r.level_db ?? 0)) / 20), decay: p.decay, tune: Math.round(p.tune), pan: r.pan ?? 0 }, CTX.currentTime + 0.03); }
+  try { await ensureAudio(); if (tr.emitter.kit) await ASSETS.ensure(["kit"]); if (!GRAPH) makePlayer(); if (CTX.state !== "running") await CTX.resume(); GRAPH.hit({ drum: r.drum, ...kitFor(tr.emitter, r.drum), amp: 10 ** (((p.accent) + (r.level_db ?? 0)) / 20), decay: p.decay, tune: Math.round(p.tune), pan: r.pan ?? 0 }, CTX.currentTime + 0.03); }
   catch (e) { toast(`Not heard: ${e.message}`); }
 }
 // The channel's range in a picture: for pitch, a four-octave strip from the C at or
@@ -1656,7 +1868,7 @@ function renderTransport() {
   const snap = el("button", { type: "button", id: "snap", textContent: "Snap", title: "Loop, region and chord edges go to measure edges", hidden: ms === 1 });
   snap.setAttribute("aria-label", "Snap to measures"); snap.setAttribute("aria-pressed", String(SNAP));
   snap.addEventListener("click", () => { SNAP = !SNAP; renderTransport(); toast(SNAP ? "Edges go to measures." : "Edges go to steps."); });
-  x.replaceChildren(ba, el("span", { className: "pace", role: "group", "aria-label": "Pace" }, down, el("output", { className: "mono", textContent: `${sp} s a step` }), up),
+  x.replaceChildren(ba, el("span", { className: "pace", role: "group", "aria-label": "Pace" }, down, el("output", { className: "mono", textContent: `${+sp.toFixed(3)} s a step` }), up),
     el("span", { className: "pace", id: "measure", role: "group", "aria-label": "Measure" }, less, el("output", { className: "mono", textContent: ms === 1 ? "no measures" : `${ms} steps, ${fmtS(ms * sp)}` }), more, snap), key);
 }
 function setBefore(on) {
@@ -1794,7 +2006,7 @@ function placeLoop() {
   for (const band of document.querySelectorAll(".loopband")) { band.hidden = !loopOn; band.style.left = `${l}%`; band.style.width = `${w}%`; }
   $("loopa").value = String(loopA); $("loopb").value = String(loopB);
   $("loopaout").textContent = barWords(loopA); $("loopbout").textContent = barWords(loopB);
-  $("loop").setAttribute("aria-pressed", String(loopOn)); $("loop").textContent = loopOn ? `Loop ${a.label} to ${z.label}` : "Loop";
+  $("loop").setAttribute("aria-pressed", String(loopOn)); $("loop").textContent = loopOn ? `Loop ${a.label} to ${z.label}` : "Loop"; $("loop").title = `${loopOn ? `${a.label} to ${z.label}. ` : ""}Loop the span set under the tracks (L)`;
   // The take's play window: keep the loop's span as the take's own, or play the whole take again.
   const win = DOC.clock.play;
   $("window").textContent = win ? "Play all" : "Keep as window";
@@ -2237,6 +2449,7 @@ async function openEntry(entry) {
   ENTRY = entry; MAP = null; MAPST.sel = null;
   reads.forEach((r) => stage(SESS, r));
   SRC.staged = new Set([entry.source, ...(entry.also || [])].map((x) => x.id)); SRC.reads = new Map();
+  PACK = reads; MORE.clear();
   cmd("render.set", { render: RENDER });
   cmd("session.disclosure", { mode: blind() ? "blind" : "open" });
   plans.forEach((p, k) => cmd("plan.set", { name: p.name, plan: { ...bodies[k], kind: p.kind } }));
@@ -2382,14 +2595,6 @@ function applyLevel() {
 }
 let MEASURE_ASSETS = null; // the samples at the measuring rate, kept between measures
 async function levelOf(score, early, stop) {
-  const one = async (makeup) => {
-    const buf = await compressDry(dry, RENDER, MEASURE_HZ, makeup);
-    const ch = [...Array(buf.numberOfChannels)].map((_, i) => buf.getChannelData(i)), n = buf.length, win = Math.round(0.4 * buf.sampleRate), rms = [];
-    let peak = 0;
-    for (let a = 0; a + win <= n; a += win) { let e = 0; for (const d of ch) for (let i = a; i < a + win; i++) { e += d[i] * d[i]; const x = Math.abs(d[i]); if (x > peak) peak = x; } rms.push(Math.sqrt(e / (win * ch.length))); }
-    const loud = rms.filter((x) => x > 1e-5).sort((x, y) => x - y);
-    return { peak, r95: loud.length ? loud[Math.floor(0.95 * (loud.length - 1))] : 0 };
-  };
   const up = job("Measuring the level");
   let dry;
   try {
@@ -2399,17 +2604,7 @@ async function levelOf(score, early, stop) {
     dry = await renderDry(score, A, RENDER, MEASURE_HZ, up, stop);
   } finally { up.end(); }
   if (!dry) return null;
-  const m = await one(1);
-  let makeup = m.r95 > 0 ? Math.max(0.05, Math.min(12, Math.min(0.2 / m.r95, 0.9 / Math.max(m.peak, 1e-6)))) : 1, passes = 1;
-  early?.(makeup);
-  // The compressor does less at a lower gain, so a gain below 1 is checked at the output.
-  while (makeup < 1 && passes < 4) {
-    const p = (await one(makeup)).peak;
-    passes++;
-    if (p <= 0.92) break;
-    makeup = Math.max(0.05, (makeup * 0.9) / p);
-  }
-  return { makeup, rms95: m.r95, peak: m.peak, passes };
+  return levelFrom(dry, RENDER, MEASURE_HZ, early);
 }
 async function measureLevel() {
   if (!ASSETS || !SCORE || LEVEL.take === levelKey()) return applyLevel();
@@ -2440,6 +2635,7 @@ function meter() {
 // ---- Values hidden (disclosure "blind"): the engine refuses every value read; lines, numbers and fields go
 const blind = () => $("hide").checked;
 $("hide").addEventListener("change", () => {
+  tellHidden(blind, say);
   cmd("session.disclosure", { mode: blind() ? "blind" : "open" });
   rebuild(); renderAll();
   say(blind() ? "Numbers hidden. Work by ear." : "Numbers shown.");
@@ -2466,12 +2662,45 @@ $("exporttake").addEventListener("click", () => {
   document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   toast(`Saved ${a.download}.`);
 });
+// The take as heard, as a WAV file: the level the page plays it at with the volume at 100%. One at a
+// time; the button stops it while it runs.
+let WAV = null;
+async function wavBytes(stop, sr = 48000) {
+  await ensureAudio();
+  for (let i = 0; i < 20 && LEVEL.take !== levelKey(); i++) { if (stop()) return null; await measureLevel(); }
+  const score = SCORE, name = takeFileName(), makeup = LEVEL.makeup, up = job("Making the WAV");
+  try {
+    const A = await assetsFor(new OfflineAudioContext(2, 1, sr), ASSETS);
+    await A.ensure?.(scoreKinds(score));
+    const ch = await renderHeard(score, A, RENDER, sr, makeup, up, stop);
+    return ch && { name, seconds: ch[0].length / sr, bytes: wavFile(ch, sr, { INAM: name, ISFT: madeWith(), ICMT: ENTRY.credits || "" }) };
+  } finally { up.end(); }
+}
+$("exportwav").addEventListener("click", async () => {
+  const b = $("exportwav");
+  if (WAV) { WAV.off = true; return; }
+  const me = (WAV = { off: false }), gen = entryGen;
+  b.textContent = "Stop making the WAV";
+  try {
+    const w = await wavBytes(() => me.off || gen !== entryGen);
+    if (!w) toast("No WAV: stopped.");
+    else {
+      const a = el("a", { href: URL.createObjectURL(new Blob([w.bytes], { type: "audio/wav" })), download: `${w.name}.wav` });
+      document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+      toast(`Saved ${a.download} (${Math.floor(w.seconds / 60)} min ${Math.round(w.seconds % 60)} s, ${(w.bytes.length / 1e6).toFixed(0)} MB).`);
+    }
+  } catch (e) { toast(`No WAV: ${e.message}`, 8000); }
+  WAV = null; b.textContent = "Save sound (WAV)";
+});
 async function rollHtml() {
+  if (blind()) throw new Error("a roll shows the values; show them first");
+  await ensureAudio();
+  for (let i = 0; i < 20 && LEVEL.take !== levelKey(); i++) await measureLevel();
   const words = SCORE.bars.map((_, i) => cmd("score.describe", { plan: TAKE, bar: i }).words);
   const legend = cmd("score.describe", { plan: TAKE, bar: 0 }).legend_lines || [];
   const label = $("take").selectedOptions[0]?.textContent || TAKE;
   return makeRoll({ score: SCORE, words, legend, render: RENDER, take: cmd("plan.get", { name: TAKE }),
-    meta: { title: ENTRY.title, lede: ENTRY.lede || "", version: label, credits: ENTRY.credits || "", made: `Made ${new Date().toISOString().slice(0, 10)} with ${madeWith()} from take ${TAKE}, revision ${cmd("take.log", { take: TAKE }).rev}.` } });
+    meta: { makeup: LEVEL.makeup, title: ENTRY.title, lede: ENTRY.lede || "", version: label, credits: ENTRY.credits || "", made: `Made ${new Date().toISOString().slice(0, 10)} with ${madeWith()} from take ${TAKE}, revision ${cmd("take.log", { take: TAKE }).rev}.` } });
 }
 $("exportroll").addEventListener("click", async () => {
   $("exportroll").disabled = true; toast("Making the roll…");
@@ -2493,7 +2722,8 @@ $("importtake").addEventListener("change", async () => {
     if (!plan || typeof plan !== "object" || Array.isArray(plan)) throw new Error(`the file is not a take (${TAKE_SCHEMA})`);
     const fmt = /^sg-take\/(\d+)$/.exec(String(plan.schema)), mine = Number(TAKE_SCHEMA.split("/")[1]);
     if (fmt && Number(fmt[1]) > mine) throw new Error(`this take is ${plan.schema}, made by a newer version${plan.made_with ? ` (${String(plan.made_with).slice(0, 40)})` : ""}; this page is ${madeWith()} and reads ${TAKE_SCHEMA}`);
-    if (plan.schema !== TAKE_SCHEMA) throw new Error(`the file is not a take (${TAKE_SCHEMA})`);
+    // An older format is carried forward by the engine (plan.set).
+    if (!fmt || Number(fmt[1]) < 1) throw new Error(`the file is not a take (${TAKE_SCHEMA})`);
     const kinds = new Set(Object.keys(RENDER.shared.kinds));
     const odd = (plan.tracks || []).filter((t) => t?.emitter?.type !== "drums").flatMap((t) => [t.kind, ...(t.variants || []).map((v) => v.kind)]).find((k) => k != null && !kinds.has(k));
     if (odd) throw new Error(`no sound ${String(odd).slice(0, 40)} here`);
@@ -2529,6 +2759,13 @@ window.__studio = {
   track: (id) => DOC.tracks.find((t) => t.id === id),
   op: (ops, words) => edit(ops, words || "test edit"),
   score: () => SCORE,
+  // The WAV, and how far its level is from one whole render in any 8 s (dB), and how far a sample lies outside its neighbours there (a start may round to the next sample).
+  wav: async (sr = 48000) => {
+    const w = await wavBytes(() => false, sr), h = new DataView(w.bytes.buffer), at = h.getUint32(16, true) === 16 && h.getUint8(36) === 76 ? 44 + h.getUint32(40, true) : 36, n = (w.bytes.length - at - 8) / 4;
+    const all = await renderOffline(SCORE, ASSETS, RENDER, sr, LEVEL.makeup), N = [0, 1].map((c) => all.getChannelData(c)); let off = 0, apart = 0, pk = 0; const where = [];
+    for (let a = 0; a < Math.floor(SCORE.duration * sr); a += 8 * sr) { let p = 0, q = 0; for (let i = a; i < Math.min(a + 8 * sr, SCORE.duration * sr); i++) for (const c of [0, 1]) { const x = h.getInt16(at + 8 + i * 4 + c * 2, true) / 32767, y = N[c][i]; p += x * x; q += y * y; const u = N[c][i - 1] ?? y, v = N[c][i + 1] ?? y, d = Math.max(0, Math.min(u, y, v) - x, x - Math.max(u, y, v)); if (d > 0.01 && where.length < 40) where.push([i / sr, x, y]); apart = Math.max(apart, d); pk = Math.max(pk, Math.abs(x)); } if (q > 1e-4) off = Math.max(off, Math.abs(10 * Math.log10(p / q))); }
+    return { name: w.name, seconds: n / sr, duration: SCORE.duration, off, apart, where, peak: pk, info: new TextDecoder().decode(w.bytes.subarray(0, at)) };
+  },
   roll: () => rollHtml(), fileName: (d) => takeFileName(d ? new Date(d) : undefined),
   blind: (on) => { if (blind() !== on) $("hide").click(); return blind(); },
   values: () => ({ hud: [...document.querySelectorAll("#hudrows .v")].map((x) => x.textContent).filter(Boolean).length, sparks: document.querySelectorAll(".spark path[d^='M']").length, lines: document.querySelectorAll(".lane svg path[d^='M']").length, eda: document.querySelectorAll("#edaseries path").length, fields: document.querySelectorAll("#catalogue .field").length }),
@@ -2545,6 +2782,7 @@ window.__studio = {
   scoreEquals: () => JSON.stringify(cmd("score.build", { plan: TAKE }).score.notes) === JSON.stringify(SCORE.notes),
   mapSites: () => (MAP?.sites || []).length,
   fields: () => FIELD_LIST.map((f) => f.name),
+  fieldValues: (f) => view(f),
   fieldInfo: () => FIELD_LIST,
   selectTrack: (id) => { selTrack = id; renderAll(); return $("edastats").textContent; },
   move: (id, d) => moveTrack(id, d),

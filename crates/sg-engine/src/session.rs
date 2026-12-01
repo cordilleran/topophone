@@ -25,6 +25,9 @@ use sg_score::take::shape as take_shape;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 
+/// What an agent is told while values are hidden.
+pub const PAUSED: &str =
+    "values are hidden in the page: the agent is off until they are shown again";
 pub const UNDO_DEPTH: usize = 50;
 
 #[derive(Debug, Clone, Serialize)]
@@ -209,6 +212,18 @@ impl Session {
         self.disclosure
     }
 
+    /// Values hidden, set by the surface that holds the session (the link carries the page's
+    /// setting). Not a command, so no argument of a caller's reaches it.
+    pub fn set_disclosure(&mut self, d: Disclosure) {
+        self.disclosure = d;
+    }
+
+    /// An agent is off while values are hidden: it may list its commands and nothing else, so
+    /// no reply, refusal or edit result carries a value.
+    pub fn paused(&self) -> bool {
+        self.caller == Caller::Mcp && self.disclosure == Disclosure::Blind
+    }
+
     fn gate(&self, id: &str, params: &Value) -> Result<&'static CommandSpec, Error> {
         let spec = registry::find(id)
             .ok_or_else(|| Error::new("unknown_command", id, "no such command"))?;
@@ -218,6 +233,9 @@ impl Session {
                 id,
                 format!("{id} is not open to this caller"),
             ));
+        }
+        if self.paused() && id != "commands" {
+            return Err(Error::new("denied", "values_hidden", PAUSED));
         }
         registry::check_params(spec, params)?;
         Ok(spec)
@@ -695,6 +713,25 @@ impl Session {
                     &x.gauges,
                     |inp, srcs| take_shape::daily_part(x, inp, srcs),
                 )?,
+                Shaper::TimeSeries(x) => {
+                    let mut data = Vec::new();
+                    for f in &x.fields {
+                        data.push(self.with_daily(
+                            &x.source,
+                            &f.variable,
+                            &x.time_variable,
+                            &x.sites,
+                            |inp, _| Ok((inp.values.clone(), inp.units.map(str::to_string))),
+                        )?);
+                    }
+                    self.with_daily(
+                        &x.source,
+                        &x.fields[0].variable,
+                        &x.time_variable,
+                        &x.sites,
+                        |inp, srcs| take_shape::time_part(x, inp, &data, srcs),
+                    )?
+                }
             });
         }
         Ok(parts)

@@ -1,0 +1,49 @@
+{
+  "about": "The Godbout count take built from its forecast, so scripts/check_godbout_hits.py can compare every bar's hits with the song's rules. Run: sg batch data/batches/godbout.json <outdir>",
+  "sources": [
+    {
+      "id": "godbout",
+      "path": "../godbout_aifs_20261016.json"
+    }
+  ],
+  "commands": [
+    {
+      "id": "plan.set",
+      "params": {
+        "name": "counts",
+        "plan": {
+          "$file": "../take_godbout_counts.json",
+          "$merge": {
+            "kind": "take/1"
+          }
+        }
+      }
+    },
+    {
+      "id": "score.build",
+      "params": {
+        "plan": "counts"
+      },
+      "out": "counts.json"
+    },
+    {
+      "id": "plan.set",
+      "params": {
+        "name": "take_godbout_starter",
+        "plan": {
+          "$file": "../take_godbout_starter.json",
+          "$merge": {
+            "kind": "take/1"
+          }
+        }
+      }
+    },
+    {
+      "id": "score.build",
+      "params": {
+        "plan": "take_godbout_starter"
+      },
+      "out": "starter.json"
+    }
+  ]
+}

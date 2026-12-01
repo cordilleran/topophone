@@ -1,18 +1,35 @@
 """Headless Firefox run of the studio:
-  python3 -I scripts/test_studio.py <outdir>
+  python3 -I scripts/test_studio.py <outdir> [--packs a,b] [--roll] [--web <dir>]
+--packs runs those packs alone; --roll adds the roll export, which the page hides (D92); --web
+tests another copy of the page. With no option every pack runs. scripts/check.sh picks for you.
 For each pack with a take: open it; for the layered take, play with a loop, switch a layer's
 transform while it plays (the player is not restarted and the score is the engine's), unload and
 reload a layer, duplicate one, change the harmony root (the drone follows), undo, and open the Map
 and Composer tabs. Screenshots at DPR 1 and 2. Exits 1 on any failed check. Stdlib only."""
-import base64, json, subprocess, sys, time, urllib.error, urllib.request
+import argparse, base64, json, socket, subprocess, sys, time, urllib.error, urllib.request
 from pathlib import Path
 
-OUT = Path(sys.argv[1]); OUT.mkdir(parents=True, exist_ok=True)
-WEB = Path(__file__).resolve().parent.parent / "web"
+ap = argparse.ArgumentParser()
+ap.add_argument("outdir", type=Path); ap.add_argument("--packs"); ap.add_argument("--roll", action="store_true")
+ap.add_argument("--web", type=Path, default=Path(__file__).resolve().parent.parent / "web")
+ARGS = ap.parse_args()
+OUT, WEB = ARGS.outdir, ARGS.web; OUT.mkdir(parents=True, exist_ok=True)
 CAT = json.loads((WEB / "data/catalogue.json").read_text())
-PORT, GD = 8771, 4448
+TAKES = [x["id"] for x in CAT["entries"] if any(p["kind"] == "take/1" for p in x.get("plans", []))]
+PACKS = ARGS.packs.split(",") if ARGS.packs else TAKES
+if set(PACKS) - set(TAKES):
+    sys.exit(f"no take in pack {sorted(set(PACKS) - set(TAKES))}; the packs are {TAKES}")
+
+
+def free_port():
+    with socket.socket() as k:
+        k.bind(("127.0.0.1", 0))
+        return k.getsockname()[1]
+
+
+PORT, GD, WS = free_port(), free_port(), free_port()
 srv = subprocess.Popen([sys.executable, "-m", "http.server", str(PORT), "--bind", "127.0.0.1"], cwd=WEB, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-gd = subprocess.Popen(["geckodriver", "--port", str(GD)], stdout=open(OUT / "geckodriver.log", "w"), stderr=subprocess.STDOUT)
+gd = subprocess.Popen(["geckodriver", "--port", str(GD), "--websocket-port", str(WS)], stdout=open(OUT / "geckodriver.log", "w"), stderr=subprocess.STDOUT)
 
 
 def call(method, path, body=None, timeout=300):
@@ -79,8 +96,12 @@ def shot(sid, name):
 fails, res = [], {}
 
 
+MAN = json.loads((WEB / "samples/manifest.json").read_text())
+LAZY = [k for k, v in MAN.items() if isinstance(v, list) and k != "core" and k not in MAN["core"]]
 LAZY_DONE = []  # the pack where the sampled-voice check ran
+TIMES, LAST = [], [time.time()]
 def need(ok, what):
+    t = time.time(); TIMES.append((round(t - LAST[0], 2), what[:90])); LAST[0] = t
     if not ok:
         fails.append(what)
     return ok
@@ -92,7 +113,7 @@ try:
     for dpr in (1, 2):
         sid = session(dpr)
         for e in CAT["entries"]:
-            if not any(p["kind"] == "take/1" for p in e.get("plans", [])):
+            if e["id"] not in PACKS:
                 continue
             key = f"{e['id']}_dpr{dpr}"
             call("POST", f"/session/{sid}/url", {"url": f"http://127.0.0.1:{PORT}/studio.html?pack={e['id']}"})
@@ -111,7 +132,7 @@ try:
                     n = js(sid, "return performance.getEntriesByType('resource').filter((x) => x.name.includes('terrio_bg')).length")
                     need(n == 0, f"{key}: terrio's wasm is not loaded at boot ({n})")
                 # The sampled voices outside the manifest's core load only when a take uses one.
-                n = js(sid, "return performance.getEntriesByType('resource').filter((x) => /samples\\/(violins|flute|tuba|mallets|glock|piano)_/.test(x.name)).length")
+                n = js(sid, "return performance.getEntriesByType('resource').filter((x) => arguments[0].some((k) => x.name.includes(`samples/${k}_`))).length", [LAZY])
                 need(n == 0, f"{key}: no sampled voice outside the core is fetched at boot ({n})")
                 # geo.js projects the pack's sites as terrio does, to 1 mm.
                 err = js(sid, """const done = arguments[arguments.length - 1];
@@ -190,6 +211,90 @@ try:
                     for name in ("Top quarter", "Share of usual", "Smooth 7"):
                         js(sid, f"{S}.preset('{name}')")
                         need(js(sid, f"return {S}.state()")["layers"][-1]["preset"] == name, f"{key}: step layer takes {name} ({js(sid, f'return {S}.diag.errors')[-1:]})")
+                # Percentiles: the two ends write a slice, kept stretched or in place; the whole range removes it.
+                def slide(label, v):
+                    js(sid, f"const r = [...document.querySelectorAll('input[type=range]')].find((x) => (x.getAttribute('aria-label') || '').endsWith('{label}')); r.value = '{v}'; r.dispatchEvent(new Event('input')); r.dispatchEvent(new Event('change'));")
+                def press(group, text):
+                    js(sid, f"const g = [...document.querySelectorAll('[role=radiogroup]')].find((x) => (x.getAttribute('aria-label') || '').endsWith('{group}')); [...g.querySelectorAll('button')].find((b) => b.textContent.trim() === '{text}').click();")
+                steps_of = lambda: js(sid, f"return {S}.plan().layers.find((l) => l.id === '{L}').steps")
+                js(sid, f"{S}.select('{L}')"); was_steps = steps_of()
+                js(sid, f"{S}.preset('Fit 0-1')")
+                slide("percentiles to", 50)
+                got = steps_of()
+                need([x["op"] for x in got] == ["slice", "fit"] and got[0]["above"] == 0 and got[0]["below"] == 0.5, f"{key}: percentiles up to the median, stretched ({got})")
+                slide("percentiles from", 20); press("values kept", "In place")
+                got = steps_of()
+                need([x["op"] for x in got] == ["fit", "slice"] and got[1]["above"] == 0.2 and got[1]["below"] == 0.5, f"{key}: kept in place, the slice comes last ({got})")
+                slide("percentiles from", 0); slide("percentiles to", 100)
+                need([x["op"] for x in steps_of()] == ["fit"], f"{key}: the whole range is no slice")
+                js(sid, f"{S}.op([{{op: 'replace', path: '/layers/@{L}/steps', value: {json.dumps(was_steps)}}}])")
+                # Rhythm: spread hits on a track of notes; its starts match the formula; Every step brings the notes back.
+                nt = js(sid, f"return {S}.plan().tracks.find((t) => t.emitter.type === 'series' && {S}.score().tracks.some((x) => x.id === t.id && x.events > 0))?.id")
+                if need(nt is not None, f"{key}: a track of notes to give a rhythm"):
+                    notes_of = f"{S}.score().notes.filter((n) => {S}.score().tracks[n.track].id === '{nt}')"
+                    before = js(sid, f"return JSON.stringify({notes_of})")
+                    js(sid, f"{S}.selectTrack('{nt}')"); press(" rhythm", "Spread")
+                    press(" slots", "5"); slide(" hits", 2)
+                    sm = js(sid, f"return {S}.track('{nt}').sampler")
+                    need(sm and sm["by"].get("grid") == 5 and sm["by"]["hits"] == {"fixed": 2}, f"{key}: the Rhythm card writes 2 hits over 5 slots ({sm})")
+                    off = js(sid, f"""const p = {S}.plan(), sc = {S}.score(), st = p.clock.step_seconds, t0 = sc.bars[0].t, ms = {S}.measure()?.steps || 1;
+                        const bad = {notes_of}.filter((n) => {{ const x = ((n.t - t0) / st) / ms * 5, r = x - Math.floor(x + 1e-6); return p.tracks.find((t) => t.id === '{nt}').emitter.stagger ? r > 1 : Math.abs(r) > 1e-6; }});
+                        return [{notes_of}.length, bad.length]""")
+                    need(off[0] > 0 and off[1] == 0, f"{key}: every note starts on a slot ({off})")
+                    press(" between hits", "Hold")
+                    need(js(sid, f"return {S}.track('{nt}').sampler.between") == "hold", f"{key}: hits held until the next")
+                    need(js(sid, f"return {S}.scoreEquals()"), f"{key}: with a rhythm, page score = engine score")
+                    for kind, label in (("grid", "Grid"), ("chance", "Chance"), ("event", "Events"), ("every", "Every nth")):
+                        press(" rhythm", label)
+                        sm = js(sid, f"return {S}.track('{nt}').sampler")
+                        need(sm["by"]["kind"] == kind and sm.get("between") == "hold", f"{key}: Rhythm {label} writes its sampler and keeps the switch ({sm})")
+                        need(js(sid, f"return {S}.scoreEquals()"), f"{key}: Rhythm {label}, page score = engine score")
+                        if kind == "grid":
+                            js(sid, "[...document.querySelectorAll('.cellrow button')][1].click()")
+                            need(js(sid, f"return {S}.track('{nt}').sampler.by.steps")[1] == "x", f"{key}: a grid cell turns on")
+                        if kind == "event":
+                            press(" events", "Jumps"); slide(" changes from this percentile up", 80)
+                            need(js(sid, f"return {S}.track('{nt}').sampler.by.on") == {"jumps": 0.8}, f"{key}: events at jumps past a percentile")
+                        if kind == "chance":
+                            one = js(sid, f"return JSON.stringify({notes_of})")
+                            js(sid, "[...document.querySelectorAll('.rhythm button')].find((b) => b.textContent === 'Draw again').click()")
+                            need(js(sid, f"return JSON.stringify({notes_of})") != one, f"{key}: Draw again draws again")
+                    press(" rhythm", "Every step")
+                    need(js(sid, f"return JSON.stringify({notes_of})") == before, f"{key}: Every step brings the notes back as they were")
+                # A drone takes a rhythm too: it opens and shuts, and its parts still fill the take.
+                dt = js(sid, f"return {S}.plan().tracks.find((t) => t.emitter.type === 'hold' && {S}.score().tracks.some((x) => x.id === t.id && x.events > 0))?.id")
+                if dt:
+                    js(sid, f"{S}.selectTrack('{dt}')"); press(" rhythm", "Every nth")
+                    dz = js(sid, f"const sc = {S}.score(), d = sc.drone.filter((x) => sc.tracks[x.track].id === '{dt}'); return [d.length, d.filter((x) => x.shut).length, d.filter((x) => x.shut && x.level > 0).length]")
+                    need(dz[0] > 0 and 0 < dz[1] < dz[0] and dz[2] == 0, f"{key}: a rhythm opens and shuts the drone ({dz})")
+                    press(" rhythm", "Every step")
+                    need(js(sid, f"return !{S}.score().drone.some((x) => x.shut)"), f"{key}: Every step opens it again")
+                # Another kit: the hits name it, its sounds load, and going back gives a drum it lacks another.
+                js(sid, "document.getElementById('pt-drums').click()")
+                rev_k = js(sid, f"return {S}.state().tracks.length")
+                if js(sid, f"return !{S}.plan().tracks.some((t) => t.emitter.type === 'drums')"):
+                    js(sid, "[...document.querySelectorAll('#drumspane button')].find((b) => b.textContent === 'Add a drum track').click()")
+                drum_of = f"{S}.plan().tracks.find((t) => t.emitter.type === 'drums')"
+                press(" kit", "Big Rusty")
+                kz = js(sid, f"return [{drum_of}.emitter.kit, {S}.score().hits.filter((h) => h.kit === 'sampled').length, {S}.score().hits.length]")
+                need(kz[0] == "sampled" and 0 < kz[1] <= kz[2], f"{key}: the kit changes and its hits say so ({kz})")
+                need(js(sid, f"return {S}.scoreEquals()"), f"{key}: another kit, page score = engine score")
+                press(" row drum", "Crash")
+                need(any(r["drum"] == "crash" for r in js(sid, f"return {drum_of}.emitter.rows")), f"{key}: a row takes a drum only this kit has")
+                press(" kit", "Drawn")
+                back = js(sid, f"return {drum_of}.emitter")
+                need("kit" not in back and not any(r["drum"] == "crash" for r in back["rows"]), f"{key}: the first kit gives that row another drum ({back})")
+                js(sid, f"while ({S}.state().tracks.length > {rev_k}) {S}.undo()")
+                js(sid, "document.getElementById('pt-eda').click()")
+                # The catalogue lists what else the pack's sources hold; adding one is one edit.
+                blank = js(sid, "return [...document.querySelectorAll('.morebox .field button')].map((b) => b.getAttribute('aria-label'))")
+                if blank:
+                    n0, v0 = js(sid, f"return [{S}.plan().layers.length, {S}.state().rev]")
+                    js(sid, f"[...document.querySelectorAll('.morebox .field button')].find((b) => b.getAttribute('aria-label') === {json.dumps(blank[0])}).click()")
+                    n1, v1 = js(sid, f"return [{S}.plan().layers.length, {S}.state().rev]")
+                    rest = js(sid, "return [...document.querySelectorAll('.morebox .field button')].map((b) => b.getAttribute('aria-label'))")
+                    need(n1 == n0 + 1 and v1 == v0 + 1 and blank[0] not in rest and len(rest) == len(blank) - 1, f"{key}: {blank[0]} is one edit, and leaves the list ({n0} {n1}, {v0} {v1})")
+                    js(sid, f"{S}.undo()")
                 need(js(sid, f"return {S}.scoreEquals()"), f"{key}: after all edits, page score = engine score")
                 # By keyboard alone: Space plays, L loops, arrows seek a bar, G opens the Guide, H hides
                 # the numbers, and a layer's switch takes Space.
@@ -260,15 +365,43 @@ try:
                 notes = js(sid, f"return JSON.stringify({S}.score().notes)")
                 js(sid, f"{S}.importPlan(arguments[0]).then(arguments[1], (e) => arguments[1](String(e)))", [plan], asynch=True)
                 need(js(sid, f"return JSON.stringify({S}.score().notes)") == notes and js(sid, f"return {S}.state().take") == "opened_test", f"{key}: a saved take opens as the same score")
-                need(js(sid, "return document.getElementById('rollbox').checkVisibility() === false && getComputedStyle(document.getElementById('rollbox')).display === 'none'"), f"{key}: the roll export is hidden")
+                js(sid, "document.getElementById('hide').click()")
+                err = js(sid, f"{S}.roll().then(() => arguments[0]('made'), (e) => arguments[0](String(e.message)))", asynch=True, timeout=120)
+                need("show them first" in err, f"{key}: no roll while values are hidden ({err})")
+                js(sid, "document.getElementById('hide').click()")
                 fn = js(sid, f"return {S}.fileName('2026-01-09T12:00:00')")
                 need(fn.startswith(f"260109-{e['id'].lower().replace('_', '-')}-") and "-track" in fn and "s-steps" in fn and __import__("re").fullmatch(r"[a-z0-9.-]+", fn), f"{key}: a saved take's file name says what it is ({fn})")
+                # The WAV (DPR 1): the level the page plays, over every 8 s, with its credits; the button can stop it.
+                if dpr == 1:
+                    w = js(sid, f"{S}.wav().then(arguments[0], (e) => arguments[0](String(e)))", asynch=True, timeout=600)
+                    res[f"{key} wav"] = w
+                    if need(isinstance(w, dict), f"{key}: the studio makes a WAV ({str(w)[:120]})"):
+                        need(w["off"] < 0.1 and w["apart"] < 0.03, f"{key}: the WAV is at the level heard ({w['off']:.4f} dB, {w['apart']:.4f} apart)")
+                        need(w["duration"] - 0.001 <= w["seconds"] <= w["duration"] + 4.001 and 0 < w["peak"] < 0.991, f"{key}: the WAV is as long as the take ({w['seconds']} of {w['duration']})")
+                        need("ICMT" in w["info"] and (not e.get("credits") or e["credits"][:30] in w["info"]), f"{key}: the WAV carries the credits")
+                    js(sid, "document.getElementById('exportwav').click()")
+                    need(js(sid, "return document.getElementById('exportwav').textContent") == "Stop making the WAV", f"{key}: the WAV button turns into a stop")
+                    js(sid, "document.getElementById('exportwav').click()")
+                    need(wait(sid, "document.getElementById('exportwav').textContent === 'Save sound (WAV)'", 60), f"{key}: and back")
+                    need("stopped" in js(sid, "return document.getElementById('toast').textContent"), f"{key}: a stopped WAV says so")
                 # The page exports a roll that plays on its own (checked by test_roll.py).
-                roll = js(sid, f"{S}.roll().then(arguments[0], (e) => arguments[0]('ERR ' + e))", asynch=True, timeout=600)
-                if need(isinstance(roll, str) and roll.startswith("<!doctype html>"), f"{key}: the studio makes a roll ({str(roll)[:120]})"):
-                    rp = OUT / f"{key}_roll.html"; rp.write_text(roll)
-                    rr = subprocess.run([sys.executable, "-I", str(Path(__file__).parent / "test_roll.py"), str(rp), str(OUT / f"{key}_rolltest")], capture_output=True, text=True, timeout=600)
-                    need(rr.returncode == 0, f"{key}: the studio's roll passes test_roll.py ({rr.stdout[-300:]} {rr.stderr[-300:]})")
+                if ARGS.roll:
+                    for tid, o in js(sid, f"return {S}.plan().tracks.filter((t) => t.emitter.type === 'drums').map((t) => [t.id, t.emitter.kit ? 'replace' : 'add'])"):
+                        need(js(sid, f"return {S}.op([{{op: '{o}', path: '/tracks/@{tid}/emitter/kit', value: 'sampled'}}])"), f"{key}: {tid} takes the sampled kit for the roll")
+                    roll = js(sid, f"{S}.roll().then(arguments[0], (e) => arguments[0]('ERR ' + e))", asynch=True, timeout=600)
+                    if need(isinstance(roll, str) and roll.startswith("<!doctype html>"), f"{key}: the studio makes a roll ({str(roll)[:120]})"):
+                        rp = OUT / f"{key}_roll.html"; rp.write_text(roll)
+                        rr = subprocess.run([sys.executable, "-I", str(Path(__file__).parent / "test_roll.py"), str(rp), str(OUT / f"{key}_rolltest")], capture_output=True, text=True, timeout=600)
+                        need(rr.returncode == 0, f"{key}: the studio's roll passes test_roll.py ({rr.stdout[-300:]} {rr.stderr[-300:]})")
+                        try:
+                            rd = json.loads(rr.stdout)["results"]
+                            env = js(sid, f"{S}.offline(22050, 1000).then(arguments[0], (e) => arguments[0](String(e)))", asynch=True, timeout=600)
+                            import math
+                            db = 20 * math.log10(rd["heard"]["rms"] / math.sqrt(sum(x * x for x in env["env"]) / len(env["env"])))
+                            res[f"{key} roll"] = {"bytes": rd["bytes"], "db": db, "peak": rd["heard"]["peak"], "asked": rd["asked"]}
+                            need(abs(db) < 0.01 and abs(rd["heard"]["peak"] - env["peak"]) < 0.03, f"{key}: the roll sounds as the studio does ({db:.3f} dB, peak {rd['heard']['peak']:.3f} and {env['peak']:.3f})")
+                        except (KeyError, ValueError, TypeError) as x:
+                            need(False, f"{key}: the roll's measurements read ({x!r})")
                 # The Brewer's channels (Sound): a deck voice, brightness from the layer, pitch in 3 levels, pan spread.
                 t0 = js(sid, f"return {S}.state().tracks[0]")
                 tr0 = js(sid, f"return {S}.track('{t0}')")
@@ -315,15 +448,15 @@ try:
                 time.sleep(0.5)
                 need(js(sid, f"return [{S}.state().take, document.getElementById('take').options.length]") == before, f"{key}: a broken take file leaves the page as it was")
                 # a take from a newer format is refused in words, and the page stays as it was.
-                js(sid, "const dt = new DataTransfer(); dt.items.add(new File(['{\"schema\": \"sg-take/2\", \"made_with\": \"Topophone 9.0.0\"}'], 'newer.json')); const i = document.getElementById('importtake'); i.files = dt.files; i.dispatchEvent(new Event('change'));")
+                js(sid, "const dt = new DataTransfer(); dt.items.add(new File(['{\"schema\": \"sg-take/3\", \"made_with\": \"Topophone 9.0.0\"}'], 'newer.json')); const i = document.getElementById('importtake'); i.files = dt.files; i.dispatchEvent(new Event('change'));")
                 time.sleep(0.5)
                 msg = js(sid, "return document.getElementById('toast').textContent")
-                need("newer version" in msg and "Topophone 9.0.0" in msg and "sg-take/1" in msg, f"{key}: a newer take is refused in words ({msg})")
+                need("newer version" in msg and "Topophone 9.0.0" in msg and "sg-take/2" in msg, f"{key}: a newer take is refused in words ({msg})")
                 need(js(sid, f"return [{S}.state().take, document.getElementById('take').options.length]") == before, f"{key}: a newer take file leaves the page as it was")
                 need(js(sid, "return /^\\d+\\.\\d+\\.\\d+$/.test(document.getElementById('ver').textContent)"), f"{key}: the page shows its version")
                 # unloading the first layer leaves the next tracks' notes on their own lanes.
                 js(sid, f"{S}.toggle('{L}')")
-                lanes = js(sid, "return [...document.querySelectorAll('.track')].map((t) => t.querySelectorAll('.lane svg rect, .lane svg polygon').length)")
+                lanes = js(sid, "return [...document.querySelectorAll('.track')].map((t) => t.querySelectorAll('.lane svg rect, .lane svg polygon, .lane svg .hitmark').length)")
                 need(all(n > 0 for n in lanes), f"{key}: every loaded track draws its events after an unload ({lanes})")
                 js(sid, f"{S}.toggle('{L}')")
                 # M9 + H3: switch pack from the Map tab after playing, then play the new pack.
@@ -352,7 +485,7 @@ try:
         if dpr == 1:
             # keys answer anywhere, tracks reorder, the take's level, and
             # the Sources tab weaves any source in, each by data from the Sources index.
-            ids = [x["id"] for x in CAT["entries"] if any(p["kind"] == "take/1" for p in x.get("plans", []))]
+            ids = [x for x in TAKES if x in PACKS]
             idx = json.loads((WEB / "data/sources_index.json").read_text())
             for pk in ids:
                 call("POST", f"/session/{sid}/url", {"url": f"http://127.0.0.1:{PORT}/studio.html?pack={pk}"})
@@ -546,12 +679,25 @@ try:
                     nmv = js(sid, f"return {S}.plan().tracks.find((t) => t.id === '{ser}').name") or ser
                     if js(sid, f"return {S}.level().take") and js(sid, f"return {S}.pick({json.dumps(nmv + ' voice family')}, 'Struck')"):
                         rev1 = js(sid, f"return {S}.level().take")
-                        wait(sid, f"{S}.level().take !== {json.dumps(rev1)}", 60)
+                        # The measure of this edit, not one still running for an earlier edit.
+                        settled = wait(sid, f"{S}.level().take === {S}.state().take + '@' + {S}.state().rev", 60)
                         pk_out = js(sid, f"const d = arguments[arguments.length - 1]; {S}.offline(22050, 8).then((r) => d(r.peak), (e) => d('ERR ' + e));", asynch=True, timeout=120)
-                        need(js(sid, f"return {S}.level().take") != rev1 and isinstance(pk_out, float) and pk_out < 0.97, f"{pk}: a louder voice is measured again and stays under the ceiling ({rev1}, {pk_out})")
+                        need(settled and js(sid, f"return {S}.level().take") != rev1 and isinstance(pk_out, float) and pk_out < 0.97, f"{pk}: a louder voice is measured again and stays under the ceiling ({rev1}, {pk_out})")
                         print(f"{pk}: level after an edit checked, peak {pk_out}")
                     while js(sid, f"return {S}.plan()") != doc1:
                         js(sid, f"{S}.undo()")
+                    # Octave: the whole track down, then back as written, which removes the key.
+                    oct0 = js(sid, f"return {S}.plan()")
+                    js(sid, f"{S}.selectTrack('{ser}')"); js(sid, f"{S}.dock('sound')")
+                    nm = js(sid, f"return {S}.plan().tracks.find((t) => t.id === '{ser}').name") or ser
+                    moved = js(sid, f"return {S}.pick({json.dumps(nm + ' octave')}, '+1')")
+                    got = js(sid, f"return {S}.plan().tracks.find((t) => t.id === '{ser}').octave ?? null")
+                    need(moved and got == 1 and js(sid, f"return {S}.scoreEquals()"), f"{pk}: Octave +1 moves the track ({moved}, {got})")
+                    js(sid, f"{S}.pick({json.dumps(nm + ' octave')}, '0')")
+                    need(js(sid, f"return {S}.plan()") == oct0, f"{pk}: Octave 0 leaves no key behind")
+                    js(sid, f"{S}.undo()"); js(sid, f"{S}.undo()")
+                    need(js(sid, f"return {S}.plan()") == oct0, f"{pk}: Undo restores the take after Octave")
+                    print(f"{pk}: octave checked")
                     # no drop-down left in Sound; levels as chips that audition without an
                     # edit; the pitch top moves the top note; the pan arc writes spread and fixed.
                     need(js(sid, "return document.querySelectorAll('#ds-sound select').length") == 0, f"{pk}: no drop-down left in Sound")
@@ -899,11 +1045,17 @@ try:
                     if need(len(after) == before + 1 and js(sid, f"return {S}.scoreEquals()"), f"{pk}: {src['id']} woven in and laid down ({errs})"):
                         woven += 1
                     js(sid, f"{S}.undo()"); js(sid, f"{S}.undo()")
-                need(woven >= 1, f"{pk}: at least one source weaves in ({woven})")
+                # The Sources tab adds daily series to a daily clock. A pack on another clock offers its
+                # own variables in the catalogue instead.
+                if any(x.get("kind") == "time_series" for x in js(sid, f"return {S}.plan().shapers")[:1]):
+                    need(js(sid, "return document.querySelectorAll('.morebox .field button').length") >= 1, f"{pk}: the catalogue offers its source's other variables")
+                else:
+                    need(woven >= 1, f"{pk}: at least one source weaves in ({woven})")
                 print(f"{pk}: sources woven {woven}", file=sys.stderr)
         call("DELETE", f"/session/{sid}")
 finally:
     res["assert_failures"] = fails
+    (OUT / "timings.json").write_text(json.dumps(TIMES))
     (OUT / "results.json").write_text(json.dumps(res, indent=1, default=str))
     gd.terminate(); srv.terminate()
 print(json.dumps({"failures": fails}, indent=1))

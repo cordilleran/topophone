@@ -110,7 +110,7 @@ def granby_drums():
 
 def okanagan():
     return {
-        "schema": "sg-take/1", "id": "take_okanagan_starter", "title": "Okanagan WY2024, in layers (starter)", "origin": ORIGIN,
+        "schema": "sg-take/2", "id": "take_okanagan_starter", "title": "Okanagan WY2024, in layers (starter)", "origin": ORIGIN,
         "shapers": [daily("river", "okanagan", "discharge", ["08NM050", "08NM085"], 2024),
                     daily("lake", "okanagan", "level", ["08NM083"], 2024),
                     daily("air", "summerland", "tmean", ["112G8L1"], 2024, usual="year")],
@@ -142,7 +142,7 @@ def okanagan():
 def superior():
     regions = ["west", "nshore", "keweenaw", "royale", "thunder", "central", "northeast", "whitefish"]
     return {
-        "schema": "sg-take/1", "id": "take_superior_starter", "title": "Superior's ice year, in layers (starter)", "origin": ORIGIN,
+        "schema": "sg-take/2", "id": "take_superior_starter", "title": "Superior's ice year, in layers (starter)", "origin": ORIGIN,
         "shapers": [daily("ice", "superior", "ice", regions, 2026, start_month=11, usual="year"),
                     daily("lake", "superior", "ice", ["lake"], 2026, start_month=11, usual="year"),
                     daily("usual", "superior", "ice_median", ["lake"], 2026, start_month=11, usual="year"),
@@ -176,7 +176,43 @@ def superior():
     }
 
 
-for name, t in [("snow", snow()), ("granby", granby()), ("okanagan", okanagan()), ("superior", superior()), ("granby_drums", granby_drums())]:
+def godbout():
+    # A six-hour forecast step is one bar of 16 slots at 126 beats a minute. The counts (congas, log
+    # drums, glockenspiel, pizzicato) are the song's own rules, from take_godbout_counts.json.
+    c = json.loads((DATA / "take_godbout_counts.json").read_text())
+    keep = {"congas": "wind", "logs": "rain", "glock": "snow", "pizz": "wind_up"}
+    tracks = []
+    for t in c["tracks"]:
+        lid = keep[t["id"]]
+        tracks.append(renamed(t, f"fc.{lid}", lid) | {"layer": lid, "cap": None, "origin": ORIGIN})
+    beat = lambda i, d, s, **k: {"id": i, "drum": d, "steps": s, **k}  # noqa: E731
+    tracks += [
+        track("air", "Air temperature", "flute", {**series("air", bind("air", (0, 9), rnd=True), bind("air", (0.25, 0.55)), ring=2.0)}, layer="air", level=0.8),
+        track("sax", "Pressure", "bearsax", series("pressure", bind("pressure", (0, 7), rnd=True, flip=True), bind("pressure", (0.35, 0.7), flip=True), ring=3.0), layer="pressure", level=0.8, pan={"fixed": 0.2})
+        | {"octave": -2, "sampler": {"by": {"kind": "spread", "hits": {"fixed": 3}, "grid": 16}}},
+        # The sun is the pulse: it sets the accent and how many plain hits sound.
+        track("sun_kit", "Sun", "kit", {"type": "drums", "cell": {"per_step": 16}, "kit": "sampled", "rows": [
+            beat("kick", "kick", "X...x...X...x..."), beat("snare", "snare", "....x.......x..."), beat("hat", "hat", "..x.x.x...x.x.x.", pan=0.15)],
+            "accent": bind("sun_step", (-20, -5)), "chance": bind("sun_step", (0.1, 1.0)), "seed": 1}, layer="sun_step"),
+        # Rain or snow brings in the rest of the kit.
+        track("wet_kit", "Rain and snow", "kit", {"type": "drums", "cell": {"per_step": 16}, "kit": "sampled", "rows": [
+            beat("kick", "kick", "X...x.x.X...x..."), beat("snare", "snare", "....X.......X.x."), beat("ride", "ride", "x.x.x.x.x.x.x.x.", pan=-0.2, level_db=-6), beat("crash", "crash", "X...............", pan=0.3, level_db=-8)],
+            "accent": bind("wet_step", (-16, -4)), "seed": 2}, layer="wet_step", when={"field": "precip_step", "op": ">", "value": 0.1}),
+        track("cloud", "Cloud", "drone", {"type": "hold", "field": "cloud", "midi": 38, "level": bind("cloud", (0.02, 0.18)), "variants": [], "follow": True}, layer="cloud"),
+    ]
+    lay = lambda i, n, of, steps=(), loaded=True: {"id": i, "name": n, "of": of, "steps": list(steps), "loaded": loaded}  # noqa: E731
+    fc = dict(c["shapers"][0]); fc["fields"] = [*fc["fields"], {"id": "sun", "variable": "sw"}]
+    red = lambda i, f: {"op": "reduce", "id": i, "of": f"fc.{f}", "stat": "median"}  # noqa: E731
+    return c | {
+        "id": "take_godbout_starter", "title": "Godbout Outlook, in layers (starter)", "origin": ORIGIN, "shapers": [fc], "tracks": tracks,
+        "derive": [*c["derive"], red("sun_now", "sun"), red("precip_step", "precip"), red("cloud_now", "cloud")],
+        "layers": [lay("air", "Air temperature, a forecast", "fc.temp", [{"op": "fit"}]), lay("sun_step", "Sun, a forecast", "sun_now", [{"op": "fit"}]), lay("wet_step", "Rain and snow, a forecast", "precip_step", [{"op": "fit"}]),
+                   lay("wind", "Wind at 10 m, a forecast", "fc.wind"), lay("rain", "Rain, a forecast", "fc.rain"), lay("snow", "Snow, a forecast", "fc.snow"),
+                   lay("pressure", "Pressure, a forecast", "fc.pressure", [{"op": "fit"}]), lay("cloud", "Cloud, a forecast", "cloud_now", [{"op": "fit"}]), lay("wind_up", "Wind at 700 hPa, a forecast", "fc.wind_up", (), False)],
+    }
+
+
+for name, t in [("godbout", godbout()), ("snow", snow()), ("granby", granby()), ("okanagan", okanagan()), ("superior", superior()), ("granby_drums", granby_drums())]:
     body = json.dumps(t, indent=1, ensure_ascii=False) + "\n"
     fn = f"take_{name}.json" if name == "granby_drums" else f"take_{name}_starter.json"
     for d in (WEB, DATA):

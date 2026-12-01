@@ -1,0 +1,32 @@
+#!/bin/bash
+# The page checks, by how far the change reaches:
+#   scripts/check.sh quick [pack]   the sound, then one pack, about a minute and a half: after an edit to the page
+#   scripts/check.sh full           the sound, every pack and the bench: before a merge
+#                                   (the bench needs the sg binary: SG, or target/release/sg)
+#   scripts/check.sh release        full, with the roll export and the accessibility check: before a push
+# The Rust gates (fmt, clippy, tests, check_workbench.sh) take half a minute and always run apart
+# from these. Writes to out/check/. Exits non-zero on any failure.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+tier=${1:-quick}; O=out/check; mkdir -p "$O"
+run() { local n=$1; shift; if "$@" > "$O/$n.log" 2>&1; then echo "ok   $n"; else echo "FAIL $n ($O/$n.log)"; tail -5 "$O/$n.log"; return 1; fi; }
+run sound python3 -I scripts/test_sound.py "$O/sound"
+if [ "$tier" = quick ]; then run quick python3 -I scripts/test_studio.py "$O/quick" --packs "${2:-superior}"; exit; fi
+[ "$tier" = full ] || [ "$tier" = release ] || { sed -n 2,6p "$0"; exit 2; }
+SG=${SG:-target/release/sg}
+if [ ! -x "$SG" ]; then
+  if [ "$tier" = release ]; then echo "FAIL link (no sg binary: set SG, or run scripts/check_workbench.sh)"; exit 1; fi
+  echo "skip link (no sg binary: set SG, or run scripts/check_workbench.sh)"; SG=
+fi
+roll=(); [ "$tier" = release ] && roll=(--roll)
+pids=(); bad=0
+# Each job has its own process group, so a stopped run takes its browsers and servers with it.
+set -m; trap 'for p in "${pids[@]}"; do kill -- "-$p" 2>/dev/null || true; done' EXIT; trap 'exit 130' INT TERM
+# Grouped so each group takes about as long as the others.
+run workbench python3 -I scripts/test_workbench_page.py "$O/workbench" & pids+=($!)
+for g in snow granby-snow okanagan granby,superior; do run "studio-$g" python3 -I scripts/test_studio.py "$O/$g" --packs "$g" "${roll[@]}" & pids+=($!); done
+if [ -n "$SG" ]; then run link python3 -I scripts/test_link.py "$O/link" "$SG" & pids+=($!); fi
+for p in "${pids[@]}"; do wait "$p" || bad=1; done; pids=()
+run studio-godbout python3 -I scripts/test_studio.py "$O/godbout" --packs godbout "${roll[@]}" || bad=1
+if [ "$tier" = release ]; then run axe uv run -q --no-project --with playwright --with axe-playwright-python python scripts/axe_studio.py web "$O/axe.json" || bad=1; fi
+exit $bad

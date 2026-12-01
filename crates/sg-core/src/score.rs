@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 pub const SCHEMA: &str = "sg-score/3";
 /// A take's score: sg-score/3 plus the track table and each event's track.
-pub const SCHEMA_TAKE: &str = "sg-score/4";
+pub const SCHEMA_TAKE: &str = "sg-score/5";
 
 /// One take track as the score lists it, for the desk and the words.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -41,7 +41,7 @@ pub struct Note {
     pub bar: usize,
     /// The render spec's event kind (`course`, `bare`, `flow`).
     pub kind: String,
-    /// The take track that made it (sg-score/4).
+    /// The take track that made it (sg-score/5).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub track: Option<usize>,
     /// Brightness 0 to 1 (tier 1 `bright`): filter cutoff or timbre, as the engine reads it.
@@ -74,6 +74,10 @@ pub struct Drone {
     /// bars join into one run only when their sway is equal.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sway: Option<[f64; 3]>,
+    /// A sampler holds the drone shut here (level 0): the run goes on through it, so the sample is
+    /// not started again when it opens.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub shut: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -106,6 +110,9 @@ pub struct Hit {
     pub row: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub gain: Option<f64>,
+    /// Left out when the drum is drawn.
+    #[serde(skip_serializing_if = "crate::take::KitName::is_drawn")]
+    pub kit: crate::take::KitName,
 }
 
 /// One step on the clock: the label a listener hears ("1992", "2024-04-01"), each voice's value
@@ -148,11 +155,11 @@ pub struct Score {
     pub engine_version: &'static str,
     /// The piece's own block (Snow Course: spec, medians, ratios, pillow).
     pub piece: serde_json::Value,
-    /// A take's tracks (sg-score/4); empty for a piece plan.
+    /// A take's tracks (sg-score/5); empty for a piece plan.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub tracks: Vec<TrackInfo>,
     /// The voices the bars count and the panel lists (first, count), when a take fuses shapers
-    /// and the bars belong to one of them (sg-score/4); all voices when absent.
+    /// and the bars belong to one of them (sg-score/5); all voices when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bar_voices: Option<[usize; 2]>,
 }

@@ -10,7 +10,7 @@ another site cannot post into the link. A contract between our own surfaces, not
 boundary (as the command policy says of the caller).
 
   python3 -I scripts/bench.py --dir web --port 8841 --bind 127.0.0.1 --bind <tailnet ip>
-Endpoints: GET /link/state, POST /link/base, POST /link/append, GET /link/log?after=N&wait=S."""
+Endpoints: GET /link/state, POST /link/base, POST /link/hidden, POST /link/append, GET /link/log?after=N&wait=S."""
 import argparse, ipaddress, json, threading, time
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -28,16 +28,20 @@ class Link:
         self.cv = threading.Condition()
         self.base = None
         self.entries = []
+        self.hidden = False  # the page's Values hidden: an agent is off while it is on
         self.epoch = 0  # bumps on a new base, so a side knows to start again
 
     def state(self):
         with self.cv:
-            return {"schema": SCHEMA, "epoch": self.epoch, "base": self.base, "n": len(self.entries)}
+            return {"schema": SCHEMA, "epoch": self.epoch, "base": self.base, "hidden": self.hidden, "n": len(self.entries)}
 
     def set_base(self, b):
         if not isinstance(b.get("take"), str) or not isinstance(b.get("plan"), dict):
             raise ValueError("base needs take (a name) and plan (the take document)")
+        if not isinstance(b.get("hidden"), bool):
+            raise ValueError("a base says whether values are hidden: true or false")
         with self.cv:
+            self.hidden = b["hidden"]
             self.epoch += 1
             self.base = {"take": b["take"], "plan": b["plan"], "entry": b.get("entry"),
                          "by": b.get("by", "person"), "at": time.strftime("%Y-%m-%dT%H:%M:%S")}
@@ -45,12 +49,21 @@ class Link:
             self.cv.notify_all()
             return {"epoch": self.epoch}
 
+    def set_hidden(self, b):
+        if not isinstance(b.get("hidden"), bool):
+            raise ValueError("hidden is true or false")
+        with self.cv:
+            self.hidden = b["hidden"]
+            return {"hidden": self.hidden}
+
     def append(self, e):
         if e.get("kind") not in KINDS or e.get("by") not in BY:
             raise ValueError("an entry has kind op, undo or stop, and by person or agent")
         with self.cv:
             if self.base is None:
                 raise ValueError("no take is shared yet: the page sets the base first")
+            if self.hidden and e["by"] == "agent" and e["kind"] != "stop":
+                raise ValueError("values are hidden in the page: the agent is off until they are shown again")
             if len(self.entries) >= MAX_ENTRIES:
                 raise ValueError("the link is full; share the take again")
             if e["kind"] != "stop" and e.get("take") != self.base["take"]:
@@ -67,7 +80,7 @@ class Link:
         with self.cv:
             while len(self.entries) <= after and time.monotonic() < end:
                 self.cv.wait(end - time.monotonic())
-            return {"epoch": self.epoch, "entries": self.entries[after:]}
+            return {"epoch": self.epoch, "hidden": self.hidden, "entries": self.entries[after:]}
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -142,6 +155,8 @@ class Handler(SimpleHTTPRequestHandler):
                 raise ValueError("a JSON object")
             if u.path == "/link/base":
                 return self._json(200, self.link.set_base(body))
+            if u.path == "/link/hidden":
+                return self._json(200, self.link.set_hidden(body))
             if u.path == "/link/append":
                 return self._json(200, self.link.append(body))
         except ValueError as e:
