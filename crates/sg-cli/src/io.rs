@@ -219,10 +219,17 @@ pub fn read_json_source(path: &str) -> Result<(SourceDescriptor, Arrays), String
         let vals = v["arrays"][name]
             .as_array()
             .ok_or_else(|| format!("{path}: no array {name}"))?;
-        let xs: Vec<f64> = vals
+        let xs = vals
             .iter()
-            .map(|x| x.as_f64().unwrap_or(f64::NAN))
-            .collect();
+            .enumerate()
+            .map(|(i, x)| match x {
+                serde_json::Value::Null => Ok(f64::NAN),
+                // As the page reads it: only null is a gap.
+                _ => x
+                    .as_f64()
+                    .ok_or_else(|| format!("{path}: {name}[{i}] is neither a number nor null")),
+            })
+            .collect::<Result<Vec<f64>, String>>()?;
         arrays.insert(
             name.clone(),
             match vd.dtype {
@@ -232,4 +239,32 @@ pub fn read_json_source(path: &str) -> Result<(SourceDescriptor, Arrays), String
         );
     }
     Ok((desc, arrays))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn read(values: &str) -> Result<Arrays, String> {
+        let dir = std::env::temp_dir().join(format!("sg-io-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let p = dir.join(format!("{}.json", values.len()));
+        std::fs::write(&p, format!(r#"{{"schema":"sg-source-json/1","descriptor":{{"id":"a","kind":"t","dims":{{"time":3}},"variables":{{"v":{{"dims":["time"],"dtype":"f64","units":"m"}}}}}},"arrays":{{"v":{values}}}}}"#)).unwrap();
+        read_json_source(p.to_str().unwrap()).map(|r| r.1)
+    }
+
+    #[test]
+    fn a_bad_cell_is_refused_and_null_is_a_gap() {
+        let a = read("[1,null,3]").unwrap();
+        assert!(
+            matches!(&a["v"], ArrayData::F64(v) if v[0] == 1.0 && v[1].is_nan() && v[2] == 3.0)
+        );
+        for bad in [r#"[1,"NA",3]"#, "[1,true,30]", "[1,[2],300]", "[1,{},3000]"] {
+            let e = read(bad).unwrap_err();
+            assert!(
+                e.contains("v[1] is neither a number nor null"),
+                "{bad}: {e}"
+            );
+        }
+    }
 }

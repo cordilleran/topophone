@@ -1390,6 +1390,20 @@ fn takes_carry_their_version_and_a_newer_take_is_refused_in_words() {
     let mut back = s.run("plan.get", &json!({"name": "t5"})).unwrap();
     back["made_with"] = doc["made_with"].clone();
     assert_eq!(back, doc);
+    // So is one inside a project file; a newer one there is refused in the same words.
+    let mut saved = s.run("project.save", &json!({})).unwrap();
+    saved["plans"]["t5"]["schema"] = json!("sg-take/1");
+    let mut q = Session::new(Caller::Cli);
+    q.run("project.load", &json!({"project": saved.clone()}))
+        .unwrap();
+    let mut held = q.run("plan.get", &json!({"name": "t5"})).unwrap();
+    held["made_with"] = doc["made_with"].clone();
+    assert_eq!(held, doc);
+    saved["plans"]["t5"]["schema"] = json!(format!("sg-take/{}", sg_core::take::VERSION + 1));
+    let e = Session::new(Caller::Cli)
+        .run("project.load", &json!({"project": saved}))
+        .unwrap_err();
+    assert!(e.message.contains("newer version"), "{}", e.message);
     // Anything else is not a take.
     for bad in ["sg-take/x", "take/1", ""] {
         let mut d = doc.clone();

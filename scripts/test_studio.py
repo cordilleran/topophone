@@ -447,6 +447,22 @@ try:
                 js(sid, "const dt = new DataTransfer(); dt.items.add(new File(['{\"schema\": \"sg-take/1\", \"tracks\": [{\"kind\": \"bogus\"}]}'], 'bad.json')); const i = document.getElementById('importtake'); i.files = dt.files; i.dispatchEvent(new Event('change'));")
                 time.sleep(0.5)
                 need(js(sid, f"return [{S}.state().take, document.getElementById('take').options.length]") == before, f"{key}: a broken take file leaves the page as it was")
+                # so does this take with a variant, or a region, in a sound the page does not have.
+                # The sound is the only thing wrong, so only the check on sounds can refuse it.
+                for spot in ("e.variants = [{...(e.variants?.[0] || {id: 'v', when: {field: e.gate, op: '>=', value: 0}}), kind: 'bogus'}]", "t.regions = [{id: 'r', from: s.labels[0], to: s.labels[1], kind: 'bogus'}]"):
+                    js(sid, f"const p = JSON.parse(JSON.stringify({S}.plan())), t = p.tracks.find((x) => x.emitter.type === 'series'), e = t?.emitter, s = {{labels: {S}.score().bars.map((b) => b.label)}}; if (!t) return; {spot}; const dt = new DataTransfer(); dt.items.add(new File([JSON.stringify(p)], 'odd.json')); const i = document.getElementById('importtake'); i.files = dt.files; document.getElementById('toast').textContent = ''; i.dispatchEvent(new Event('change'));")
+                    time.sleep(0.5)
+                    if js(sid, f"return {S}.plan().tracks.some((x) => x.emitter.type === 'series')"):
+                        msg = js(sid, "return document.getElementById('toast').textContent")
+                        need("no sound bogus here" in msg, f"{key}: a variant or region in an unknown sound is refused in words ({msg})")
+                        need(js(sid, f"return [{S}.state().take, document.getElementById('take').options.length]") == before, f"{key}: that take file leaves the page as it was")
+                # a source's times are read in their own unit, and an unknown one is refused.
+                got = js(sid, """const done = arguments[arguments.length - 1]; import('./sources.js').then(({timeLabels: f}) => {
+                  const v = (units, calendar) => ({units, attributes: calendar ? {calendar} : {}}), or = (g) => { try { return g(); } catch (e) { return 'refused'; } };
+                  done([f(v('days since 2010-01-01'), [0, 59, 365]), f(v('hours since 2026-10-16 12:00:00'), [0, 6, 360]), f(v('minutes since 2020-01-01T00:00Z'), [0, 1440]),
+                    f(v('seconds since 2020-01-01 00:00:00'), [0, 30 * 60]), f(v('days since 2020-02-28'), [0, 1, 2]), f(v('days since 2020-01-01'), [0, 0.5]),
+                    ...['months since 2020-01-01', 'days since 2020-01-01 00:00 -7:00', 'days', 'constructor since 2020-01-01'].map((u) => or(() => f(v(u), [0, 1]))), or(() => f(v('days since 2020-01-01', 'noleap'), [0])), or(() => f(v('days since 2020-01-01'), [NaN]))]); }, (e) => done(String(e)));""", asynch=True)
+                need(got == [["2010-01-01", "2010-03-01", "2011-01-01"], ["2026-10-16T12:00Z", "2026-10-16T18:00Z", "2026-10-31T12:00Z"], ["2020-01-01", "2020-01-02"], ["2020-01-01T00:00Z", "2020-01-01T00:30Z"], ["2020-02-28", "2020-02-29", "2020-03-01"], ["2020-01-01T00:00Z", "2020-01-01T12:00Z"]] + ["refused"] * 6, f"{key}: times are read in their own unit ({got})")
                 # a take from a newer format is refused in words, and the page stays as it was.
                 js(sid, "const dt = new DataTransfer(); dt.items.add(new File(['{\"schema\": \"sg-take/3\", \"made_with\": \"Topophone 9.0.0\"}'], 'newer.json')); const i = document.getElementById('importtake'); i.files = dt.files; i.dispatchEvent(new Event('change'));")
                 time.sleep(0.5)

@@ -7,7 +7,7 @@ import initSg, { WasmSession, version as sgVersion } from "./pkg/sg_web.js";
 const TAKE_SCHEMA = "sg-take/2";
 const madeWith = () => `Topophone ${sgVersion()}`;
 import { Graph, Player, checkRender, assetsFor, levelFrom, loadAssets, renderDry, renderHeard, renderOffline, scoreKinds, wavFile } from "./engine_b.js";
-import { get, readSource, safeRel, stage } from "./sources.js";
+import { get, readSource, safeRel, stage, timeLabels } from "./sources.js";
 import { Guide } from "./guide.js";
 import { tellHidden } from "./link.js";
 import { PHONE } from "./phone_query.js";
@@ -2299,9 +2299,9 @@ async function drawSourceChart(src, v) {
   if (src.id !== SRC.sel || v.variable !== SRC.v) return;
   const tname = Object.keys(r.descriptor.variables).find((k) => r.descriptor.variables[k].dims?.length === 1), arr = r.arrays[v.variable], t = r.arrays[tname];
   if (!arr || !t) { $("srccap").textContent = `${v.variable} is not in the page's reading of this source; it is in the Sources file.`; return; }
-  const units = r.descriptor.variables[tname]?.units || "";
-  const origin = Date.parse(`${units.split(" since ")[1]?.trim().slice(0, 10)}T00:00:00Z`), DAY = 864e5;
-  const iso = (k) => new Date(origin + t[k] * DAY).toISOString().slice(0, 10);
+  let stamps;
+  try { stamps = timeLabels(r.descriptor.variables[tname], t); } catch (e) { $("srccap").textContent = `Not drawn: ${e.message}.`; return; }
+  const iso = (k) => stamps[k].slice(0, 10);
   const ck = clockOf(), daily = ck.year != null && ck.start_month != null; // a clock that steps through one year
   let [a, b] = daily ? yearSpan(ck) : [iso(0), iso(t.length - 1)];
   let k0 = 0, k1 = t.length - 1;
@@ -2311,7 +2311,7 @@ async function drawSourceChart(src, v) {
   const n = t.length, rows = r.descriptor.sites.map((_, i) => Array.from({ length: k1 - k0 + 1 }, (__, k) => { const x = arr[i * n + k0 + k]; return Number.isFinite(x) ? x : null; }));
   const fin = rows.flat().filter((x) => x != null);
   if (!fin.length) { $("srccap").textContent = `No ${v.variable} values from ${a} to ${b}.`; return; }
-  const labels = Array.from({ length: k1 - k0 + 1 }, (_, k) => iso(k0 + k));
+  const labels = stamps.slice(k0, k1 + 1);
   // Blind mode reaches the Sources chart too: no curve, only its extent in words.
   if (blind()) { svg.replaceChildren(); svg.setAttribute("aria-label", `${v.variable} from ${a} to ${b}: hidden while numbers are off`); $("srccap").textContent = `${v.variable} from ${a} to ${b}: hidden while numbers are off (H).`; return; }
   lineChart(svg, { labels, rows: rows.map((values, i) => ({ name: r.descriptor.sites[i].name, values })), units: `${v.variable} (${v.units})`, W: Math.round(svg.getBoundingClientRect().width) || 900, H: 220, blind: blind(), onStep: say });
@@ -2799,7 +2799,7 @@ async function checkPlan(plan, name) {
   // An older format is carried forward by the engine (plan.set).
   if (!fmt || Number(fmt[1]) < 1) throw new Error(`the file is not a take (${TAKE_SCHEMA})`);
   const kinds = new Set(Object.keys(RENDER.shared.kinds));
-  const odd = (plan.tracks || []).filter((t) => t?.emitter?.type !== "drums").flatMap((t) => [t.kind, ...(t.variants || []).map((v) => v.kind)]).find((k) => k != null && !kinds.has(k));
+  const odd = (plan.tracks || []).filter((t) => t?.emitter?.type !== "drums").flatMap((t) => [t?.kind, ...[t?.emitter?.variants, t?.regions].flatMap((v) => (Array.isArray(v) ? v : [])).map((v) => v?.kind)]).find((k) => k != null && !kinds.has(k));
   if (odd) throw new Error(`no sound ${String(odd).slice(0, 40)} here`);
   // A take that wove in other sources (the Sources tab) reads them from the Sources file.
   await loadSources();

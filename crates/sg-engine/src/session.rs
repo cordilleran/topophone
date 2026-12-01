@@ -1035,7 +1035,16 @@ impl Session {
                 Ok(json!({"name": self.project.name}))
             }
             "project.load" => {
-                let p: Project = body("project", pr("project"))?;
+                // Takes of an older format are carried forward, as plan.set does.
+                let mut doc = pr("project").clone();
+                if let Some(plans) = doc.get_mut("plans").and_then(Value::as_object_mut) {
+                    for pl in plans.values_mut() {
+                        if pl.get("kind").and_then(Value::as_str) == Some("take/1") {
+                            sg_core::take::upgrade(pl)?;
+                        }
+                    }
+                }
+                let p: Project = body("project", &doc)?;
                 if p.schema != project::SCHEMA {
                     return Err(Error::invalid(
                         "project.schema",

@@ -84,3 +84,17 @@ export function stage(sess, read) {
   }
   return JSON.parse(sess.add_source(JSON.stringify({ source: read.descriptor })));
 }
+
+// A time axis as labels: dates when every step is at midnight, otherwise to the minute, in UTC. A
+// unit or a calendar it does not know is refused, never read as days.
+const SECONDS = { day: 86400, d: 86400, hour: 3600, hr: 3600, h: 3600, minute: 60, min: 60, second: 1, sec: 1, s: 1 };
+export function timeLabels(v, t) {
+  const m = /^\s*([a-z]+)\s+since\s+(\d{4}-\d{2}-\d{2})(?:[T ]\s*(\d{2}):(\d{2})(?::(\d{2})(?:\.0+)?)?)?\s*(?:Z|UTC|\+00:?00)?\s*$/i.exec(v?.units || "");
+  const u = (m?.[1] || "").toLowerCase(), per = Object.hasOwn(SECONDS, u) ? SECONDS[u] : Object.hasOwn(SECONDS, u.slice(0, -1)) && u.endsWith("s") ? SECONDS[u.slice(0, -1)] : null;
+  if (!per) throw new Error(`the time unit "${String(v?.units || "").slice(0, 40)}" is not one the chart reads`);
+  const cal = String(v.attributes?.calendar || "standard").toLowerCase();
+  if (!["standard", "gregorian", "proleptic_gregorian"].includes(cal)) throw new Error(`the ${cal.slice(0, 20)} calendar is not one the chart reads`);
+  const o = Date.parse(`${m[2]}T${m[3] || "00"}:${m[4] || "00"}:${m[5] || "00"}Z`);
+  const iso = Array.from(t, (x) => { const d = new Date(Math.round((o + x * per * 1000) / 60000) * 60000); if (Number.isNaN(d.getTime())) throw new Error("a time step is not a date"); return d.toISOString(); });
+  return iso.every((d) => d.slice(11, 16) === "00:00") ? iso.map((d) => d.slice(0, 10)) : iso.map((d) => `${d.slice(0, 16)}Z`);
+}

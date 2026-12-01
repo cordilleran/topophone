@@ -2,6 +2,17 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follow [Semantic Versioning](https://semver.org/). Before 1.0, any release can change a format; each change is named here.
 
+## [0.2.3] - 2026-12-01
+
+No sound changed, and no format.
+
+### Fixed
+
+- The command line refuses a source file cell that is neither a number nor null, as the page does. It read one as a gap.
+- A project file that holds a take of an older format opens, with the take carried forward.
+- The studio refuses a take whose variant or region names a sound it does not have. It checked only the track's own sound.
+- The Sources tab reads a time axis in its own unit (days, hours, minutes or seconds) and refuses one it does not know. It read every unit as days. None of the sources it lists was affected.
+
 ## [0.2.2] - 2026-12-01
 
 No sound changed. The roll's layout is tested in headless Firefox, and its author has looked at it. It has not been tried with a screen reader by a person.
