@@ -46,6 +46,12 @@
      "url": "data/take_snow_starter.json"
     },
     {
+     "name": "take_snow_sleep",
+     "label": "Slow snow, for falling asleep",
+     "kind": "take/1",
+     "url": "data/take_snow_sleep.json"
+    },
+    {
      "name": "take_plan",
      "label": "Six courses, as a take",
      "kind": "take/1",

@@ -25,6 +25,7 @@ set -m; trap 'for p in "${pids[@]}"; do kill -- "-$p" 2>/dev/null || true; done'
 # Grouped so each group takes about as long as the others.
 run workbench python3 -I scripts/test_workbench_page.py "$O/workbench" & pids+=($!)
 for g in snow granby-snow okanagan granby,superior; do run "studio-$g" python3 -I scripts/test_studio.py "$O/$g" --packs "$g" "${roll[@]}" & pids+=($!); done
+run phone python3 -I scripts/test_phone.py "$O/phone" & pids+=($!)
 if [ -n "$SG" ]; then run link python3 -I scripts/test_link.py "$O/link" "$SG" & pids+=($!); fi
 for p in "${pids[@]}"; do wait "$p" || bad=1; done; pids=()
 run studio-godbout python3 -I scripts/test_studio.py "$O/godbout" --packs godbout "${roll[@]}" || bad=1

@@ -46,6 +46,7 @@ A layer has an `id`, a `name`, the field it is `of`, a list of `steps`, and `loa
 | `octave` | every note of a note track moved by -4 to 4 octaves, after the key, chord and variant; a note out of range is refused |
 | `strip` | `level`, `pan`, `mute`, `solo` |
 | `when` | emit only where this condition holds |
+| `cap` | a limit on how often notes sound: `min_gap_seconds`, `max_per_step`, and `per_voice` |
 | `layer` | the layer this track plays |
 | `sampler` | when a `series` or `hold` track plays, in place of every step; see "Samplers" |
 | `regions` | spans from one step label to another, each with its own mute, level, voice and harmony |
@@ -54,7 +55,11 @@ Pitched tracks name scale degrees, never MIDI notes. A change of key or mode mov
 
 ## Samplers
 
-A `sampler` has `by` (the moments) and `between` (`rest`, the default, or `hold`). At each moment each voice plays one note, with the pitch, loudness and brightness of the moment's own step; a step with no value, or where `when` fails, is silent. While a sampler is set, `count`, `sub_steps`, the walk, Carry and Follow are not read. With `rest` a note rings for `ring_slots` cells; with `hold` it lasts until the voice's next moment, a gap or a region's edge.
+A `sampler` has `by` (the moments) and `between` (`rest`, the default, or `hold`).
+
+- **At each moment** each voice plays one note, with the pitch, loudness and brightness of the moment's own step. A step with no value, or where `when` fails, is silent.
+- **Between moments,** `rest` lets a note ring for `ring_slots` cells. `hold` keeps it until the voice's next moment, a gap or a region's edge.
+- **Not read** while a sampler is set: `count`, `sub_steps`, the walk, Carry and Follow.
 
 | `by.kind` | Moments | Fields |
 |---|---|---|
@@ -68,11 +73,12 @@ On a `hold` track a sampler opens and shuts one held sound; the sample does not 
 
 An `every` or `event` cell is one step. The studio edits all five kinds.
 
+## Drum kits
+
 A drum track's `kit` is `drawn` (the default) or `sampled`. The drums `crash`, `ride`, `china` and `tom` need the sampled kit; `block` and `shaker` are drawn in both. A sampled hit picks one of three loudness layers, plays at the hit's own loudness, and is cut short when `decay` is under 0.15 s; from there it rings whole. In the score a sampled hit has `kit: "sampled"`.
 
 ## Versions
 
 `sg-take/2` (0.2) adds a slice's `below`, a track's `sampler` and `octave`, a drum track's `kit` and the shaper `time_series`, all optional. A `sg-take/1` take opens unchanged.
-
 
 Before 1.0, the take format makes no stability promise. The number in `schema` goes up with any change to the format. Each new number comes with a step that carries older takes forward, so a newer Topophone opens an older take. An older Topophone refuses a newer take and says which version made it.

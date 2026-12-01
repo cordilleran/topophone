@@ -46,7 +46,7 @@ Run from the repo root. `docs/dev/BUILDING.md` gives the tool versions.
 | Sound tests | `python3 -I scripts/test_sound.py out/sound` (needs Firefox and geckodriver; about 20 seconds) | `"failures": []` |
 | Page tests | `bash scripts/check.sh quick` after an edit, `full` before a merge (about 3 minutes), `release` before a push; the bench tests in both need the `sg` binary (`SG`, or `target/release/sg`) | every line starts with `ok` |
 | Workbench page tests | `python3 -I scripts/test_workbench_page.py out/workbench` (Firefox) | `"failures": []` |
-| Accessibility (axe) | `uv run --no-project --with playwright --with axe-playwright-python python scripts/axe_studio.py web out/axe.json` | `axe: 34 runs, 34 with no violation` |
+| Accessibility (axe) | `uv run --no-project --with playwright --with axe-playwright-python python scripts/axe_studio.py web out/axe.json` | `axe: 48 runs, 48 with no violation` |
 | Serve the page | `python3 -I scripts/bench.py --dir web --port 8841 --bind 127.0.0.1` | then open `http://127.0.0.1:8841/studio.html` |
 
 From a clean clone, run `cargo fetch --locked` once first: the commands above run offline. Run the page tests after the page build. They compare the page with the CLI output the build writes.

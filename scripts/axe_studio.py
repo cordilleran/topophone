@@ -40,6 +40,16 @@ with sync_playwright() as p:
                 key = f"{name}/{pk}/{st}"
                 out[key] = [{"id": x["id"], "impact": x["impact"], "n": len(x["nodes"]), "help": x["help"], "targets": [n["target"] for n in x["nodes"][:6]], "summary": x["nodes"][0].get("failureSummary", "")[:300]} for x in v]
                 print(key, [(x["id"], x["impact"], len(x["nodes"])) for x in v], flush=True); pg.close()
+        # The phone layout: each panel, and each view of Tracks.
+        for st, act in [("data", "#phnav [data-ph=data]"), ("tracks", "#phnav [data-ph=tracks]"), ("eda", "#phsub [data-sub=eda]"), ("drums", "#phsub [data-sub=drums]"), ("drones", "#phsub [data-sub=drones]"),
+                        ("sound", "#phnav [data-ph=sound]"), ("more", "#phnav [data-ph=more]")]:
+            pg = br.new_context(bypass_csp=True, viewport={"width": 360, "height": 700}).new_page()
+            pg.goto(f"{base}studio.html?pack=granby"); pg.wait_for_function(f"{S} && {S}.ready", timeout=60000); pg.wait_for_timeout(800)
+            pg.evaluate(f"document.querySelector('{act}').click()"); pg.evaluate("document.getElementById('listenbar').hidden = document.getElementById('listenold').hidden = false"); pg.wait_for_timeout(600)
+            v = axe.run(pg, options={"runOnly": {"type": "tag", "values": TAGS}}).response["violations"]
+            key = f"{name}/phone/{st}"
+            out[key] = [{"id": x["id"], "impact": x["impact"], "n": len(x["nodes"]), "help": x["help"], "targets": [n["target"] for n in x["nodes"][:6]], "summary": x["nodes"][0].get("failureSummary", "")[:300]} for x in v]
+            print(key, [(x["id"], x["impact"], len(x["nodes"])) for x in v], flush=True); pg.close()
         br.close()
 srv.shutdown()
 Path(outp).parent.mkdir(parents=True, exist_ok=True)

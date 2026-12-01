@@ -2,6 +2,24 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follow [Semantic Versioning](https://semver.org/). Before 1.0, any release can change a format; each change is named here.
 
+## [0.2.1] - 2026-12-01
+
+Listened to by the author: the phone's Listen, in Firefox on one Android phone, not systematically.
+
+### Added
+
+- A phone layout of the studio (a narrow or short touch screen): four panels, icons with tips, lanes that zoom, and Listen, which makes the take into a sound file and plays it with the screen off. The Map page, the Composer's preview and the roll are left out of it. The studio's policy lets it play sound it made itself (`media-src blob:`).
+- Drafts of the edited takes kept in the browser, the last eight of each pack. The studio opens on the newest; the others and the pack's takes are in the Take menu. Delete drafts is in the Composer.
+- A third take for Snow Course: Slow snow, for falling asleep.
+
+### Changed
+
+- The documentation is shorter and plainer. Getting started covers the phone, drafts and Listen. SECURITY says what to send and what happens next.
+
+### Fixed
+
+- The container in BUILDING writes files as you, not as root, so the page checks run on them afterwards.
+
 ## [0.2.0] - 2026-12-01
 
 Listened to by the author: the voices, a saved WAV (in VLC on headphones and in a podcast app on an Android phone) and a saved roll. Not a systematic listen, and by one person. The roll's chart axes need work.

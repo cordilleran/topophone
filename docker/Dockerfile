@@ -1,6 +1,6 @@
 # The build and test container: the pinned Rust toolchain, the wasm tools, Firefox and geckodriver.
 # docker build -t topophone-build docker/
-# docker run --rm -it -v "$PWD:/src" -w /src topophone-build bash
+# docker run --rm -it --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:/src" -w /src topophone-build bash
 FROM rust:1.99-bookworm
 ARG GECKO=0.37.1
 ARG GECKO_SHA=e815130ea95983e162ae91843b48d3a3ce991735635fce83a647afde21e09f7e

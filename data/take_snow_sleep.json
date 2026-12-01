@@ -1,0 +1,515 @@
+{
+ "bars": {
+  "baselines": "median",
+  "coverage": "ratio",
+  "summary": "basin",
+  "values": "snow.apr1_shown"
+ },
+ "clock": {
+  "lead_in_seconds": 1,
+  "play": [
+   "1949",
+   "2025"
+  ],
+  "step_seconds": 2
+ },
+ "derive": [
+  {
+   "id": "median",
+   "of": "snow.apr1",
+   "op": "baseline",
+   "over": "all",
+   "stat": "median"
+  },
+  {
+   "id": "ratio",
+   "of": "snow.apr1",
+   "on_zero": [
+    2,
+    0
+   ],
+   "op": "ratio",
+   "to": "median"
+  },
+  {
+   "id": "basin",
+   "of": "ratio",
+   "op": "reduce",
+   "stat": "median"
+  },
+  {
+   "id": "sounding",
+   "of": "ratio",
+   "op": "reduce",
+   "stat": "count"
+  }
+ ],
+ "exhibit": {
+  "pillow_apr1": "snow.pillow_apr1",
+  "ratio": "ratio"
+ },
+ "harmony": {
+  "root_midi": 50,
+  "scale": [
+   0,
+   2,
+   4,
+   7,
+   9
+  ]
+ },
+ "id": "take_snow_sleep",
+ "layers": [
+  {
+   "id": "share",
+   "loaded": true,
+   "name": "April 1 snow, share of the median",
+   "of": "ratio",
+   "steps": []
+  },
+  {
+   "id": "basin_share",
+   "loaded": true,
+   "name": "Basin, the courses' median share",
+   "of": "basin",
+   "steps": []
+  },
+  {
+   "id": "apr1_rank",
+   "loaded": true,
+   "name": "April 1 snow, by rank",
+   "of": "snow.apr1",
+   "steps": [
+    {
+     "op": "rank",
+     "over": "all"
+    }
+   ]
+  }
+ ],
+ "origin": {
+  "by": "studio S6 starter",
+  "pack": null,
+  "take": null
+ },
+ "schema": "sg-take/2",
+ "shapers": [
+  {
+   "derive": [],
+   "id": "snow",
+   "kind": "snow_course",
+   "record_first_year": 1929,
+   "record_last_year": 2025,
+   "source": "canswe",
+   "texture_station": "BCE-2E07P",
+   "time_variable": "time",
+   "variable": "snw",
+   "voices": [
+    {
+     "id": "2E01",
+     "name": "Monashee Pass",
+     "stations": [
+      "BCE-2E01"
+     ]
+    },
+    {
+     "id": "2E02",
+     "name": "Carmi",
+     "stations": [
+      "BCE-2E02"
+     ]
+    },
+    {
+     "id": "2E03",
+     "name": "Big White Mountain",
+     "stations": [
+      "BCE-2E03"
+     ]
+    },
+    {
+     "id": "2E04",
+     "name": "Trapping Creek Upper",
+     "stations": [
+      "BCE-2E04",
+      "BCE-2E04A"
+     ]
+    },
+    {
+     "id": "2E05",
+     "name": "Trapping Creek Lower",
+     "stations": [
+      "BCE-2E05"
+     ]
+    },
+    {
+     "id": "2E06",
+     "name": "Bluejoint Mountain",
+     "stations": [
+      "BCE-2E06"
+     ]
+    }
+   ],
+   "window_days": 15
+  }
+ ],
+ "title": "Slow snow, for falling asleep",
+ "tracks": [
+  {
+   "cap": null,
+   "emitter": {
+    "bright": {
+     "bind": {
+      "domain": [
+       0,
+       3.1366906474820144
+      ],
+      "field": "share",
+      "flip": false,
+      "range": [
+       0.2,
+       0.9
+      ],
+      "round": false
+     }
+    },
+    "count": {
+     "levels": {
+      "base": 1,
+      "edges": [
+       0.6,
+       0.85,
+       1.15,
+       1.4
+      ],
+      "field": "share"
+     }
+    },
+    "degree": {
+     "bind": {
+      "domain": [
+       0,
+       3.1366906474820144
+      ],
+      "field": "share",
+      "flip": false,
+      "range": [
+       0,
+       10
+      ],
+      "round": true
+     }
+    },
+    "gate": "share",
+    "register": {
+     "order": "elevation",
+     "spacing_degrees": 2
+    },
+    "ring_slots": 1.8,
+    "stagger": 1,
+    "sub_steps": 6,
+    "type": "series",
+    "variants": [
+     {
+      "base_degree_only": true,
+      "count": 1,
+      "id": "bare",
+      "kind": "bare",
+      "ring_slots": 1,
+      "semitones": -12,
+      "velocity": 0.4,
+      "when": {
+       "field": "snow.apr1",
+       "op": "<=",
+       "value": 0
+      }
+     }
+    ],
+    "velocity": {
+     "fixed": 0.55
+    },
+    "walk_down_when": {
+     "field": "share",
+     "op": "<",
+     "value": 1
+    }
+   },
+   "id": "courses",
+   "kind": "bass",
+   "layer": "share",
+   "name": "Snow courses",
+   "octave": -1,
+   "origin": {
+    "by": "lift",
+    "pack": "snow_course/1",
+    "take": null
+   },
+   "sampler": {
+    "by": {
+     "kind": "event",
+     "on": "peak"
+    }
+   },
+   "strip": {
+    "level": 0.75,
+    "mute": false,
+    "pan": {
+     "spread": {
+      "order": "lon",
+      "width": 0.8
+     }
+    },
+    "solo": false
+   },
+   "when": null
+  },
+  {
+   "cap": null,
+   "emitter": {
+    "bright": null,
+    "field": "basin_share",
+    "level": {
+     "fixed": 0.4
+    },
+    "midi": 38,
+    "sway": {
+     "depth": 0.8,
+     "steps": 64
+    },
+    "type": "hold",
+    "variants": [
+     {
+      "id": "low",
+      "level": null,
+      "midi": 35,
+      "when": {
+       "field": "basin_share",
+       "op": "<",
+       "value": 0.8
+      }
+     }
+    ]
+   },
+   "id": "drone",
+   "kind": "drone",
+   "layer": "basin_share",
+   "name": "Basin drone",
+   "origin": {
+    "by": "lift",
+    "pack": "snow_course/1",
+    "take": null
+   },
+   "strip": {
+    "level": 1.5,
+    "mute": false,
+    "pan": null,
+    "solo": false
+   },
+   "when": {
+    "field": "sounding",
+    "op": ">=",
+    "value": 3
+   }
+  },
+  {
+   "cap": null,
+   "emitter": {
+    "kernel": "pillow_texture",
+    "params": {
+     "curve": "snow.pillow",
+     "points": 48
+    },
+    "type": "kernel"
+   },
+   "id": "pillow",
+   "kind": "texture",
+   "name": "Snow pillow",
+   "origin": {
+    "by": "lift",
+    "pack": "snow_course/1",
+    "take": null
+   },
+   "strip": {
+    "level": 1,
+    "mute": false,
+    "pan": null,
+    "solo": false
+   },
+   "when": null
+  },
+  {
+   "cap": null,
+   "emitter": {
+    "bright": null,
+    "count": {
+     "fixed": 1
+    },
+    "degree": {
+     "bind": {
+      "domain": [
+       0,
+       3.1366906474820144
+      ],
+      "field": "share",
+      "flip": false,
+      "range": [
+       0,
+       8
+      ],
+      "round": true
+     }
+    },
+    "gate": "apr1_rank",
+    "glide": true,
+    "register": {
+     "order": "listed",
+     "spacing_degrees": 2
+    },
+    "ring_slots": 2.25,
+    "stagger": 0.6,
+    "sub_steps": 2,
+    "tie": true,
+    "type": "series",
+    "variants": [],
+    "velocity": {
+     "bind": {
+      "domain": [
+       0,
+       1
+      ],
+      "field": "apr1_rank",
+      "flip": false,
+      "range": [
+       0.2,
+       0.6
+      ],
+      "round": false
+     }
+    },
+    "walk_down_when": null
+   },
+   "id": "rank",
+   "kind": "pluck",
+   "layer": "apr1_rank",
+   "name": "April 1 snow, by rank",
+   "octave": -1,
+   "origin": {
+    "by": "studio S6 starter",
+    "pack": null,
+    "take": null
+   },
+   "sampler": {
+    "by": {
+     "kind": "event",
+     "on": "peak"
+    }
+   },
+   "strip": {
+    "level": 0.9,
+    "mute": false,
+    "pan": null,
+    "solo": false
+   },
+   "when": null
+  },
+  {
+   "cap": null,
+   "emitter": {
+    "cell": {
+     "per_step": 4
+    },
+    "kit": "sampled",
+    "rows": [
+     {
+      "drum": "kick",
+      "id": "kick",
+      "steps": "x...x...x...x..."
+     },
+     {
+      "drum": "shaker",
+      "id": "snare",
+      "steps": "x..............."
+     },
+     {
+      "drum": "hat",
+      "id": "hat",
+      "steps": ".xx............."
+     }
+    ],
+    "type": "drums"
+   },
+   "id": "drums1",
+   "kind": "kit",
+   "name": "Drums",
+   "strip": {
+    "level": 1,
+    "mute": false,
+    "pan": null,
+    "solo": false
+   },
+   "when": null
+  },
+  {
+   "cap": null,
+   "emitter": {
+    "bright": null,
+    "level": {
+     "fixed": 0.25
+    },
+    "midi": 38,
+    "sway": {
+     "depth": 0.8,
+     "steps": 64
+    },
+    "type": "hold",
+    "variants": []
+   },
+   "id": "bed_0",
+   "kind": "drone",
+   "name": "Drone bed, root",
+   "origin": {
+    "by": "studio drone bed",
+    "pack": null,
+    "take": null
+   },
+   "strip": {
+    "level": 1,
+    "mute": false,
+    "pan": null,
+    "solo": false
+   },
+   "when": null
+  },
+  {
+   "cap": null,
+   "emitter": {
+    "bright": null,
+    "level": {
+     "fixed": 0.25
+    },
+    "midi": 45,
+    "sway": {
+     "depth": 0.8,
+     "steps": 64
+    },
+    "type": "hold",
+    "variants": []
+   },
+   "id": "bed_7",
+   "kind": "drone",
+   "name": "Drone bed, fifth",
+   "origin": {
+    "by": "studio drone bed",
+    "pack": null,
+    "take": null
+   },
+   "strip": {
+    "level": 1,
+    "mute": false,
+    "pan": null,
+    "solo": false
+   },
+   "when": null
+  }
+ ],
+ "made_with": "Topophone 0.2.0"
+}

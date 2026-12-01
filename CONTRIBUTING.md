@@ -31,7 +31,6 @@ Contributions are licensed under the project's licences: Apache-2.0 for code, CC
 ## Releases (for the maintainer)
 
 1. All gates pass, `CHANGELOG.md` has the release section, and the workspace version in `Cargo.toml` is bumped.
-2. Tag `vX.Y.Z` and attach the built `web/pkg/`.
-3. Deploy the demo page from the tag.
+2. `bash scripts/check.sh release` passes, and the changelog says what was listened to.
 
 Everyone who takes part follows the [code of conduct](CODE_OF_CONDUCT.md).

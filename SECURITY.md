@@ -2,7 +2,13 @@
 
 ## Reporting
 
-Please report a vulnerability privately, through GitHub's "Report a vulnerability" button on this repository's Security tab. Do not open a public issue for it. This is a one-person project, so a reply can take some days.
+Please report a vulnerability privately: on this repository's **Security** tab, press **Report a vulnerability**. Do not open a public issue for it.
+
+Send what you can of these: the version or commit, where the fault is (page, bench, MCP server, roll, command line), the steps that show it, and what someone could do with it.
+
+One person maintains this project in spare time. A first reply can take some days. After that you hear whether it is confirmed, and when a fix is out. A fix goes into the newest version only. The advisory names you if you want it to.
+
+Out of scope: an agent or person who can already read your files, and a bench you expose to the internet yourself.
 
 ## The surface
 

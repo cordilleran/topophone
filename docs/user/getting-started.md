@@ -32,10 +32,18 @@ Build the page and serve it ([BUILDING](../dev/BUILDING.md)) and open `studio.ht
 
 ## Values hidden
 
-Press **H** to work by ear. The page then shows no value: no lines, no numbers and no list of the data's fields. (An agent joined to the page is off until you show the values again. It can only stop the sound.) The music keeps playing, and the words say only what is structure (labels, counts, how many sites report), to test understanding of the data before you read it.
+Press **H** to work by ear. The page then shows no value: no lines, no numbers and no list of the data's fields. The music keeps playing, and the words say only what is structure (labels, counts, how many sites report), to test understanding of the data before you read it.
+
+An agent joined to the page is off until you show the values again. It can only stop the sound.
 
 ## Save your work
 
 - **Save take (JSON)** saves the take: its layers, tracks and harmony. **Open a take** loads it again, on the same pack.
 - **Save roll (HTML)** saves one web page that plays the take on its own, with nothing to install or fetch. It shows the values and the words, so it is not made while values are hidden.
-- **Save sound (WAV)** saves what the take sounds like as a WAV file, at the level it plays with the volume at 100%. The credits are written in the file. Press it again to stop.
+- **Save sound (WAV)** saves what you hear as a WAV file, as loud as the page at full volume. The credits are written in the file. Press it again to stop.
+
+The page also keeps a draft of each take you edit, the last eight of each pack, and opens on the newest. Drafts stay in this browser. The **Take** menu lists them beside the pack's own takes. **Delete drafts** is in the Composer. To keep a take, save it.
+
+## On a phone
+
+A narrow or short touch screen gets its own layout, with four panels. **Listen** makes the take into a sound file and plays it, so it keeps going with the screen off. The Map page and the roll are left out.

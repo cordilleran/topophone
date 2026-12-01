@@ -651,11 +651,12 @@ export async function levelFrom(dry, render, hz, early = null) {
 // ceiling once over the whole, so no part's edge is in it. The take's length, then up to 4 s of ring.
 export const RING = 4;
 export async function renderHeard(score, assets, render, sampleRate, makeup, onPart = null, stop = null) {
-  const dry = await renderDry(score, assets, render, sampleRate, onPart, stop);
+  let dry = await renderDry(score, assets, render, sampleRate, onPart, stop);
   if (!dry) return null;
   const buf = await compressDry(dry, render, sampleRate, makeup);
+  dry = null; // a long take is large: one copy fewer from here, and the ceiling in place
   if (stop?.()) return null;
-  const out = [0, 1].map((c) => buf.getChannelData(c).map(ceiling)), n = out[0].length, body = Math.ceil(score.duration * sampleRate);
+  const out = [0, 1].map((c) => { const d = buf.getChannelData(c); for (let i = 0; i < d.length; i++) d[i] = ceiling(d[i]); return d; }), n = out[0].length, body = Math.ceil(score.duration * sampleRate);
   let end = n;
   while (end > body && Math.abs(out[0][end - 1]) < 1e-4 && Math.abs(out[1][end - 1]) < 1e-4) end--;
   const fade = Math.min(Math.round(0.25 * sampleRate), end - body);

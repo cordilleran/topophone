@@ -1,6 +1,6 @@
 # Building
 
-You need about 2 GB of disk and a network connection for the first `cargo fetch`. After that, every build and test runs offline.
+You need about 5 GB of disk with the container, or 2 GB without it, and a network connection for the first `cargo fetch`. After that, every build and test runs offline.
 
 ## With the container (recommended)
 
@@ -8,7 +8,7 @@ The container has the pinned tools: Rust 1.99, the `wasm32-unknown-unknown` targ
 
 ```sh
 docker build -t topophone-build docker/
-docker run --rm -it -v "$PWD:/src" -w /src topophone-build bash
+docker run --rm -it --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:/src" -w /src topophone-build bash
 ```
 
 Then, inside the container:
@@ -29,7 +29,7 @@ Open `http://127.0.0.1:8841/studio.html`. The bench never binds every interface 
 
 ## Without the container
 
-Install the same versions:
+Install the same versions, with a C compiler and linker:
 
 ```sh
 rustup toolchain install 1.99
@@ -51,7 +51,7 @@ The page tests also need Firefox and geckodriver on the `PATH`.
 | Output | Path | Committed? |
 |---|---|---|
 | Rust build | `target/` (or `$CARGO_TARGET_DIR`) | no |
-| The page's wasm | `web/pkg/` | no; attached to each release |
+| The page's wasm | `web/pkg/` | no |
 | The page's inputs and CLI scores | `web/data/` (the generated files) | no |
 | Scratch for the gates | `out/` (or `$SG_WORK`) | no |
 

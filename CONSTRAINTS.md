@@ -38,7 +38,7 @@ Each rule has a check. The **Enforced** table names the command and when it runs
 | Render spec | engine A rendered from `data/render.json` is byte-identical to the last render at the same seed; engine B's bar loudness correlates with A's (r ≥ 0.95); both readers refuse unknown keys and note kinds; `check_render.py` fails a non-finite, clipped or silent render | `scripts/render_a.py` then `cmp`; `scripts/check_render.py` | each render-spec or engine change |
 | Data parity | terrio equals xarray; shaping equals pandas | `scripts/check_q1_and_shape.py` | each read or shaping change |
 | Dependencies | licences and sources allowed; advisories only as in E1 | `cargo deny --offline check`, `cargo audit --no-fetch` | before a release |
-| Accessibility | keyboard path and values-hidden marking on every entry at DPR 1 and 2; zero critical or serious axe violations | `scripts/test_workbench_page.py`, `scripts/test_studio.py`; `scripts/axe_studio.py` (7 packs, 11 UI states, Chromium and Firefox) | each change to `web/`; axe before a release and after a style change |
+| Accessibility | keyboard path and values-hidden marking on every entry at DPR 1 and 2; zero critical or serious axe violations | `scripts/test_workbench_page.py`, `scripts/test_studio.py`; `scripts/axe_studio.py` (7 packs, 11 UI states and 7 of the phone layout, Chromium and Firefox) | each change to `web/`; axe before a release and after a style change |
 
 ## Engines A and B
 

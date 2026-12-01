@@ -10,6 +10,9 @@ import { Graph, Player, checkRender, assetsFor, levelFrom, loadAssets, renderDry
 import { get, readSource, safeRel, stage } from "./sources.js";
 import { Guide } from "./guide.js";
 import { tellHidden } from "./link.js";
+import { PHONE } from "./phone_query.js";
+import { awake, closeListening, keepAwake, listen, listening, pauseListening, stale } from "./background.js";
+import { MAX as DRAFTS_MAX, drafts, forget, keep, when } from "./draft.js";
 import { job, mountProgress, progress, reading } from "./progress.js";
 import { makeRoll } from "./roll.js";
 import { MON, closePopover, el, fmtAxis, glyph, histChart, lineChart, niceTicks, picker, popover, popoverOpen, roving, seriesColors, stepGrid, sv } from "./studio_ui.js";
@@ -190,7 +193,7 @@ function edit(ops, words) {
   try {
     const rev = cmd("take.log", { take: TAKE }).rev;
     cmd("take.op", { take: TAKE, rev, ops });
-    const ms = rebuild();
+    const ms = rebuild(); draftSoon(); stale(true);
     liveSwap(ms);
     renderAll();
     toast(PLAYER?.playing ? `${words}: rebuilt in ${Math.round(ms)} ms and swapped in; still playing.` : `${words}.`);
@@ -202,11 +205,28 @@ function edit(ops, words) {
     return false;
   }
 }
+// The draft of this take, written a moment after each edit and when the page is hidden.
+let DRAFT = { timer: null, base: "" };
+const SLOTS = new Map(); // take name -> its draft, as this page last wrote or opened it
+const DRAFT_PLANS = new Map(); // take name -> a draft not opened yet
+function saveDraft() {
+  clearTimeout(DRAFT.timer); DRAFT.timer = null;
+  if (!ENTRY || !DOC || !window.__studio.ready) return;
+  const text = JSON.stringify(DOC);
+  if (text === DRAFT.base) return;
+  const k = keep(ENTRY.id, { at: Date.now(), label: takeLabel(), made_with: madeWith(), plan: cmd("plan.get", { name: TAKE }) }, SLOTS.get(TAKE));
+  if (!k) return;
+  SLOTS.set(TAKE, k.slot); $("draftbox").hidden = false; DRAFT.base = text;
+  if (k.dropped) toast(`${DRAFTS_MAX} drafts of a pack are kept: the oldest was dropped.`, 8000);
+}
+// The open take's name in words, without the date a draft's menu entry leads with.
+function takeLabel() { const o = [...$("take").options].find((x) => x.value === TAKE); return o?.dataset.label || o?.textContent || TAKE; }
+function draftSoon() { clearTimeout(DRAFT.timer); DRAFT.timer = setTimeout(saveDraft, 400); }
 function undo() {
   try {
     const rev = cmd("take.log", { take: TAKE }).rev;
     cmd("take.undo", { take: TAKE, rev });
-    const ms = rebuild(); liveSwap(ms); renderAll(); toast("Undone.");
+    const ms = rebuild(); draftSoon(); stale(true); liveSwap(ms); renderAll(); toast("Undone.");
   } catch (e) { toast(`Nothing undone: ${e.message}`); }
 }
 const layerById = (id) => (DOC.layers || []).find((l) => l.id === id);
@@ -1756,6 +1776,10 @@ function renderTracks() {
     lv.addEventListener("change", () => edit([{ op: "replace", path: `/tracks/@${tr.id}/strip/level`, value: Number(lv.value) }], `${tr.name} level ${db(Number(lv.value))}`));
     const fader = el("span", { className: "fader" }, lv, el("span", { className: "unity", "aria-hidden": "true" }));
     ctl.append(el("div", { className: "ctlrow" }, ms("mute", "Mute"), ms("solo", "Solo"), fader, out));
+    if (PHONE.matches && tr.id === selTrack) {
+      const mv = (d, w) => { const b = el("button", { type: "button", className: `mv mv-${w}`, title: `Move this track ${w}`, textContent: w }); b.setAttribute("aria-label", `Move ${tr.name || tr.id} ${w}`); b.addEventListener("click", () => moveTrack(tr.id, d)); return b; };
+      ctl.firstChild.append(mv(-1, "up"), mv(1, "down"));
+    }
     const lane = el("div", { className: "lane" });
     measureLines(lane);
     const svg = sv("svg", { viewBox: "0 0 1000 62", preserveAspectRatio: "none", role: "img", "aria-label": `${tr.name || tr.id} over the take${heardTrack(tr) ? "" : ", silent"}` });
@@ -1994,7 +2018,7 @@ function renderHud(force) {
   $("hudrows").replaceChildren(...DOC.tracks.filter((t) => compiled.has(t.id)).map((tr) => {
     let v = null; try { v = medianRow(view(trackField(tr)))[i]; } catch (_) { /* hidden */ }
     const sw = el("span", { className: "sw" }); sw.style.background = trackColor(tr, DOC.tracks.indexOf(tr));
-    return el("div", { className: "hudrow" }, sw, el("span", { textContent: `${tr.name || tr.id}${heardTrack(tr) ? "" : " (silent)"}` }), el("span", { className: "v", textContent: blind() ? "" : tr.emitter.type === "drums" ? drumWords(SCORE.tracks.findIndex((x) => x.id === tr.id), i) : v == null ? "rest" : Math.abs(v) >= 100 ? v.toFixed(0) : v.toFixed(2) }));
+    return el("div", { className: `hudrow${tr.id === selTrack ? " sel" : ""}` }, sw, el("span", { textContent: `${tr.name || tr.id}${heardTrack(tr) ? "" : " (silent)"}` }), el("span", { className: "v", textContent: blind() ? "" : tr.emitter.type === "drums" ? drumWords(SCORE.tracks.findIndex((x) => x.id === tr.id), i) : v == null ? "rest" : Math.abs(v) >= 100 ? v.toFixed(0) : v.toFixed(2) }));
   }));
   if (explain) $("hudwords").textContent = cmd("score.describe", { plan: TAKE, bar: i }).words;
   if (!$("panel-map").hidden && !PLAYER?.playing) renderMap(false); // playing: frame() draws it
@@ -2408,7 +2432,8 @@ function makePlayer() {
   applyLoop();
   BEFORE = false; renderTransport();
 }
-function setPlay(on) { $("play").textContent = on ? "Pause" : "Play"; $("play").classList.toggle("on", on); }
+function setPlay(on) { $("play").textContent = on ? "Pause" : "Play"; $("play").classList.toggle("on", on); keepAwake(on); }
+document.addEventListener("visibilitychange", () => { saveDraft(); if (!document.hidden && PLAYER?.playing && CTX.state !== "running") CTX.resume().catch(() => {}); });
 async function togglePlay() {
   if (!SCORE) return;
   const gen = entryGen;
@@ -2423,7 +2448,7 @@ async function togglePlay() {
     else { GRAPH.setVolume(GRAPH.vol, FIRST_MAKEUP); LEVEL.settle = TAKE; measureLevel().catch((e) => diag.errors.push(`level: ${e.message}`)); }
   }
   if (PLAYER.playing) { PLAYER.stop(); idleT = PLAYER.offset; setPlay(false); renderHud(true); say(`Paused at ${SCORE.bars[barAt(idleT)].label}.`); }
-  else { PLAYER.start(); starts++; setPlay(true); }
+  else { pauseListening(); PLAYER.start(); starts++; setPlay(true); }
 }
 function seek(t) {
   if (PLAYER?.playing) { PLAYER.start(t); starts++; } else { idleT = t; if (PLAYER) PLAYER.offset = t; }
@@ -2437,6 +2462,8 @@ function frame() {
 // ---- Opening a pack ----------------------------------------------------------------------
 const takePlans = (e) => (e.plans || []).filter((p) => p.kind === "take/1");
 async function openEntry(entry) {
+  saveDraft(); // the pack being left
+  closeListening();
   const gen = ++entryGen;
   window.__studio.ready = false;
   const t = performance.now();
@@ -2457,17 +2484,37 @@ async function openEntry(entry) {
   $("take").replaceChildren(...plans.map((p) => new Option(p.label, p.name)));
   document.title = `${entry.title} · Studio`;
   await holdTake(plans[0].name);
+  listDrafts(entry);
   showPane(PANE);
   GUIDE.set(entry.tutorial);
   $("guidebtn").hidden = !GUIDE.has;
-  window.__studio.ready = true;
+  if (DRAFT_PLANS.size) await openDraft([...DRAFT_PLANS.keys()][0]);
+  if (gen === entryGen) window.__studio.ready = true;
+}
+// Drafts of this pack join the Take menu, and the newest opens.
+function listDrafts(entry) {
+  DRAFT_PLANS.clear(); SLOTS.clear();
+  drafts(entry.id).forEach((d, k) => { const name = `draft_${k + 1}`; const o = new Option(`Draft ${when(d.at)}: ${String(d.label).slice(0, 60)}`, name); o.dataset.label = String(d.label).slice(0, 60); DRAFT_PLANS.set(name, d); $("take").append(o); });
+  $("draftbox").hidden = !DRAFT_PLANS.size;
+}
+async function openDraft(name) {
+  const d = DRAFT_PLANS.get(name), back = TAKE, gen = entryGen;
+  try {
+    await openPlan(d.plan, name);
+    if (gen !== entryGen) return;
+    DRAFT_PLANS.delete(name);
+    SLOTS.set(name, d.slot); // edits go on from this draft; the others stay as they are
+    toast(`Draft from ${when(d.at)} opened. Earlier takes are in the Take menu.`, 8000);
+  } catch (e) { if (gen === entryGen) { $("take").value = back; toast(`The draft was not opened: ${e.message}`, 8000); } }
 }
 async function holdTake(name) {
+  saveDraft(); stale(true);
   const was = PLAYER?.playing, at = nowT();
   TAKE = name; $("take").value = name;
   MAP = null;
   rebuild();
   LOADED = structuredClone(SCORE); BEFORE = false;
+  DRAFT.base = JSON.stringify(DOC);
   // Before: the take as loaded, held under its own name, so the transport's event
   // indices come from the score being played.
   try { cmd("plan.set", { name: `${name}.before`, plan: { ...structuredClone(DOC), kind: "take/1" } }); } catch (e) { LOADED = null; diag.errors.push(`before: ${e.message}`); }
@@ -2524,7 +2571,9 @@ $("explain").addEventListener("click", () => { explain = !explain; $("explain").
 $("tfprev").addEventListener("click", () => { const l = layerById(selLayer); if (l) applyPreset(Math.max(0, presetOf(l)) - 1, -1); });
 $("tfnext").addEventListener("click", () => { const l = layerById(selLayer); if (l) applyPreset(presetOf(l) + 1); });
 
-$("take").addEventListener("change", () => holdTake($("take").value));
+$("take").addEventListener("change", () => { const v = $("take").value; return DRAFT_PLANS.has(v) ? openDraft(v) : holdTake(v); });
+$("draftdrop").addEventListener("click", () => { forget(ENTRY.id); for (const n of DRAFT_PLANS.keys()) [...$("take").options].find((o) => o.value === n)?.remove(); DRAFT_PLANS.clear(); SLOTS.clear(); $("draftbox").hidden = true; toast("Drafts of this pack deleted. The next edit starts a new one."); });
+window.addEventListener("pagehide", saveDraft);
 $("entry").addEventListener("change", () => openEntry(CAT.entries.find((e) => e.id === $("entry").value)).catch((e) => toast(`Could not open: ${e.message}`, 8000)));
 // The studio's keys answer wherever focus is, except while typing in a box or a list (
 // after the Guide or Values hidden, keys needed a click on the page first). On a button or a
@@ -2665,8 +2714,10 @@ $("exporttake").addEventListener("click", () => {
 // The take as heard, as a WAV file: the level the page plays it at with the volume at 100%. One at a
 // time; the button stops it while it runs.
 let WAV = null;
-async function wavBytes(stop, sr = 48000) {
+// Without a rate: the page's own, so no sample is decoded again, where that is a usual one.
+async function wavBytes(stop, sr = 0) {
   await ensureAudio();
+  sr ||= CTX.sampleRate <= 48000 ? CTX.sampleRate : 44100;
   for (let i = 0; i < 20 && LEVEL.take !== levelKey(); i++) { if (stop()) return null; await measureLevel(); }
   const score = SCORE, name = takeFileName(), makeup = LEVEL.makeup, up = job("Making the WAV");
   try {
@@ -2678,11 +2729,12 @@ async function wavBytes(stop, sr = 48000) {
 }
 $("exportwav").addEventListener("click", async () => {
   const b = $("exportwav");
-  if (WAV) { WAV.off = true; return; }
+  if (WAV) { if (WAV.listen) toast("Listen is making the sound: save it after that."); else WAV.off = true; return; }
+  if (!ENTRY || !SCORE) { toast("The pack is still opening."); return; }
   const me = (WAV = { off: false }), gen = entryGen;
   b.textContent = "Stop making the WAV";
   try {
-    const w = await wavBytes(() => me.off || gen !== entryGen);
+    const w = await wavBytes(() => me.off || gen !== entryGen, 48000);
     if (!w) toast("No WAV: stopped.");
     else {
       const a = el("a", { href: URL.createObjectURL(new Blob([w.bytes], { type: "audio/wav" })), download: `${w.name}.wav` });
@@ -2692,13 +2744,32 @@ $("exportwav").addEventListener("click", async () => {
   } catch (e) { toast(`No WAV: ${e.message}`, 8000); }
   WAV = null; b.textContent = "Save sound (WAV)";
 });
+// Listen: the take as a sound file, played with the screen off. A press while it is made stops it.
+$("listen").addEventListener("click", async () => {
+  const b = $("listen");
+  if (WAV) { if (WAV.listen) WAV.off = true; else toast("The WAV is being made: Listen after it."); return; }
+  if (!ENTRY || !SCORE) { toast("The pack is still opening."); return; }
+  const me = (WAV = { off: false, listen: true }), gen = entryGen, take = TAKE, was = JSON.stringify(DOC), meta = { title: takeLabel(), artist: ENTRY.title };
+  b.setAttribute("aria-pressed", "true"); toast("Making the sound: keep the screen on until it plays. Press again to stop.", 8000);
+  try {
+    if (PLAYER?.playing) await togglePlay(); // the render needs the whole phone, and one sound at a time
+    const w = await wavBytes(() => me.off || gen !== entryGen);
+    if (!w) toast("Stopped: nothing to listen to.");
+    else {
+      const on = await listen(w, meta, () => { if (PLAYER?.playing) togglePlay(); });
+      if (take !== TAKE || was !== JSON.stringify(DOC)) stale(true);
+      toast(on ? "Playing. The screen can go off." : "Ready: press Play in the Listen bar.", 8000);
+    }
+  } catch (e) { toast(`Nothing to listen to: ${e.message}`, 8000); }
+  WAV = null; b.setAttribute("aria-pressed", "false");
+});
 async function rollHtml() {
   if (blind()) throw new Error("a roll shows the values; show them first");
   await ensureAudio();
   for (let i = 0; i < 20 && LEVEL.take !== levelKey(); i++) await measureLevel();
   const words = SCORE.bars.map((_, i) => cmd("score.describe", { plan: TAKE, bar: i }).words);
   const legend = cmd("score.describe", { plan: TAKE, bar: 0 }).legend_lines || [];
-  const label = $("take").selectedOptions[0]?.textContent || TAKE;
+  const label = takeLabel();
   return makeRoll({ score: SCORE, words, legend, render: RENDER, take: cmd("plan.get", { name: TAKE }),
     meta: { makeup: LEVEL.makeup, title: ENTRY.title, lede: ENTRY.lede || "", version: label, credits: ENTRY.credits || "", made: `Made ${new Date().toISOString().slice(0, 10)} with ${madeWith()} from take ${TAKE}, revision ${cmd("take.log", { take: TAKE }).rev}.` } });
 }
@@ -2712,28 +2783,33 @@ $("exportroll").addEventListener("click", async () => {
   } catch (e) { toast(`No roll: ${e.message}`, 8000); }
   $("exportroll").disabled = false;
 });
+// A take from outside (a file or a draft): checked, then set under `name` in the session.
+async function checkPlan(plan, name) {
+  // Checked before anything on the page changes (13): a take document, every kind
+  // one this page renders, and a score the engine builds from this pack's sources.
+  if (!plan || typeof plan !== "object" || Array.isArray(plan)) throw new Error(`the file is not a take (${TAKE_SCHEMA})`);
+  const fmt = /^sg-take\/(\d+)$/.exec(String(plan.schema)), mine = Number(TAKE_SCHEMA.split("/")[1]);
+  if (fmt && Number(fmt[1]) > mine) throw new Error(`this take is ${plan.schema}, made by a newer version${plan.made_with ? ` (${String(plan.made_with).slice(0, 40)})` : ""}; this page is ${madeWith()} and reads ${TAKE_SCHEMA}`);
+  // An older format is carried forward by the engine (plan.set).
+  if (!fmt || Number(fmt[1]) < 1) throw new Error(`the file is not a take (${TAKE_SCHEMA})`);
+  const kinds = new Set(Object.keys(RENDER.shared.kinds));
+  const odd = (plan.tracks || []).filter((t) => t?.emitter?.type !== "drums").flatMap((t) => [t.kind, ...(t.variants || []).map((v) => v.kind)]).find((k) => k != null && !kinds.has(k));
+  if (odd) throw new Error(`no sound ${String(odd).slice(0, 40)} here`);
+  // A take that wove in other sources (the Sources tab) reads them from the Sources file.
+  await loadSources();
+  for (const sh of Array.isArray(plan.shapers) ? plan.shapers : []) { const src = srcById(sh?.source); if (src && !SRC.staged.has(src.id)) await stageSource(src); }
+  cmd("plan.set", { name, plan: { ...plan, kind: "take/1" } });
+  try { cmd("score.build", { plan: name }); } catch (e) { throw new Error(`it does not build with this pack (${e.message})`); }
+}
+async function openPlan(plan, name) { await checkPlan(plan, name); await holdTake(name); }
 $("importtake").addEventListener("change", async () => {
   const f = $("importtake").files[0]; if (!f) return;
   try {
     if (f.size > 4e6) throw new Error("a take file is under 4 MB");
     const plan = JSON.parse(await f.text());
-    // Checked before anything on the page changes (13): a take document, every kind
-    // one this page renders, and a score the engine builds from this pack's sources.
-    if (!plan || typeof plan !== "object" || Array.isArray(plan)) throw new Error(`the file is not a take (${TAKE_SCHEMA})`);
-    const fmt = /^sg-take\/(\d+)$/.exec(String(plan.schema)), mine = Number(TAKE_SCHEMA.split("/")[1]);
-    if (fmt && Number(fmt[1]) > mine) throw new Error(`this take is ${plan.schema}, made by a newer version${plan.made_with ? ` (${String(plan.made_with).slice(0, 40)})` : ""}; this page is ${madeWith()} and reads ${TAKE_SCHEMA}`);
-    // An older format is carried forward by the engine (plan.set).
-    if (!fmt || Number(fmt[1]) < 1) throw new Error(`the file is not a take (${TAKE_SCHEMA})`);
-    const kinds = new Set(Object.keys(RENDER.shared.kinds));
-    const odd = (plan.tracks || []).filter((t) => t?.emitter?.type !== "drums").flatMap((t) => [t.kind, ...(t.variants || []).map((v) => v.kind)]).find((k) => k != null && !kinds.has(k));
-    if (odd) throw new Error(`no sound ${String(odd).slice(0, 40)} here`);
-    const base = `t${String(plan.id || "take").replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 40)}_opened`, taken = new Set([...$("take").options].map((o) => o.value));
+    const base = `t${String(plan?.id || "take").replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 40)}_opened`, taken = new Set([...$("take").options].map((o) => o.value));
     let name = base; for (let k = 2; taken.has(name); k++) name = `${base}_${k}`;
-    // A take that wove in other sources (the Sources tab) reads them from the Sources file.
-    await loadSources();
-    for (const sh of Array.isArray(plan.shapers) ? plan.shapers : []) { const src = srcById(sh?.source); if (src && !SRC.staged.has(src.id)) await stageSource(src); }
-    cmd("plan.set", { name, plan: { ...plan, kind: "take/1" } });
-    try { cmd("score.build", { plan: name }); } catch (e) { throw new Error(`it does not build with this pack (${e.message})`); }
+    await checkPlan(plan, name);
     const title = String(f.name.replace(/\.json$/i, "") || plan.title || name).replace(/[\u0000-\u001f\u007f]/g, " ").slice(0, 80);
     $("take").append(new Option(`Opened: ${title}`, name));
     await holdTake(name);
@@ -2743,9 +2819,16 @@ $("importtake").addEventListener("change", async () => {
   $("importtake").value = "";
 });
 
+PHONE.addEventListener("change", () => { if (DOC && SCORE) { renderTracks(); renderHud(true); } });
+// Keep the screen on while playing: offered where the browser allows it.
+$("awakebox").hidden = !awake.can(); $("awake").checked = awake.on;
+$("awake").addEventListener("change", () => awake.set($("awake").checked));
+
 // ---- Test hooks (headless) ---------------------------------------------------------------
 window.__studio = {
   measure: () => MEASURE,
+  listening,
+  pageTake: () => JSON.stringify(DOC),
   ready: false, diag,
   state: () => ({ entry: ENTRY?.id, take: TAKE, rev: cmd("take.log", { take: TAKE }).rev, playing: !!PLAYER?.playing, now: nowT(), starts, loop: loopOn ? [loopA, loopB] : null,
     layers: (DOC.layers || []).map((l) => ({ id: l.id, loaded: l.loaded, preset: presetOf(l) >= 0 ? PRESETS[presetOf(l)].name : null })),

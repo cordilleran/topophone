@@ -30,7 +30,10 @@ flowchart LR
 4. **One Session for every surface.** The CLI, the page and an agent over MCP call the same commands. Rust fixes the caller, so no argument can raise what a caller may do.
 5. **The same output on every target.** Serialized maps are ordered (`BTreeMap`), and non-finite numbers are refused. Results of transcendental functions are rounded before they leave the engine, because native and wasm maths libraries can differ in the last bit. The page tests compare the page's score with the CLI's on every pack.
 6. **The page names no piece.** The page code holds no pack, source, variable or shaper names. The catalogue and the take carry them, so a new pack needs no page code.
-7. **Values hidden is kept by the engine for words, charts and field reads.** With disclosure mode `blind` (shown as "Values hidden"), `take.fields` refuses, charts carry no values, and the words carry only labels, counts and coverage. An agent is off while it is on: the Session answers the `Mcp` caller only for `commands`, and with one fixed refusal for everything else. Both pages tell the bench (`POST /link/hidden`), and `sg mcp --bench` reads the setting before and after each call, so a reply made just before is not sent. A bench that does not report the setting is refused. The page itself still needs the values to play: `score.build`, `plan.get`, `take.log` and `project.save` answer the page and the command line as before. `sg mcp` without `--bench` follows no page.
+7. **Values hidden is kept by the engine for words, charts and field reads.** In the code it is the disclosure mode `blind`.
+   - **What it hides.** `take.fields` refuses, charts carry no values, and the words carry only labels, counts and coverage.
+   - **An agent is off.** The Session answers the `Mcp` caller only for `commands`, and refuses the rest with one fixed message. Both pages tell the bench (`POST /link/hidden`). `sg mcp --bench` reads the setting before and after each call, so a reply made just before is not sent. It refuses a bench that does not report the setting. `sg mcp` without `--bench` follows no page.
+   - **What it does not hide.** The page needs the values to play, so `score.build`, `plan.get`, `take.log` and `project.save` answer the page and the command line as before.
 8. **Data is input, not instructions.** Takes, sources and credits are parsed and validated. Every take type refuses unknown fields.
 
 ## Crates
@@ -56,7 +59,7 @@ Before 1.0, no format promises stability. A format's number goes up with any cha
 | Render spec | `sg-render/1` | none yet |
 | Chart | `sg-chart/1` | none: an internal format |
 | Project file | `sgw-project/1` | none yet |
-| Roll | one HTML file | a finished export: it plays everything the page plays, at the level the page measured (one made by `scripts/roll.py` measures itself on the first play). It carries only the samples it uses. It keeps playing, but it cannot be opened again as a take |
+| Roll | one HTML file | it keeps playing, but it cannot be opened again as a take. It plays everything the page plays, at the level the page measured (one made by `scripts/roll.py` measures itself on the first play), and carries only the samples it uses |
 | Sources file | a GeoPackage (`stations`, `sources`, `variables`, `observations`, `build`) | none yet |
 
 ## Inside the transforms

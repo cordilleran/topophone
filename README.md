@@ -6,7 +6,7 @@
 
 [Start](#start) · [Roadmap](ROADMAP.md) · [For developers and agents](AGENTS.md)
 
-Topophone is a studio for data sonification. Pick a starter pack (a snow course, a river, a lake's ice, a forecast), hear it play, and walk its tutorial. Then change how the data becomes sound, and hear the difference. It uses open data and open code, with a Rust and WebAssembly engine. There is no account and no server.
+Topophone is a studio for data sonification. Pick a starter pack (a snow course, a river, a lake's ice, a forecast), hear it play, and walk its tutorial. Then change how the data becomes sound, and hear the difference. It uses open data and open code. The engine is Rust, compiled to WebAssembly. There is no account and no server.
 
 ## Why
 
@@ -35,24 +35,26 @@ So this is a place to see and change every step between a measurement and a note
 
 ## What it does
 
-- **Takes.** A take is a JSON document that says how data becomes sound: which sources, which transforms (Fit, Rank, Slice, Usual, Smooth, Diff, Crowd, Measure), which tracks (notes, drones, textures, drums) and which harmony. Every edit in the studio is an edit to the take, with undo.
+- **Takes.** A take is a JSON document that says how data becomes sound: its sources, transforms, tracks (notes, drones, textures, drums) and harmony. Every edit in the studio is an edit to the take, and can be undone.
 - **Out of the page.** Save a take (JSON), what it sounds like (WAV), or a roll: one HTML file that plays the take from disk.
-- **Honest by construction.** Gaps stay gaps: a missing day is a rest, never a filled value. A check on every build makes sure that fewer sites reporting does not sound like lower values.
-- **The same engine everywhere.** The page, the `sg` command line and an agent over MCP run the same Rust engine, and the tests check that the page and the command line give the same score.
+- **Gaps stay gaps.** A missing day is a rest, never a filled value. A check on every build tests that fewer sites reporting does not sound like lower values.
+- **One engine.** The page, the `sg` command line and an agent (over MCP) run the same Rust code. Tests check that the page and the command line give the same score.
 - **Local only.** The page loads only its own files. It sends nothing anywhere.
 
 ## Known limits
 
-- Tested in Firefox (headless, at two pixel densities), and used by its author in Firefox and Edge on a desktop. Chrome on one Android phone has been tried by its author: it plays, and the layout is awkward there. Other browsers, phones and tablets are not tested yet.
-- Keyboard paths and screen-reader labels are tested on every pack. An automated accessibility check runs before each release. Sessions with low-vision and musician listeners are planned, not done, so this release makes no accessibility claim beyond its tests.
+- Tested in Firefox (headless, at two pixel densities), and used by its author in Firefox and Edge on a desktop. The phone layout is tested in headless Firefox at four sizes and used by its author in Firefox on one Android phone, where Listen plays with the screen off. Other browsers, phones and tablets are not tested yet. Drafts stay in the browser that made them (the last eight of each pack).
+- Keyboard paths and screen-reader labels are tested on every pack, and an automated accessibility check runs before each release. Listening sessions with low-vision people and musicians are planned, not done. Beyond those tests, nothing is claimed about accessibility.
 - The offline WAV render (engine A) needs a sampler that is not in this repository. It also does not yet play drum hits, breathing drones or the synth voices that the page plays.
-- Values hidden is for working by ear at the screen. The page shows no value, but the score it plays from still holds them. An agent joined to the page through the bench is off while it is on: it gets no reply about the take or the data and can only stop the sound. An agent run on its own (`sg mcp` with no `--bench`) does not see the page's setting, and an agent that can read your files can read the data. The bench holds one setting, so with two pages open the last change counts.
+- Values hidden is for working by ear. The page shows no value, but the score it plays still holds them. While it is on, an agent joined to the page through the bench (the local server) is off: it can list its commands and stop the sound, nothing else. It does not stop an agent run on its own (`sg mcp` with no `--bench`), or one that can read your files. The bench holds one setting, so with two pages open the last change counts.
 - The snow pack downloads about 17 MB, because it reads netCDF through terrio. The other packs download about 2.5 MB, and about 1 MB more when a take uses the sampled drum kit.
 - No format is stable before 1.0. A newer version reads takes made by an older one, and an older version refuses newer takes with a message.
 
 ## How it was built
 
-Topophone is built by a planner and geographer working with AI coding agents (Claude Code, with other models as reviewers). On GitHub, every change runs the Rust format, lints and tests, byte-exact golden scores, and a check that the page code names no piece of data. Before a merge, the maintainer's machine also runs the page against the command line on every pack, headless page tests, and checks on the sound the page renders. `CONSTRAINTS.md` lists them. Checks measure sound; they do not hear it. A person listens as the work goes, and many sounds here are still experiments. The changelog says what has not been listened to yet.
+Topophone is built by a planner and geographer working with AI coding agents (Claude Code, with other models as reviewers). On GitHub, every change runs the Rust checks and tests, and compares scores byte for byte with saved ones. Before a merge, the maintainer's machine also tests the pages in a browser, the page against the command line on every pack, and the sound the page renders. `CONSTRAINTS.md` lists the checks.
+
+Checks measure sound; they do not hear it. A person listens as the work goes, and many sounds here are still experiments. The changelog says what was listened to, and by whom.
 
 ## Licences
 

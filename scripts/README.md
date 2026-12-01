@@ -39,6 +39,7 @@ All Python runs with `python3 -I`. The data scripts need a geospatial environmen
 | `check.sh` | The page checks in three tiers: quick, full, release. |
 | `test_sound.py` | What engine B renders and schedules, against the score. |
 | `test_studio.py`, `test_workbench_page.py` | The pages in headless Firefox, against the CLI. |
+| `test_phone.py` | The studio at phone sizes, in a frame in desktop Firefox: widths, panels, lanes. Not a real phone. |
 | `test_link.py`, `test_roll.py` | The live link end to end; a roll opened from disk. |
 | `mcp_clock_probe.py` | Times an external clock driving RustGIS's map over MCP. |
 

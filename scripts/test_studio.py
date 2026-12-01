@@ -590,6 +590,7 @@ try:
                     # A sampled voice outside the core: picked, it loads and sounds (once, the first pack).
                     if not LAZY_DONE:
                         LAZY_DONE.append(pk)
+                        js(sid, "performance.setResourceTimingBufferSize(4000)")  # the browser keeps 250 by default, and this pack fills it
                         need(js(sid, f"return {S}.pick({json.dumps(who + ' voice family')}, 'Held')") or js(sid, f"return {S}.track('{ser}').kind") in ("sine", "pad", "violins"), f"{pk}: the Held tile is there")
                         need(js(sid, f"return {S}.pick({json.dumps(who + ' voice')}, 'Violins')"), f"{pk}: Violins is a voice to pick")
                         r = js(sid, f"const done = arguments[arguments.length - 1]; {S}.offline(22050, 8, false).then(done, (e) => done({{err: String(e)}}));", asynch=True, timeout=600)

@@ -407,3 +407,5 @@ body.dockwide .sound > .who, body.dockwide .sound > .full { grid-column: 1 / -1;
   .panels > * { min-height: 0; overflow: auto; }
   .panels > .studio, .panels > .composer { overflow: hidden; }
 }
+/* Shown by phone.css alone. */
+.phonly { display: none; }

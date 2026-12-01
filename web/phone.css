@@ -1,0 +1,138 @@
+/* The studio on a phone. studio.html loads this only on a narrow or short touch screen (its media
+   attribute, the same query as phone.js), so nothing here reaches the desktop page. One panel shows
+   at a time: body[data-ph] says which. */
+:root { --hit: 34px; --head-w: 100%; }
+html, body { height: 100%; }
+body { height: 100dvh; min-height: 0; overflow: hidden; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+.panels { overflow: hidden auto; }
+/* The header, three rows: what is open; transport; volume, Values hidden, Guide. */
+.top { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 4px 6px; padding: 6px 10px; align-items: center; }
+.toprow { display: contents; }
+.top .tabs, .top .grow, .top #rev, .top #ver, .top .meter { display: none; }
+.top > .toprow > * { min-width: 0; }
+.brand { grid-area: 1 / 1 / 2 / 5; }
+.top .pick { grid-row: 1; font-size: 0; }
+.top .pick select { width: 100%; max-width: none; height: var(--hit); font-size: 13px; padding: 4px; }
+.toprow .pick:nth-of-type(1) { grid-column: 5 / 9; }
+.toprow .pick:nth-of-type(2) { grid-column: 9 / 13; }
+#play { grid-area: 2 / 1 / 3 / 5; height: var(--hit); min-width: 0; padding: 0; }
+#loop { grid-area: 2 / 5 / 3 / 8; height: var(--hit); max-width: none; padding: 0 4px; }
+#undo { grid-area: 2 / 8 / 3 / 10; height: var(--hit); padding: 0; }
+#now { grid-area: 2 / 10 / 3 / 13; min-width: 0; font-size: 12px; line-height: 1.25; white-space: normal; overflow-wrap: anywhere; }
+.top .vol { grid-area: 3 / 1 / 4 / 5; display: flex; align-items: center; }
+.top .vol input { flex: 1; min-width: 0; width: 100%; height: var(--hit); }
+#listen.phonly { grid-area: 3 / 9 / 4 / 11; display: block; height: var(--hit); padding: 0; }
+.top .check { grid-area: 3 / 5 / 4 / 9; font-size: 12px; white-space: nowrap; min-height: var(--hit); display: flex; align-items: center; gap: 4px; }
+#guidebtn { grid-area: 3 / 11 / 4 / 13; height: var(--hit); padding: 0; }
+/* Pace, measures, key and Before belong to the Tracks panel. */
+#transport-extra { grid-area: 4 / 1 / 5 / 13; display: none; flex-wrap: nowrap; gap: 8px; overflow-x: auto; scrollbar-width: none; }
+#transport-extra > * { flex: none; }
+[data-ph="tracks"] #transport-extra { display: flex; }
+#transport-extra button { min-height: 30px; }
+#transport-extra > button { min-width: 36px; }
+/* One panel. */
+.studio, .composer { flex-direction: column; min-height: 0; flex: none; }
+.left, .right, .centre { width: 100%; max-width: none; min-width: 0; resize: none; overflow: visible; border: 0; flex: none; padding: 0 12px 16px; }
+body.dockwide .right { width: 100%; }
+#dockwide, .track .grip { display: none; }
+[data-ph="data"] #panel-studio > :not(.left), [data-ph="tracks"] #panel-studio > :not(.centre), [data-ph="sound"] #panel-studio > :not(.right) { display: none; }
+#panel-composer > .centre, #blocks, #panel-composer .left > h2:first-child, #rollbox { display: none; }
+#panel-composer .row { flex-wrap: wrap; gap: 8px; }
+#panel-composer button { min-height: 36px; }
+#panel-sources { overflow-x: clip; }
+#srcstations { overflow-x: auto; }
+svg { max-width: 100%; }
+/* Lanes: the strip above, the lane below at full width. */
+.track { flex-direction: column; align-items: stretch; gap: 4px; }
+.track .ctl { width: 100%; }
+.track .lane { width: 100%; flex: none; }
+.track .tname { min-height: 30px; }
+.track .ms { width: 34px; height: 30px; }
+.track .vchip { min-height: 28px; max-width: 45%; }
+.ruler { margin-left: 0; }
+.chordrow { flex-direction: column; gap: 4px; }
+.chordrow > * { min-width: 0; width: 100%; }
+.chordhead { width: 100%; }
+.chordhead button { width: 32px; height: 28px; }
+.chordrow .chords { flex: none; height: 40px; }
+.loopset { margin-left: 0; flex-direction: column; gap: 6px; }
+.loopset label { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.loopset input { width: 100%; height: 32px; }
+#window { align-self: flex-start; }
+.hud { height: auto; min-height: var(--hud-h); flex-wrap: wrap; }
+.hudtop { width: 100%; justify-content: space-between; }
+.hudrow:not(.sel) { display: none; }
+#hudrows { flex: 1 1 auto; }
+.lanes { overflow-x: auto; scrollbar-width: thin; }
+.lanes > * { width: calc(100% * var(--zoom, 1)); }
+.lanes .ctl, .lanes .chordhead { position: sticky; left: 0; width: calc(100% / var(--zoom, 1)) !important; }
+.mv { width: 30px; height: 30px; padding: 0; flex: none; }
+[data-sub="lanes"] #panel-studio #panetabs, [data-sub="lanes"] #panel-studio .eda { display: none; }
+[data-sub]:not([data-sub="lanes"]) :is(#ld-h, #lanes, #loopset, #panetabs) { display: none; }
+.phtip { position: fixed; z-index: 30; max-width: min(300px, calc(100vw - 16px)); padding: 6px 10px; background: var(--ink); color: var(--ground); border-radius: var(--r2); font-size: 12px; pointer-events: none; }
+.sg-scroll { overflow-x: auto; }
+.edafigs { flex-direction: column; align-items: stretch; gap: 8px; }
+#edahist, #edaseries { width: 100%; min-width: 0; flex: none; height: 180px; }
+.edahead, .docktabs { flex-wrap: wrap; }
+.pane { overflow-x: auto; }
+.dsec, .dsec > * { min-width: 0; }
+.dronerow { grid-template-columns: 12px minmax(90px, 1fr) 44px 32px 32px; }
+.popover { max-width: calc(100vw - 16px); }
+/* The foot: messages, then the four panels. */
+.status { position: static; flex: none; }
+.status button { min-height: 24px; }
+.log { bottom: calc(74px + env(safe-area-inset-bottom)); }
+.listenbar { flex: none; display: grid; grid-template-columns: 1fr auto auto; gap: 4px 8px; align-items: center; padding: 6px 10px; background: var(--raise); border-top: 1px solid var(--edge); }
+.listenbar audio { grid-column: 1 / -1; width: 100%; height: 40px; }
+#listenname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+#listenold { grid-column: 1 / -1; grid-row: 3; color: var(--warn); }
+.listenbar button { grid-row: 1; min-height: 28px; padding: 2px 8px; }
+.phmore { flex: none; display: flex; gap: 6px; padding: 8px 12px 0; }
+.phmore button { flex: 1; min-height: 32px; padding: 2px 4px; }
+#phzoom { flex: none; min-width: 40px; }
+.phnav { flex: none; display: flex; background: var(--panel); border-top: 1px solid var(--edge); }
+.phnav button { flex: 1; min-height: 44px; border: 0; border-radius: 0; background: transparent; color: var(--ink2); }
+.phnav button[aria-current="true"], .phmore button[aria-pressed="true"] { color: var(--amber); box-shadow: inset 0 3px 0 var(--amber); background: var(--raise); }
+/* Icons: the words stay in the page for a screen reader (and as tips); only the drawing changes. */
+#play:not(:disabled) { font-size: 0; }
+#play:not(:disabled)::before { content: ""; display: inline-block; width: 18px; height: 18px; background: currentColor; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 4l13 8-13 8z' fill='%23000'/%3E%3C/svg%3E") center / contain no-repeat; vertical-align: middle; }
+#play.on { font-size: 0; }
+#play.on::before { content: ""; display: inline-block; width: 18px; height: 18px; background: currentColor; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 4v16M16 4v16' stroke-width='5'/%3E%3C/svg%3E") center / contain no-repeat; vertical-align: middle; }
+#loop { font-size: 0; }
+#loop::before { content: ""; display: inline-block; width: 18px; height: 18px; background: currentColor; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 0 1-3 3H3'/%3E%3C/svg%3E") center / contain no-repeat; vertical-align: middle; }
+#undo { font-size: 0; }
+#undo::before { content: ""; display: inline-block; width: 18px; height: 18px; background: currentColor; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3'/%3E%3C/svg%3E") center / contain no-repeat; vertical-align: middle; }
+#listen { font-size: 0; }
+#listen::before { content: ""; display: inline-block; width: 18px; height: 18px; background: currentColor; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 14v-2a8 8 0 0 1 16 0v2M4 14h3v6H5a1 1 0 0 1-1-1zM20 14h-3v6h2a1 1 0 0 0 1-1z'/%3E%3C/svg%3E") center / contain no-repeat; vertical-align: middle; }
+#guidebtn { font-size: 0; }
+#guidebtn::before { content: ""; display: inline-block; width: 18px; height: 18px; background: currentColor; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 5a3 3 0 0 1 3-2h5v18H7a3 3 0 0 0-3 1zM20 5a3 3 0 0 0-3-2h-5v18h5a3 3 0 0 1 3 1z'/%3E%3C/svg%3E") center / contain no-repeat; vertical-align: middle; }
+#beforebtn { font-size: 0; }
+#beforebtn::before { content: ""; display: inline-block; width: 18px; height: 18px; background: currentColor; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 12a9 9 0 1 0 3-7L3 8M3 3v5h5M12 7v5l3 2'/%3E%3C/svg%3E") center / contain no-repeat; vertical-align: middle; }
+#snap { font-size: 0; }
+#snap::before { content: ""; display: inline-block; width: 18px; height: 18px; background: currentColor; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 3v9a6 6 0 0 0 12 0V3M6 8h4M14 8h4M10 3v9a2 2 0 0 0 4 0V3'/%3E%3C/svg%3E") center / contain no-repeat; vertical-align: middle; }
+#explain { font-size: 0; }
+#explain::before { content: ""; display: inline-block; width: 18px; height: 18px; background: currentColor; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 4h16v12H10l-5 4v-4H4zM8 8h8M8 12h5'/%3E%3C/svg%3E") center / contain no-repeat; vertical-align: middle; }
+.mv-up { font-size: 0; }
+.mv-up::before { content: ""; display: inline-block; width: 18px; height: 18px; background: currentColor; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 19V5M6 11l6-6 6 6'/%3E%3C/svg%3E") center / contain no-repeat; vertical-align: middle; }
+.mv-down { font-size: 0; }
+.mv-down::before { content: ""; display: inline-block; width: 18px; height: 18px; background: currentColor; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 5v14M6 13l6 6 6-6'/%3E%3C/svg%3E") center / contain no-repeat; vertical-align: middle; }
+/* On its side: one row for the transport, one for the rest. */
+@media (max-height: 500px) {
+  :root { --hit: 34px; }
+  .top { grid-template-columns: repeat(24, minmax(0, 1fr)); padding: 3px 10px; gap: 3px 6px; }
+  .brand { grid-area: 1 / 1 / 2 / 4; }
+  .toprow .pick:nth-of-type(1) { grid-area: 1 / 4 / 2 / 9; }
+  .toprow .pick:nth-of-type(2) { grid-area: 1 / 9 / 2 / 14; }
+  .top .check { grid-area: 1 / 14 / 2 / 19; min-height: var(--hit); }
+  #guidebtn { grid-area: 1 / 22 / 2 / 25; }
+  #listen.phonly { grid-area: 1 / 19 / 2 / 22; }
+  #play { grid-area: 2 / 1 / 3 / 6; }
+  #loop { grid-area: 2 / 6 / 3 / 11; }
+  #undo { grid-area: 2 / 11 / 3 / 14; }
+  #now { grid-area: 2 / 14 / 3 / 18; }
+  .top .vol { grid-area: 2 / 18 / 3 / 25; }
+  #transport-extra { grid-area: 3 / 1 / 4 / 25; }
+  .phnav button { min-height: 34px; }
+  .status { height: 24px; }
+  .log { bottom: 58px; }
+}
