@@ -2,11 +2,11 @@
 
 **Turn geographic time series into music you can play, take apart and learn from, in the browser.**
 
-> **Status: 0.2 preview.** It works for its author in Firefox and Edge on a desktop. Formats will change before 1.0. One maintainer, in spare time. See [Known limits](#known-limits).
+> **Status: 0.3 preview.** It works for its author in Firefox and Edge on a desktop. Formats will change before 1.0. One maintainer, in spare time. See [Known limits](#known-limits).
 
 [Start](#start) · [Roadmap](ROADMAP.md) · [For developers and agents](AGENTS.md)
 
-Topophone is a studio for data sonification. Pick a starter pack (a snow course, a river, a lake's ice, a forecast), hear it play, and walk its tutorial. Then change how the data becomes sound, and hear the difference. It uses open data and open code. The engine is Rust, compiled to WebAssembly. There is no account and no server.
+Topophone is a studio for data sonification. Pick a starter pack (a snow course, a river, a lake's ice, a forecast) or open your own data, hear it play, and walk its tutorial. Then change how the data becomes sound, and hear the difference. It uses open data and open code. The engine is Rust, compiled to WebAssembly. There is no account and no server.
 
 ## Why
 
@@ -26,7 +26,7 @@ So this is a place to see and change every step between a measurement and a note
 
 ## Start
 
-1. Build the page and serve it yourself ([docs/dev/BUILDING.md](docs/dev/BUILDING.md)). There is no hosted demo yet.
+1. Download `topophone-0.3.0.zip` from [Releases](https://github.com/cordilleran/topophone/releases), unzip it and follow `START.md`: it is already built, and needs Python 3 and a desktop browser. Or build the page and serve it yourself ([docs/dev/BUILDING.md](docs/dev/BUILDING.md)). There is no hosted demo yet.
 2. Pick a pack from the list at the top. Press Space to play.
 3. Press the Guide button and follow the tutorial. Each "Try it" step is one edit, and Undo takes it back.
 4. Turn on **Values hidden** (H) to work by ear: the page shows no number, line or field.
@@ -52,6 +52,7 @@ So this is a place to see and change every step between a measurement and a note
 - Values hidden is for working by ear. The page shows no value, but the score it plays still holds them. While it is on, an agent joined to the page through the bench (the local server) is off: it can list its commands and stop the sound, nothing else. It does not stop an agent run on its own (`sg mcp` with no `--bench`), or one that can read your files. The bench holds one setting, so with two pages open the last change counts.
 - The snow pack downloads about 17 MB, because it reads netCDF through terrio. The other packs download about 2.5 MB, and about 1 MB more when a take uses the sampled drum kit.
 - Your own data has been tried by its author on a desktop. On a phone, Open your data and Import a table are in the pack menu but not yet polished. A table must be long (one row per time and place); wide tables come later. Categories are shown, not yet played.
+- The release zip has been run on Linux only.
 - No format is stable before 1.0. A newer version reads takes made by an older one, and an older version refuses newer takes with a message.
 
 ## How it was built
