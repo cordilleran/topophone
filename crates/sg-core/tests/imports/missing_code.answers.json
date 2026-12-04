@@ -1,0 +1,17 @@
+{
+ "id": "lvl",
+ "time": {
+  "column": "date",
+  "form": "year-first"
+ },
+ "values": [
+  {
+   "column": "level",
+   "name": "level",
+   "units": "m",
+   "missing": [
+    -9999
+   ]
+  }
+ ]
+}

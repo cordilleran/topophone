@@ -1,0 +1,32 @@
+# The data utility (`sgu`): checks, reduces and writes source files the studio opens. Its own
+# workspace, so the studio's build and WASM gate do not grow; it reads files and runs the engine
+# through the studio's own crates (path dependencies), so the two cannot disagree.
+[workspace]
+resolver = "3"
+members = ["."]
+
+[package]
+name = "sgu"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+rust-version = "1.99"
+publish = false
+description = "The data utility: check, reduce and write source files the Topophone studio opens."
+
+[[bin]]
+name = "sgu"
+path = "src/main.rs"
+
+[dependencies]
+sg-core = { path = "../crates/sg-core" }
+sg-score = { path = "../crates/sg-score" }
+sg-engine = { path = "../crates/sg-engine" }
+sg-cli = { path = "../crates/sg-cli" }
+# The same commit the studio pins: netCDF and Zarr, read by hyperslab.
+terrio = { git = "https://github.com/opengeos/terrio", rev = "92be754da2fc941261df120849d45e2bc30d7c18", default-features = false, features = ["netcdf-hdf5", "zarr"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+
+[profile.release]
+opt-level = 3

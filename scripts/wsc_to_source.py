@@ -41,7 +41,7 @@ dates = [(d0 + timedelta(days=k)).isoformat() for k in range(n)]
 rows = lambda k: [(d.get(t) or (None, 0, None))[k] for d in by for t in dates]  # row-major: station, then time
 src = {
     "schema": "sg-source-json/1",
-    "about": f"WSC daily means, {first} to {last}, from the ECCC OGC API (hydrometric-daily-mean); Open Government Licence - Canada. Converted by scripts/wsc_to_source.py.",
+    "about": f"WSC daily means, {first} to {last}, from the ECCC OGC API (hydrometric-daily-mean); Environment and Climate Change Canada Data Services End-use Licence 2.1.1. Converted by scripts/wsc_to_source.py.",
     "descriptor": {
         "id": sid, "kind": "sg-source-json",
         "dims": {"station": len(stations), "time": n},

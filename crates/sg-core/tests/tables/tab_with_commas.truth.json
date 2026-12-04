@@ -1,0 +1,35 @@
+{
+ "delimiter": "\t",
+ "decimal": "point",
+ "header": [
+  "place",
+  "note",
+  "v"
+ ],
+ "cells": [
+  [
+   {
+    "text": "Grand Forks, BC"
+   },
+   {
+    "text": "a, b, c"
+   },
+   1.0
+  ],
+  [
+   {
+    "text": "Midway, BC"
+   },
+   {
+    "text": "d"
+   },
+   2.0
+  ]
+ ],
+ "lines": [
+  2,
+  3
+ ],
+ "notes": [],
+ "questions": []
+}

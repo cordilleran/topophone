@@ -1,0 +1,23 @@
+{
+ "delimiter": "\t",
+ "decimal": "point",
+ "header": [
+  "place",
+  "v"
+ ],
+ "cells": [
+  [
+   {
+    "text": "Château"
+   },
+   1.0
+  ]
+ ],
+ "lines": [
+  2
+ ],
+ "notes": [
+  "UTF-16"
+ ],
+ "questions": []
+}

@@ -1,0 +1,14 @@
+{
+ "id": "flows",
+ "decimal": "point",
+ "time": {
+  "column": "year",
+  "form": "year"
+ },
+ "values": [
+  {
+   "column": "flow",
+   "name": "flow"
+  }
+ ]
+}

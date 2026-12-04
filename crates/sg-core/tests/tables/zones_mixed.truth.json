@@ -1,0 +1,35 @@
+{
+ "delimiter": ",",
+ "decimal": "point",
+ "header": [
+  "time",
+  "v"
+ ],
+ "cells": [
+  [
+   {
+    "text": "2026-01-01T00:00Z"
+   },
+   1.0
+  ],
+  [
+   {
+    "text": "2026-01-01 01:00"
+   },
+   2.0
+  ]
+ ],
+ "lines": [
+  2,
+  3
+ ],
+ "notes": [],
+ "questions": [
+  "some times carry a time zone"
+ ],
+ "date_forms": {
+  "time": [
+   "year-first"
+  ]
+ }
+}

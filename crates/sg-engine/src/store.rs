@@ -103,6 +103,86 @@ pub fn hash(desc: &SourceDescriptor, arrays: &Arrays) -> String {
     h.hex()
 }
 
+/// The attributes that change what a number means (a take refuses data whose meaning moved),
+/// including those that decide whether a number is a gap (`_FillValue`, `valid_min`).
+/// Provenance (licence, credit, address, long name, import note) is left out: a corrected credit
+/// line is the same data.
+pub const MEANING_ATTRS: &[&str] = &[
+    "_FillValue",
+    "calendar",
+    "cell_methods",
+    "direction",
+    "flag_meanings",
+    "flag_values",
+    "missing_value",
+    "standard_name",
+    "statistic",
+    "stamp",
+    "valid_max",
+    "valid_min",
+];
+
+/// A source's identity for a take (`m1:<hex>`): its values and what they mean.
+/// Values are read as the engine reads them (an f32 by its shortest decimal, so an f32 file and
+/// its f64 copy agree), every NaN alike and minus zero
+/// as zero; meaning is each variable's dims, units and the MEANING_ATTRS, and each site's id and
+/// place. A content id against accidents, not a security check. The store's own hash (values
+/// only, `hash`) is unchanged, so scores and goldens do not move.
+pub fn meaning_hash(desc: &SourceDescriptor, arrays: &Arrays) -> String {
+    let mut h = Fnv::new();
+    h.eat(b"m1");
+    let num = |h: &mut Fnv, x: f64| {
+        let x = if x.is_nan() {
+            f64::NAN
+        } else if x == 0.0 {
+            0.0
+        } else {
+            x
+        };
+        h.eat(&x.to_bits().to_le_bytes());
+    };
+    for (name, v) in &desc.variables {
+        h.eat(name.as_bytes());
+        h.eat(&[0]);
+        for d in &v.dims {
+            h.eat(d.as_bytes());
+            h.eat(&[1]);
+        }
+        for d in desc.shape(name).unwrap_or_default() {
+            h.eat(&(d as u64).to_le_bytes());
+        }
+        h.eat(v.units.as_deref().unwrap_or("").as_bytes());
+        h.eat(&[2]);
+        for k in MEANING_ATTRS {
+            if let Some(a) = v.attributes.get(*k) {
+                h.eat(k.as_bytes());
+                h.eat(&[3]);
+                h.eat(a.as_bytes());
+                h.eat(&[4]);
+            }
+        }
+        match arrays.get(name) {
+            Some(ArrayData::F32(a)) => a
+                .iter()
+                .for_each(|&x| num(&mut h, sg_core::score::f32_dec(x))),
+            Some(ArrayData::F64(a)) => a.iter().for_each(|&x| num(&mut h, x)),
+            None => h.eat(b"absent"),
+        }
+    }
+    h.eat(desc.site_dim.as_deref().unwrap_or("").as_bytes());
+    for st in &desc.sites {
+        h.eat(st.id.as_bytes());
+        h.eat(&[5]);
+        for x in [st.lat, st.lon, st.elevation_m] {
+            match x {
+                Some(x) => num(&mut h, x),
+                None => h.eat(b"none"),
+            }
+        }
+    }
+    format!("m1:{:016x}", h.0)
+}
+
 /// Checks that the arrays are exactly the descriptor's variables, types and shapes.
 pub fn check(desc: &SourceDescriptor, arrays: &Arrays) -> Result<(), Error> {
     for name in desc.variables.keys() {

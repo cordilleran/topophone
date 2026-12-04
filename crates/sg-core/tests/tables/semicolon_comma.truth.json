@@ -1,0 +1,42 @@
+{
+ "delimiter": ";",
+ "decimal": "comma",
+ "header": [
+  "Datum",
+  "Pegel"
+ ],
+ "cells": [
+  [
+   {
+    "text": "01.12.2026"
+   },
+   2.5
+  ],
+  [
+   {
+    "text": "25.12.2026"
+   },
+   -0.75
+  ],
+  [
+   {
+    "text": "26.12.2026"
+   },
+   10.0
+  ]
+ ],
+ "lines": [
+  2,
+  3,
+  4
+ ],
+ "notes": [
+  "decimal comma"
+ ],
+ "questions": [],
+ "date_forms": {
+  "Datum": [
+   "day-first"
+  ]
+ }
+}

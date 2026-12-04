@@ -13,7 +13,7 @@
 @media (prefers-color-scheme: light) { :root { --bg: #fbfaf7; --ink: #1d2730; --mute: #55636f; --line: #d5dbe0; --accent: #a65f00; --ln: #1f6fa8; } }
 body { background: var(--bg); color: var(--ink); font: 1.05rem/1.55 "Noto Serif", Georgia, serif; max-width: 52rem; margin: 2rem auto; padding: 0 1.2rem; }
 h1 { font-size: 1.9rem; line-height: 1.2; margin: 0.2rem 0 0.8rem; }
-.kicker { font: 0.78rem "DejaVu Sans Mono", monospace; letter-spacing: 0.12em; color: var(--accent); text-transform: uppercase; }
+.kicker { font: 0.78rem "DejaVu Sans Mono", monospace; color: var(--accent); }
 .note { color: var(--mute); font: 0.88rem/1.45 "Noto Sans", sans-serif; }
 #transport { display: flex; flex-wrap: wrap; gap: 0.7rem 1rem; align-items: center; padding: 0.8rem 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); font: 0.95rem "DejaVu Sans", sans-serif; }
 button { font: inherit; padding: 0.35rem 0.9rem; background: transparent; color: var(--ink); border: 1px solid var(--line); border-radius: 4px; cursor: pointer; }
@@ -73,27 +73,36 @@ $("seek").max = String(SCORE.bars.length - 1);
 
 // One chart per voice the bars speak for, drawn by the studio's own line chart: a value axis with
 // units, the house time axis, gaps hatched. Drawn at its width on screen, so text keeps its size.
-let PANELS = [], at = 0;
+let PANELS = [], PANELDATA = [], at = 0;
 const units = String(SCORE.value_words || "").split(", ").slice(1).join(", ");
 function charts() {
-  const bv = SCORE.bar_voices || [0, SCORE.voices.length], labels = SCORE.bars.map((b) => b.label);
+  const labels = SCORE.bars.map((b) => b.label);
   const W = Math.max(280, Math.round($("charts").clientWidth));
   PANELS = []; $("charts").replaceChildren();
-  for (let row = 0; row < bv[1]; row++) {
-    const k = bv[0] + row, name = SCORE.voices[k]?.name ?? "", values = SCORE.bars.map((b) => b.values?.[k] ?? null);
-    const got = values.filter((v) => v != null), lo = got.reduce((a, v) => Math.min(a, v), Infinity), hi = got.reduce((a, v) => Math.max(a, v), -Infinity);
+  // Every track's field, each in its own units; a roll made before that charts the
+  // voices the bars speak for.
+  const bv = SCORE.bar_voices || [0, SCORE.voices.length];
+  const panels = (META.series || []).length
+    ? META.series.map((s) => ({ name: s.track === s.name ? s.name : `${s.name} (${s.track})`, units: s.units || "", rows: s.rows }))
+    : Array.from({ length: bv[1] }, (_, row) => ({ name: SCORE.voices[bv[0] + row]?.name ?? "", units, rows: [{ name: "", values: SCORE.bars.map((b) => b.values?.[bv[0] + row] ?? null) }] }));
+  PANELDATA = panels;
+  panels.forEach((p, row) => {
+    const all = p.rows.flatMap((r) => r.values), got = all.filter((v) => v != null);
+    const lo = got.reduce((a, v) => Math.min(a, v), Infinity), hi = got.reduce((a, v) => Math.max(a, v), -Infinity);
     const fig = document.createElement("figure"), cap = document.createElement("figcaption");
-    cap.textContent = name; fig.append(cap); $("charts").append(fig);
-    if (!got.length) { cap.textContent = `${name}: no values`; continue; }
-    const svg = sv("svg", { id: `chart${row}`, role: "img" }), gaps = values.length - got.length;
+    cap.textContent = p.name; fig.append(cap); $("charts").append(fig);
+    if (!got.length) { cap.textContent = `${p.name}: no values`; return; }
+    // A step with no value at any site is a gap.
+    const svg = sv("svg", { id: `chart${row}`, role: "img" }), gaps = labels.filter((_, i) => p.rows.every((r) => r.values[i] == null)).length;
     fig.append(svg);
     // A log axis by the studio's rule: every value above zero, and two decades or more.
     const log = lo > 0 && hi >= lo * 100;
-    const c = lineChart(svg, { labels, rows: [{ values, color: "currentColor" }], units, W, H: 170, now: at, log, marks: values.length <= 120 ? "both" : "line", onStep: (t) => ($("words").textContent = t) });
-    svg.setAttribute("aria-label", `${name}: ${SCORE.value_words || "values"}, ${labels[0]} to ${labels[labels.length - 1]}; lowest ${fmtAxis(lo)}, highest ${fmtAxis(hi)}${gaps ? `, ${gaps} of ${values.length} steps with no value` : ""}${log ? ", on a log scale" : ""}.`);
+    const c = lineChart(svg, { labels, rows: p.rows.map((r) => ({ name: r.name, values: r.values, color: "currentColor" })), units: p.units, W, H: 170, now: at, log, marks: labels.length <= 120 ? "both" : "line", onStep: (t) => ($("words").textContent = t) });
+    const sites = p.rows.length > 1 ? ` at ${p.rows.length} sites (${p.rows.map((r) => r.name).join(", ")})` : "";
+    svg.setAttribute("aria-label", `${p.name}${p.units ? ` in ${p.units}` : ""}${sites}, ${labels[0]} to ${labels[labels.length - 1]}; lowest ${fmtAxis(lo)}, highest ${fmtAxis(hi)}${gaps ? `, ${gaps} of ${labels.length} steps with no value` : ""}${log ? ", on a log scale" : ""}.`);
     const line = svg.querySelector(".now"); if (!PANELS.length) line.id = "cursor";
     PANELS.push({ X: c.X, line });
-  }
+  });
 }
 charts();
 let wide = $("charts").clientWidth;
@@ -153,7 +162,7 @@ $("seek").addEventListener("input", () => {
 });
 (function tick() { if (PLAYER?.playing) { const i = barAt(PLAYER.now()); if (i !== last) { last = i; show(i, false); } } requestAnimationFrame(tick); })();
 show(0, true);
-window.__roll = { meta: META, ready: async () => { await ready(); return true; }, bars: SCORE.bars.length, notes: SCORE.notes.length, kinds: Object.keys(JSON.parse($("assets").textContent).zones), words: (i) => WORDS[i],
+window.__roll = { meta: META, panels: () => PANELDATA.map((p) => ({ name: p.name, units: p.units, values: p.rows[p.rows.length - 1].values, gaps: SCORE.bars.filter((_, i) => p.rows.every((r) => r.values[i] == null)).length })), ready: async () => { await ready(); return true; }, bars: SCORE.bars.length, notes: SCORE.notes.length, kinds: Object.keys(JSON.parse($("assets").textContent).zones), words: (i) => WORDS[i],
   score: SCORE, events: TR.events, makeup: () => MAKEUP, playsAt: () => PLAYER?.g.makeup, runs: () => droneRuns(SCORE).length,
   heard: async (hz = 22050) => { const b = await renderOffline(SCORE, await loadAssets(new OfflineAudioContext(2, 1, hz)), RENDER, hz, MAKEUP); let e = 0, peak = 0; for (let c = 0; c < 2; c++) for (const x of b.getChannelData(c)) { e += x * x; peak = Math.max(peak, Math.abs(x)); } return { rms: Math.sqrt(e / (2 * b.length)), peak, seconds: b.length / hz }; } };
 </script>

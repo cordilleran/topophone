@@ -1,0 +1,43 @@
+{
+ "time_units": "days since 2021-01-01",
+ "time": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5
+ ],
+ "sites": [
+  {
+   "id": "rain",
+   "name": "rain"
+  }
+ ],
+ "arrays": {
+  "rain": [
+   0.0,
+   0.0,
+   1.2,
+   null,
+   0.0,
+   3.0
+  ],
+  "rain_flag": [
+   0,
+   1,
+   0,
+   2,
+   1,
+   0
+  ]
+ },
+ "flags": {
+  "rain_flag": "trace missing"
+ },
+ "attrs": {
+  "rain": {
+   "statistic": "sum"
+  }
+ }
+}

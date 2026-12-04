@@ -1,0 +1,7 @@
+{
+ "error": [
+  "row 1 (line 2), column \"frozen\" and row 2 (line 3), column \"frozen\"",
+  "different labels (0 and 1)",
+  "count each label"
+ ]
+}

@@ -2,6 +2,51 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follow [Semantic Versioning](https://semver.org/). Before 1.0, any release can change a format; each change is named here.
 
+## [0.3.0] - 2026-12-03
+
+The 0.3 release: your own data. Takes are `sg-take/3` (a 0.2 take opens unchanged); source files `sg-source-json/2`; packs of your own `sg-pack/1`.
+
+### Added
+
+- **Open your data:** one or more source files from this machine become a private pack. Nothing is sent. Their ids start `own.` with a hash of the file, so an opened source never shows a starter pack's licence or touches its drafts; its credit, licence and address come from its own file. It opens on the engine's blank take (`take.blank`): every field ready, no song assumed. A file the engine refuses leaves the open pack as it was, in words. A file with more than 16 fields or places opens as several groups.
+- **Import a table:** a pane with the table as read beside its questions. The engine converts the answers (`table.source`, the same as `sgu import`). It asks only what the file cannot settle, and Accept lists what is still open:
+  - the decimal mark, and whether a comma separates thousands;
+  - the date order, or a time written as a count of years, months or days from a start year;
+  - the time zone of each row from its own column (USGS `tz_cd`), each name given in minutes;
+  - what a larger number means, and each text in a value column (a gap or a flag);
+  - numbers that mean no value (-9999);
+  - how rows that share a time combine (sum, mean, highest, lowest, count).
+
+  Columns of labels (a quality code, frozen or not) can be **categories**: kept as a CF flag variable (at most 16 labels, each nameable), never as a number with a direction; rows that share a time must agree, or become a count of each label. Hear plays each value column for 8 seconds. Save source file writes the result.
+- **The table reader** (`sg-core` `table`, shared by the page and `sgu`): comma, tab or semicolon; RFC 4180 quotes; UTF-8 or UTF-16 with a byte-order mark; `#` comment lines and a USGS format row are skipped and said. A bad file is refused with its row, line and column.
+- **A pack of your own:** Save pack writes `sg-pack/1`, one file with the sources, the takes and the import answers, marked private; it reopens to the same score. A take names its sources by a hash of their values and meaning (`m1:`), so a take saved on other data (other units, years, places or flags) is refused in words. The browser can keep a copy (IndexedDB): it asks once, and Delete from this browser removes the pack, its drafts and its view settings.
+- **Steps** for an opened pack: by day, week, month or year, from and to. A step the data do not allow is listed with the engine's reason. `time_series` steps with a statistic (mean, median, sum, lowest, highest, last) and a least count for each field.
+- **Each field in its own unit:** the EDA names each field's unit from its own source, says what a larger number means where the file says (`direction`), and how a made field was made (`made`, `method`, `inputs`, `fit`, `sign`).
+- **Source files `sg-source-json/2`:** a place may be unknown (never drawn; ordering or panning by place is refused); up to 16 flag meanings; agreed attribute names (`statistic`, `direction`, `stamp`, and the made-field names), checked when a source is added.
+- **The Sources tab** lists files you opened, from their own contents: title, provider, licence, each variable's values, gaps and range, categories with their counts, and the stations with their first and last dates.
+- A ruler and a major grid for any length of take (months, years, five years, decades), with a line through every lane at each period's start.
+- The roll charts every track's field, each in its own units, with every site of a field.
+- The keys are listed in the page: **?** or the Keys button opens the list.
+- **The data utility, `sgu`** (`utility/`): `sgu check` opens source files through the engine as the studio does and reports every limit; `sgu reduce` turns a netCDF or Zarr grid, or a source file, into a checked source at steps, with robust statistics; `sgu table` and `sgu import` read tables as the studio does.
+- **A skill for coding agents**, `skills/sonification-judgement/`.
+- `scripts/table_to_source.py`: plain daily tables to a source file, by a settings file.
+
+### Changed
+
+- The take format is `sg-take/3`. A `sg-take/2` take opens unchanged; 0.2 refuses a `sg-take/3` take in words.
+- An agent's take edits are limited to a list of parts (tracks, layers, derive, harmony, clock, bars); words, map, title and sources are closed to agents.
+- A tooltip with a key starts with it ("L · Loop the span set under the tracks").
+- Headings and labels are no longer set in capitals.
+- A score leaves out `lon` and `lat` for a voice whose source gives no place. Scores of placed voices keep their bytes.
+- A shaper whose fields are in different units is worded with no unit.
+- The flag status strip names up to 16 meanings.
+
+### Fixed
+
+- **Licence (errata):** the Water Survey of Canada daily means (Granby, Okanagan) and the ECCC daily climate (Summerland), fetched through MSC GeoMet, are under the [Environment and Climate Change Canada Data Services End-use Licence 2.1.1](https://eccc-msc.github.io/open-data/licence/readme_en/), not the Open Government Licence – Canada as 0.2 said. Corrected in `DATA-LICENSES.md`, the source links, the pack credits, the sources index and the converters; the attribution is "Data Source: Environment and Climate Change Canada". The data and their use are unchanged.
+- A layer's "share of usual" on a usual value at or below zero is refused in words; before, it played as silence.
+- Before release, a review of 0.3 found and fixed, each with a test: a table whose first cell ends in an accented letter stopped the engine; a place column of station numbers lost its leading zeros; a text with spaces round it could not be answered; a count kept the units of what it counted; a table of only categories lost its licence and credit; times on a long sub-daily table were kept to 9 digits (seconds lost); two place names that made one id were refused; an empty flag meaning was accepted; the page could pick a statistic for an added field when the engine gave none; a latitude typed with a comma became no place; each save and reopen of a pack added a blank take; a Zarr store could not be reduced.
+
 ## [0.2.3] - 2026-12-01
 
 No sound changed, and no format.

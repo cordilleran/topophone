@@ -1,0 +1,7 @@
+# invented header
+# --- more
+#
+agency	datetime	tz	q	q_cd
+5s	20d	6s	14n	10s
+X	2026-11-01 00:45	PDT	305	P
+X	2026-11-01 01:00	PST	300	A:e

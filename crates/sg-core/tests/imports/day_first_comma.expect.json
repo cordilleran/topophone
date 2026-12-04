@@ -1,0 +1,21 @@
+{
+ "time_units": "days since 2023-03-04",
+ "time": [
+  0,
+  1,
+  21
+ ],
+ "sites": [
+  {
+   "id": "pegel",
+   "name": "pegel"
+  }
+ ],
+ "arrays": {
+  "level": [
+   0.5,
+   1.5,
+   2.5
+  ]
+ }
+}

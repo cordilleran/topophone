@@ -1,0 +1,28 @@
+{
+ "time_units": "days since 2024-05-01",
+ "time": [
+  0,
+  1,
+  2,
+  3
+ ],
+ "sites": [
+  {
+   "id": "lvl",
+   "name": "lvl"
+  }
+ ],
+ "arrays": {
+  "level": [
+   3.1,
+   null,
+   3.3,
+   null
+  ]
+ },
+ "attrs": {
+  "level": {
+   "units": "m"
+  }
+ }
+}

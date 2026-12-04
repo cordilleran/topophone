@@ -6,7 +6,7 @@ For each pack with a take: open it; for the layered take, play with a loop, swit
 transform while it plays (the player is not restarted and the score is the engine's), unload and
 reload a layer, duplicate one, change the harmony root (the drone follows), undo, and open the Map
 and Composer tabs. Screenshots at DPR 1 and 2. Exits 1 on any failed check. Stdlib only."""
-import argparse, base64, json, socket, subprocess, sys, time, urllib.error, urllib.request
+import argparse, base64, json, re, socket, subprocess, sys, time, urllib.error, urllib.request
 from pathlib import Path
 
 ap = argparse.ArgumentParser()
@@ -55,7 +55,7 @@ def up(limit=20):
 
 
 def session(dpr):
-    caps = {"capabilities": {"alwaysMatch": {"browserName": "firefox", "moz:firefoxOptions": {"args": ["-headless", "--width=1440", "--height=1000"], "prefs": {"layout.css.devPixelsPerPx": str(dpr), "media.autoplay.default": 0}}}}}
+    caps = {"capabilities": {"alwaysMatch": {"browserName": "firefox", "moz:firefoxOptions": {"args": ["-headless", "--width=1440", "--height=1000"], "prefs": {"media.volume_scale": "0.0", "layout.css.devPixelsPerPx": str(dpr), "media.autoplay.default": 0}}}}}
     sid = call("POST", "/session", caps)["sessionId"]
     call("POST", f"/session/{sid}/timeouts", {"script": 600000})
     return sid
@@ -391,6 +391,9 @@ try:
                     roll = js(sid, f"{S}.roll().then(arguments[0], (e) => arguments[0]('ERR ' + e))", asynch=True, timeout=600)
                     if need(isinstance(roll, str) and roll.startswith("<!doctype html>"), f"{key}: the studio makes a roll ({str(roll)[:120]})"):
                         rp = OUT / f"{key}_roll.html"; rp.write_text(roll)
+                        meta = json.loads(re.search(r'<script type="application/json" id="meta">(.*?)</script>', roll, re.S).group(1))
+                        want = js(sid, f"return {S}.rollSeries().map((x) => x.name)")
+                        need([x["name"] for x in meta.get("series", [])] == want and len(want) > 0, f"{key}: the roll charts every track's field ({want})")
                         rr = subprocess.run([sys.executable, "-I", str(Path(__file__).parent / "test_roll.py"), str(rp), str(OUT / f"{key}_rolltest")], capture_output=True, text=True, timeout=600)
                         need(rr.returncode == 0, f"{key}: the studio's roll passes test_roll.py ({rr.stdout[-300:]} {rr.stderr[-300:]})")
                         try:
@@ -464,10 +467,10 @@ try:
                     ...['months since 2020-01-01', 'days since 2020-01-01 00:00 -7:00', 'days', 'constructor since 2020-01-01'].map((u) => or(() => f(v(u), [0, 1]))), or(() => f(v('days since 2020-01-01', 'noleap'), [0])), or(() => f(v('days since 2020-01-01'), [NaN]))]); }, (e) => done(String(e)));""", asynch=True)
                 need(got == [["2010-01-01", "2010-03-01", "2011-01-01"], ["2026-10-16T12:00Z", "2026-10-16T18:00Z", "2026-10-31T12:00Z"], ["2020-01-01", "2020-01-02"], ["2020-01-01T00:00Z", "2020-01-01T00:30Z"], ["2020-02-28", "2020-02-29", "2020-03-01"], ["2020-01-01T00:00Z", "2020-01-01T12:00Z"]] + ["refused"] * 6, f"{key}: times are read in their own unit ({got})")
                 # a take from a newer format is refused in words, and the page stays as it was.
-                js(sid, "const dt = new DataTransfer(); dt.items.add(new File(['{\"schema\": \"sg-take/3\", \"made_with\": \"Topophone 9.0.0\"}'], 'newer.json')); const i = document.getElementById('importtake'); i.files = dt.files; i.dispatchEvent(new Event('change'));")
+                js(sid, "const dt = new DataTransfer(); dt.items.add(new File(['{\"schema\": \"sg-take/99\", \"made_with\": \"Topophone 9.0.0\"}'], 'newer.json')); const i = document.getElementById('importtake'); i.files = dt.files; i.dispatchEvent(new Event('change'));")
                 time.sleep(0.5)
                 msg = js(sid, "return document.getElementById('toast').textContent")
-                need("newer version" in msg and "Topophone 9.0.0" in msg and "sg-take/2" in msg, f"{key}: a newer take is refused in words ({msg})")
+                need("newer version" in msg and "Topophone 9.0.0" in msg and "sg-take/3" in msg, f"{key}: a newer take is refused in words ({msg})")
                 need(js(sid, f"return [{S}.state().take, document.getElementById('take').options.length]") == before, f"{key}: a newer take file leaves the page as it was")
                 need(js(sid, "return /^\\d+\\.\\d+\\.\\d+$/.test(document.getElementById('ver').textContent)"), f"{key}: the page shows its version")
                 # unloading the first layer leaves the next tracks' notes on their own lanes.

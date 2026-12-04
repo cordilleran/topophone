@@ -1,0 +1,13 @@
+{
+ "id": "r",
+ "time": {
+  "column": "date",
+  "form": "year-first"
+ },
+ "values": [
+  {
+   "column": "level",
+   "name": "level"
+  }
+ ]
+}

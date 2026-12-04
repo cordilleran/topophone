@@ -1,0 +1,36 @@
+{
+ "time_units": "days since 2018-04-10",
+ "time": [
+  0,
+  1,
+  2,
+  3,
+  4
+ ],
+ "sites": [
+  {
+   "id": "OW_A",
+   "name": "Invented well A",
+   "lat": 49.0,
+   "lon": -118.7
+  }
+ ],
+ "arrays": {
+  "depth": [
+   8.12,
+   8.13,
+   null,
+   8.2,
+   8.18
+  ]
+ },
+ "attrs": {
+  "depth": {
+   "direction": "down",
+   "statistic": "mean",
+   "stamp": "start",
+   "licence": "Invented Licence 1.0",
+   "units": "m"
+  }
+ }
+}

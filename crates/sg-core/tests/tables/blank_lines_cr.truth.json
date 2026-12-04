@@ -1,0 +1,26 @@
+{
+ "delimiter": ",",
+ "decimal": "point",
+ "header": [
+  "a",
+  "b"
+ ],
+ "cells": [
+  [
+   1.0,
+   2.0
+  ],
+  [
+   3.0,
+   4.0
+  ]
+ ],
+ "lines": [
+  3,
+  6
+ ],
+ "notes": [
+  "3 blank lines were skipped (line 2, 4, 5)"
+ ],
+ "questions": []
+}

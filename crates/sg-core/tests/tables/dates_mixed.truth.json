@@ -1,0 +1,44 @@
+{
+ "delimiter": ",",
+ "decimal": "point",
+ "header": [
+  "date",
+  "v"
+ ],
+ "cells": [
+  [
+   {
+    "text": "2020-03-01"
+   },
+   1.0
+  ],
+  [
+   {
+    "text": "2020-03-02"
+   },
+   2.0
+  ],
+  [
+   {
+    "text": "03/04/2020"
+   },
+   3.0
+  ],
+  [
+   {
+    "text": "2020-03-05"
+   },
+   4.0
+  ]
+ ],
+ "lines": [
+  2,
+  3,
+  4,
+  5
+ ],
+ "notes": [],
+ "questions": [
+  "\"date\" looks like dates, but 1 of 4 cells are not in one form"
+ ]
+}

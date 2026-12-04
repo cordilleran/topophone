@@ -14,3 +14,5 @@ web/data/okanagan_daylength_2010_2024.json
 web/data/summerland_climate_2010_2024.json
 web/data/superior_2025_26.json
 web/data/godbout_aifs_20261016.json
+# Invented fixtures for the data utility (utility/scripts/make_fixtures.py), small and needed by its tests.
+!utility/tests/fixtures/*.nc

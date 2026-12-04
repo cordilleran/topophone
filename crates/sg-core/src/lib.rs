@@ -5,6 +5,7 @@ pub mod cftime;
 pub mod chart;
 pub mod daily_series;
 pub mod error;
+pub mod import;
 pub mod patch;
 pub mod plan;
 pub mod project;
@@ -12,6 +13,7 @@ pub mod render;
 pub mod score;
 pub mod snow_course;
 pub mod source;
+pub mod table;
 pub mod take;
 
 pub use error::Error;

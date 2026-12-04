@@ -49,7 +49,7 @@ dates = [(d0 + timedelta(days=k)).isoformat() for k in range(n)]
 rows = lambda k: [d.get(t, {}).get(k) for d in by for t in dates]  # row-major: station, then time
 src = {
     "schema": "sg-source-json/1",
-    "about": f"ECCC daily climate, {first} to {last}, from the MSC GeoMet OGC API (climate-daily); Open Government Licence - Canada. Converted by scripts/eccc_climate_to_source.py.",
+    "about": f"ECCC daily climate, {first} to {last}, from the MSC GeoMet OGC API (climate-daily); Environment and Climate Change Canada Data Services End-use Licence 2.1.1. Converted by scripts/eccc_climate_to_source.py.",
     "descriptor": {
         "id": sid, "kind": "sg-source-json",
         "dims": {"station": len(stations), "time": n},

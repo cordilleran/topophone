@@ -120,8 +120,8 @@ pub fn sites(path: &str) -> Result<Vec<Site>, String> {
         .map(|r| Site {
             id: r.id,
             name: r.name,
-            lat: r.lat,
-            lon: r.lon,
+            lat: Some(r.lat),
+            lon: Some(r.lon),
             elevation_m: r.elevation_m,
         })
         .collect())
@@ -202,17 +202,32 @@ pub fn read_multidim(
     Ok((desc, arrays))
 }
 
-/// `sg-source-json/1`: `{"descriptor": {...}, "arrays": {"name": [numbers or null]}}`. For
-/// fixtures and small hand-made sources; null is a gap (NaN).
+/// `sg-source-json/1` and `/2`: `{"descriptor": {...}, "arrays": {"name": [numbers or null]}}`.
+/// Null is a gap (NaN). `/2` lets a place go without lat and lon; `/1` still needs both.
 pub fn read_json_source(path: &str) -> Result<(SourceDescriptor, Arrays), String> {
     let v: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?)
             .map_err(|e| format!("{path}: {e}"))?;
-    if v.get("schema").and_then(|s| s.as_str()) != Some("sg-source-json/1") {
-        return Err(format!("{path}: expected schema sg-source-json/1"));
+    let schema = v.get("schema").and_then(|s| s.as_str());
+    if !matches!(schema, Some("sg-source-json/1" | "sg-source-json/2")) {
+        return Err(format!(
+            "{path}: expected schema sg-source-json/1 or sg-source-json/2"
+        ));
     }
     let mut desc: SourceDescriptor = serde_json::from_value(v["descriptor"].clone())
         .map_err(|e| format!("{path} descriptor: {e}"))?;
+    if schema == Some("sg-source-json/1")
+        && desc
+            .sites
+            .iter()
+            .any(|s| s.lat.is_none() || s.lon.is_none())
+    {
+        return Err(format!(
+            "{path}: an sg-source-json/1 place needs lat and lon (a place may go without them in /2)"
+        ));
+    }
+    desc.validate()
+        .map_err(|e| format!("{path}: {} ({})", e.message, e.path))?;
     desc.path_hint = Some(path.into());
     let mut arrays = Arrays::new();
     for (name, vd) in &desc.variables {
@@ -266,5 +281,22 @@ mod tests {
                 "{bad}: {e}"
             );
         }
+    }
+
+    #[test]
+    fn version_2_lets_a_place_go_unknown_and_version_1_does_not() {
+        let dir = std::env::temp_dir().join(format!("sg-io2-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = |schema: &str| {
+            let p = dir.join(format!("{}.json", schema.replace('/', "_")));
+            std::fs::write(&p, format!(r#"{{"schema":"{schema}","descriptor":{{"id":"a","kind":"t","dims":{{"site":1,"time":2}},"variables":{{"time":{{"dims":["time"],"dtype":"f64","units":"days since 2024-01-01"}},"v":{{"dims":["site","time"],"dtype":"f64","units":"m"}}}},"site_dim":"site","sites":[{{"id":"w","name":"Well"}}]}},"arrays":{{"time":[0,1],"v":[1,null]}}}}"#)).unwrap();
+            read_json_source(p.to_str().unwrap())
+        };
+        let (d, _) = file("sg-source-json/2").unwrap();
+        assert_eq!(d.sites[0].lon, None);
+        let e = file("sg-source-json/1").unwrap_err();
+        assert!(e.contains("needs lat and lon"), "{e}");
+        let e = file("sg-source-json/3").unwrap_err();
+        assert!(e.contains("expected schema"), "{e}");
     }
 }

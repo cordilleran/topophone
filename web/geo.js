@@ -7,7 +7,8 @@ import initTerrio, * as terrio from "./vendor/terrio/terrio.js";
 let ready = null, loaded = false;
 export const loadTerrio = async () => {
   ready ??= fetch("vendor/terrio/terrio_bg.wasm").then((r) => { if (!r.ok) throw new Error(`terrio: HTTP ${r.status}`); return initTerrio({ module_or_path: counted(r) }); }).then(() => { loaded = true; });
-  await ready;
+  // A failed load is not kept: the next call tries again (an offline moment broke it for the visit).
+  try { await ready; } catch (e) { ready = null; throw e; }
   return terrio;
 };
 

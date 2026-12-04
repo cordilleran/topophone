@@ -21,6 +21,9 @@ Topophone turns geographic time series (snow courses, rivers, lake ice, weather)
 | `web/link.js` | The bench's live link, as both pages speak to it; tells the bench when values are hidden | browser only |
 | `web/progress.js` | What the page is waiting for, as a percentage in the status bar | browser only |
 | `web/sources.js`, `web/geo.js` | Read a pack's sources; project site points | browser only |
+| `web/own.js` | Your own data: opened source files become a private pack (ids `own.<hash>.`); its take is the engine's `take.blank` | browser only |
+| `web/import.js` | Import a table: the table as read beside its questions; the engine converts the answers (`table.source`) | browser only |
+| `web/pack.js` | A pack of your own (`sg-pack/1`): one file with the sources, takes and import answers, and the browser's copy (IndexedDB) | browser only |
 | `web/app.js`, `web/index.html` | The workbench page (EDA and parity) | browser only |
 | `web/line_chart.js` | The line chart and its axes; the studio draws with it, and every roll carries it | browser only |
 | `web/roll.js`, `web/roll_template.html`, `scripts/roll.py` | The roll: a take exported as one HTML file | — |
@@ -29,8 +32,10 @@ Topophone turns geographic time series (snow courses, rivers, lake ice, weather)
 | `web/data/source_links.json` | Where each source comes from, for the roll and the WAV | — |
 | `tests/golden-3fc74d6/` | Byte-exact scores the gates compare against | — |
 | `scripts/` | Build, data, and check scripts (`scripts/README.md`) | — |
+| `utility/` | The data utility, `sgu` (its own Cargo workspace): `sgu check` says whether the studio will open source files and how; `sgu reduce` makes points, box means and calendar statistics from a grid or a source file, each made field saying how it was made | yes |
+| `skills/sonification-judgement/` | The judgement side of the work for coding agents: mappings, form, words, and checking what you cannot hear. Read it before choosing a mapping or calling a piece done | — |
 
-**Big files: search them, do not read them whole.** `web/studio.js` is about 2,900 lines. Its sections start with `// ---- ` (State, Fields, Edits, Rendering, Harmony, Regions, Sound, Map tab, Sources tab, Playback, Wiring, Test hooks). `crates/sg-core/src/take.rs` (about 2,300 lines) holds every take type. `crates/sg-score/src/take/mod.rs` (about 2,300 lines) is the compiler.
+**Big files: search them, do not read them whole.** `web/studio.js` is about 2,900 lines. Its sections start with `// ---- ` (State, Fields, Edits, Rendering, Harmony, Regions, Sound, Map tab, Sources tab, Playback, Wiring, Test hooks). `crates/sg-core/src/take.rs` (about 2,300 lines) holds every take type. `crates/sg-core/src/table.rs` is the CSV and TSV reader; its awkward tables are made by `scripts/make_awkward_tables.py`, never edited by hand. `crates/sg-score/src/take/mod.rs` (about 2,300 lines) is the compiler.
 
 ## Commands
 

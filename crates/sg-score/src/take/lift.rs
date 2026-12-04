@@ -225,6 +225,7 @@ pub fn snow(p: &SnowPlan, id: &str) -> Result<Take, Error> {
                 of: "snow.apr1".into(),
                 to: "median".into(),
                 on_zero: Some([2.0, 0.0]),
+                refuse_zero: false,
             },
             Derive::Reduce {
                 id: "basin".into(),
@@ -247,6 +248,7 @@ pub fn snow(p: &SnowPlan, id: &str) -> Result<Take, Error> {
         exhibit,
         words: None,
         map: None,
+        sources: Vec::new(),
     })
 }
 
@@ -306,6 +308,7 @@ pub fn daily(p: &DailyPlan, id: &str) -> Take {
                 of: "river.value".into(),
                 to: "river.usual".into(),
                 on_zero: None,
+                refuse_zero: false,
             },
             Derive::Reduce {
                 id: "summary".into(),
@@ -369,5 +372,6 @@ pub fn daily(p: &DailyPlan, id: &str) -> Take {
         ]),
         words: None,
         map: None,
+        sources: Vec::new(),
     }
 }

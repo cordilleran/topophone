@@ -1,4 +1,4 @@
-//! A take (the `sg-take/2` document; `take/1` is its plan kind in a session): what a piece plays,
+//! A take (the `sg-take/3` document; `take/1` is its plan kind in a session): what a piece plays,
 //! as data. Shapers read sources into a step table; `derive` adds fields to it; each track turns
 //! fields into sound through one emitter, and a strip sets its level, pan, mute and solo. One
 //! harmony lane per take: pitched tracks name scale degrees, never MIDI notes, so a change of
@@ -10,15 +10,16 @@ use crate::error::Error;
 use crate::source::valid_id;
 use serde::{Deserialize, Serialize};
 
-pub const SCHEMA: &str = "sg-take/2";
+pub const SCHEMA: &str = "sg-take/3";
 /// The take format this build reads and writes. Before 1.0 the number goes up with any change
 /// to the format, and `upgrade` carries a take from each older number forward.
-pub const VERSION: u32 = 2;
+pub const VERSION: u32 = 3;
 
 /// Checks a take document's schema before it is parsed. A take from a newer build is refused in
 /// words, not by an unknown-field error; a take from an older format is carried forward, one
 /// number at a time. 2 added only optional fields (a slice's `below`, a track's `sampler`, a drum
 /// track's `kit`), and the `time_series` shaper, `octave` and `sum` before it, so a 1 becomes a 2 unchanged.
+/// 3 adds a `time_series` bucket and lets a take have no tracks, so a 2 becomes a 3 unchanged.
 pub fn upgrade(doc: &mut serde_json::Value) -> Result<(), Error> {
     let schema = doc
         .get("schema")
@@ -29,7 +30,7 @@ pub fn upgrade(doc: &mut serde_json::Value) -> Result<(), Error> {
         .and_then(|n| n.parse::<u32>().ok())
     {
         Some(VERSION) => Ok(()),
-        Some(1) => {
+        Some(1 | 2) => {
             doc["schema"] = SCHEMA.into();
             Ok(())
         }
@@ -68,7 +69,7 @@ pub const KERNELS: &[KernelSpec] = &[KernelSpec {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Take {
-    /// `sg-take/2`.
+    /// `sg-take/3`.
     pub schema: String,
     pub id: String,
     #[serde(default)]
@@ -101,6 +102,20 @@ pub struct Take {
     /// page draws one layer per voiced track in track order.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub map: Option<MapSpec>,
+    /// The sources the take was saved on, each by its id and a hash of its values and their
+    /// meaning (`m1:`). Opened on other data (other units, years, places or flags),
+    /// the take is refused in words. Absent on a pack's own takes and on drafts.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sources: Vec<SourceRef>,
+}
+
+/// A source a take was saved on.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SourceRef {
+    pub id: String,
+    /// `m1:` and 16 hex digits.
+    pub hash: String,
 }
 
 /// The map's layers, in drawing order (index 0 on top).
@@ -322,7 +337,14 @@ pub struct TimeShaper {
     pub time_variable: String,
     pub sites: Vec<String>,
     pub fields: Vec<TimeField>,
+    /// The grid's step, in minutes. Left out (0) when the shaper has a bucket.
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
     pub step_minutes: u32,
+    /// Steps by calendar period instead of a grid: each field's `stat` over the period's values.
+    /// `from` and `to` are then dates (`YYYY-MM-DD`), and the steps run from the period that holds
+    /// `from` to the one that holds `to`, whatever the source covers, so tables join.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bucket: Option<Bucket>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub from: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -339,6 +361,44 @@ pub struct TimeShaper {
 pub struct TimeField {
     pub id: String,
     pub variable: String,
+    /// With a bucket: what the period's values become. Required there, and refused without one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stat: Option<BucketStat>,
+    /// With a bucket: a period with fewer values than this is a step with no value. Required for
+    /// a sum (a sum over part of a period is not the period's); otherwise 1.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_count: Option<u32>,
+}
+
+/// A calendar period. A week starts on Monday and is labelled by it; a month is `YYYY-MM`; a year
+/// that starts in another month than January is named by the year it ends.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Bucket {
+    pub by: BucketBy,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub year_start_month: Option<u8>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BucketBy {
+    Day,
+    Week,
+    Month,
+    Year,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BucketStat {
+    Mean,
+    Sum,
+    Lowest,
+    Highest,
+    Last,
+    /// The middle value (the mean of the two middle values when the count is even).
+    Median,
 }
 
 /// The end of a stamp label: `Z`, or the offset as `-05:00`.
@@ -504,6 +564,10 @@ pub enum Derive {
         to: String,
         #[serde(default)]
         on_zero: Option<[f64; 2]>,
+        /// Set only by a layer's "share of usual" step, never read from a file: a usual value at
+        /// or below zero is then refused in words rather than left empty.
+        #[serde(skip)]
+        refuse_zero: bool,
     },
     /// `of + to * mul`, empty where either is. The shape is `of`'s; `to` may be a step field.
     Sum {
@@ -1395,6 +1459,7 @@ impl Layer {
                         of: of.clone(),
                         to: base,
                         on_zero: None,
+                        refuse_zero: true,
                     });
                 }
                 Step::Smooth { window, centred } => out.push(Derive::Smooth {
@@ -1721,6 +1786,71 @@ fn check_range(path: &str, x: f64, lo: f64, hi: f64) -> Result<(), Error> {
     Ok(())
 }
 
+/// `YYYY-MM-DD`, a day the calendar has.
+fn is_date(s: &str) -> bool {
+    let n = |r: std::ops::Range<usize>| s.get(r).and_then(|x| x.parse::<u16>().ok());
+    s.len() == 10
+        && s.bytes().enumerate().all(|(i, c)| match i {
+            4 | 7 => c == b'-',
+            _ => c.is_ascii_digit(),
+        })
+        && matches!((n(0..4), n(5..7), n(8..10)), (Some(y), Some(m), Some(d))
+            if (1..=12).contains(&m) && d >= 1
+                && d <= u16::from(crate::cftime::days_in_month(crate::cftime::Calendar::Standard, i64::from(y), m as u8)))
+}
+
+fn check_bucket(p: &str, x: &TimeShaper) -> Result<(), Error> {
+    let Some(b) = &x.bucket else {
+        if let Some(j) = x
+            .fields
+            .iter()
+            .position(|f| f.stat.is_some() || f.min_count.is_some())
+        {
+            return Err(bad(
+                format!("{p}.fields[{j}]"),
+                "stat and min_count belong to a shaper with a bucket",
+            ));
+        }
+        return Ok(());
+    };
+    if x.step_minutes != 0 {
+        return Err(bad(
+            format!("{p}.step_minutes"),
+            "a shaper has a bucket or step_minutes, not both",
+        ));
+    }
+    if b.year_start_month.is_some_and(|m| !(1..=12).contains(&m))
+        || (b.year_start_month.is_some() && b.by != BucketBy::Year)
+    {
+        return Err(bad(
+            format!("{p}.bucket.year_start_month"),
+            "must be 1 to 12, and belongs to a bucket of years",
+        ));
+    }
+    for (j, f) in x.fields.iter().enumerate() {
+        let q = format!("{p}.fields[{j}]");
+        if f.stat.is_none() {
+            return Err(bad(
+                format!("{q}.stat"),
+                "with a bucket, say mean, median, sum, lowest, highest or last",
+            ));
+        }
+        if f.min_count == Some(0) || (f.min_count.is_none() && f.stat == Some(BucketStat::Sum)) {
+            return Err(bad(
+                format!("{q}.min_count"),
+                "at least 1; a sum says how many values make a whole period",
+            ));
+        }
+        if x.fields.iter().any(|g| g.id == format!("{}_n", f.id)) {
+            return Err(bad(
+                format!("{q}.id"),
+                format!("{}_n is the count of this field's values", f.id),
+            ));
+        }
+    }
+    Ok(())
+}
+
 fn check_time_shaper(p: &str, x: &TimeShaper) -> Result<(), Error> {
     let n = &x.sites;
     if n.is_empty() || n.len() > 16 || n.iter().enumerate().any(|(i, a)| n[..i].contains(a)) {
@@ -1744,7 +1874,8 @@ fn check_time_shaper(p: &str, x: &TimeShaper) -> Result<(), Error> {
             ));
         }
     }
-    if x.step_minutes == 0 || 1440 % x.step_minutes != 0 {
+    check_bucket(p, x)?;
+    if x.bucket.is_none() && (x.step_minutes == 0 || 1440 % x.step_minutes != 0) {
         return Err(bad(
             format!("{p}.step_minutes"),
             "must be 1 to 1440 and divide a day (1440 minutes) evenly",
@@ -1757,6 +1888,12 @@ fn check_time_shaper(p: &str, x: &TimeShaper) -> Result<(), Error> {
         ));
     }
     for (k, v) in [("from", &x.from), ("to", &x.to)] {
+        if x.bucket.is_some() {
+            if v.as_deref().is_some_and(|s| !is_date(s)) {
+                return Err(bad(format!("{p}.{k}"), "a date, like 2026-10-16"));
+            }
+            continue;
+        }
         if v.as_deref()
             .is_some_and(|s| !is_stamp(s, x.utc_offset_minutes))
         {
@@ -1789,6 +1926,16 @@ impl Take {
     pub fn validate(&self) -> Result<(), Error> {
         if self.schema != SCHEMA {
             return Err(bad("take.schema", format!("expected {SCHEMA}")));
+        }
+        for (i, r) in self.sources.iter().enumerate() {
+            valid_id(&format!("take.sources[{i}].id"), &r.id)?;
+            let hex = r.hash.strip_prefix("m1:").unwrap_or("");
+            if hex.len() != 16 || !hex.chars().all(|c| c.is_ascii_hexdigit()) {
+                return Err(bad(
+                    format!("take.sources[{i}].hash"),
+                    "m1: and 16 hex digits",
+                ));
+            }
         }
         valid_id("take.id", &self.id)?;
         if self.shapers.is_empty() || self.shapers.len() > 8 {
@@ -2032,8 +2179,8 @@ impl Take {
                 return Err(bad(format!("take.tracks[{i}].layer"), "names no layer"));
             }
         }
-        if self.tracks.is_empty() || self.tracks.len() > 64 {
-            return Err(bad("take.tracks", "name 1 to 64 tracks"));
+        if self.tracks.len() > 64 {
+            return Err(bad("take.tracks", "at most 64 tracks"));
         }
         for (i, t) in self.tracks.iter().enumerate() {
             let p = format!("take.tracks[{i}]");

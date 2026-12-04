@@ -180,8 +180,13 @@ fn tools() -> Value {
 /// reads the data.
 fn call(s: &mut Session, b: &mut Option<Bench>, name: &str, args: &Value) -> Result<Value, String> {
     let open = matches!(name, "stop_all" | "commands");
+    // Catching up with the bench first; for stop_all and commands a failure there must not stop
+    // them (stop is the panic button).
     if let Some(bb) = b.as_mut() {
-        pull(s, bb, 0.0, None)?;
+        let caught_up = pull(s, bb, 0.0, None);
+        if !open {
+            caught_up?;
+        }
     }
     if s.paused() && !open {
         return Err(PAUSED.into());

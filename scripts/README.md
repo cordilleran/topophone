@@ -19,6 +19,7 @@ All Python runs with `python3 -I`. The data scripts need a geospatial environmen
 | Script | What it does |
 |---|---|
 | `subset_canswe.py` | Cuts eight Kettle and Granby headwater stations out of CanSWE v8 into `data/kettle2e.nc`. |
+| `table_to_source.py` | Plain daily tables (CSV) to one `sg-source-json/2` source (a place may have no lat and lon), by a settings file. |
 | `wsc_to_source.py` | WSC daily hydrometric data to one `sg-source-json/1` source. |
 | `eccc_climate_to_source.py` | ECCC daily climate data to one `sg-source-json/1` source. |
 | `superior_to_source.py` | Lake Superior's daily ice cover to one `sg-source-json/1` source. |

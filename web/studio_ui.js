@@ -124,7 +124,7 @@ export function stepGrid({ rows, length, beat = 4, label = "Pattern", focus = nu
   g.setAttribute("aria-label", `${label}: ${rows.length} rows, ${length} cells`);
   g.setAttribute("aria-rowcount", String(rows.length + 1)); g.setAttribute("aria-colcount", String(length + 1));
   g.dataset.roving = "";
-  if (color) g.style.setProperty("--hit", color);
+  if (color) g.style.setProperty("--sg-hit", color);
   const hr = el("div", { role: "row", className: "sg-head" }); hr.setAttribute("aria-rowindex", "1");
   const corner = el("span", { role: "columnheader", className: "sg-name", textContent: "" }); corner.setAttribute("aria-colindex", "1"); corner.setAttribute("aria-label", "Drum"); hr.append(corner);
   for (let j = 0; j < length; j++) {

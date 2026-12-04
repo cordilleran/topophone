@@ -1,0 +1,18 @@
+{
+ "id": "gauge",
+ "time": {
+  "column": "datetime",
+  "form": "year-first",
+  "zone_column": "tz_cd",
+  "zones": {
+   "PDT": -420,
+   "PST": -480
+  }
+ },
+ "values": [
+  {
+   "column": "q",
+   "name": "q"
+  }
+ ]
+}

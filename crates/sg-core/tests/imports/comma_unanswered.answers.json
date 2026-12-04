@@ -1,0 +1,13 @@
+{
+ "id": "r",
+ "time": {
+  "column": "year",
+  "form": "year"
+ },
+ "values": [
+  {
+   "column": "flow",
+   "name": "flow"
+  }
+ ]
+}

@@ -1,0 +1,2 @@
+crates/sg-core/tests/tables/* -text
+crates/sg-core/tests/imports/* -text

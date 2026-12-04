@@ -20,4 +20,4 @@ Out of scope: an agent or person who can already read your files, and a bench yo
 
 ## Known advisories
 
-`cargo audit` reports advisories in `ruzstd` and `zip`, and unsoundness warnings in `heapless`. All of them come in through terrio and are in the native command line only: none reach the page. `ruzstd` is reached only when reading Zarr compressed with zstd, and `zip` extraction is never called. `CONSTRAINTS.md` (exception E1) has the detail and the date for the next check.
+`cargo audit` reports advisories in `ruzstd` and `zip`, and unsoundness warnings in `heapless`. All of them come in through terrio and are in the native command line only: none reach the page. `ruzstd` is reached only when reading Zarr compressed with zstd, and the vulnerable `zip` (8.6.0) sits in `wbraster`'s satellite sensor-bundle reader, which terrio never calls, so Topophone opens no zip archive through it. terrio's own `zip` (9.9.0) is past every fixed version. `CONSTRAINTS.md` (exception E1) has the detail and the date for the next check.

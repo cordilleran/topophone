@@ -42,6 +42,8 @@ pub enum Kind {
     Body,
     /// A list of typed JSON bodies (take ops).
     List,
+    /// A whole file's text (a table), up to the page's 80 MB cap.
+    Text,
 }
 
 #[derive(Debug, Clone, Copy, Serialize)]
@@ -221,6 +223,80 @@ pub static COMMANDS: &[CommandSpec] = &[
             p("after", REV, false, "only entries after this rev"),
         ],
         effects: &[ReadProject],
+        mutates: false,
+    },
+    CommandSpec {
+        id: "take.blank",
+        summary: "A blank take over sources in the project: every [site, time] field on one calendar (the shortest bucket the sources and the step limit allow, or the step and window asked for), no tracks, no layers. Gives {take, steps, spacing_days, choices}. Stores nothing.",
+        params: &[
+            p("sources", Kind::List, true, "1 to 8 sources: {id}"),
+            p(
+                "by",
+                ID,
+                false,
+                "day, week, month or year; left out, the engine chooses",
+            ),
+            p(
+                "from",
+                ID,
+                false,
+                "YYYY-MM-DD; left out, the first date of any source",
+            ),
+            p(
+                "to",
+                ID,
+                false,
+                "YYYY-MM-DD; left out, the last date of any source",
+            ),
+        ],
+        effects: &[ReadProject, ReadSource],
+        mutates: false,
+    },
+    CommandSpec {
+        id: "take.sources",
+        summary: "The sources a take plays, each by id and a hash of its values and their meaning (`m1:`), for a saved take to carry. A take carrying them opens only on the same values with the same dates, units, places and flags.",
+        params: &[p("name", Kind::Id, true, "the take")],
+        effects: &[ReadProject],
+        mutates: false,
+    },
+    CommandSpec {
+        id: "table.read",
+        summary: "What the reader sees in a CSV or TSV table's text: delimiter, decimal mark, header, each column's profile, notes and the questions the table cannot answer; with values shown, the first rows and each column's numbers. Nothing is kept.",
+        params: &[
+            p("text", Kind::Text, true, "the table's text"),
+            p(
+                "delimiter",
+                Kind::Enum {
+                    values: &[",", "\t", ";"],
+                },
+                false,
+                "comma, tab or semicolon; left out, read from the table",
+            ),
+            p(
+                "decimal",
+                Kind::Enum {
+                    values: &["point", "comma"],
+                },
+                false,
+                "the decimal mark, when the table cannot say",
+            ),
+        ],
+        effects: &[ReadSource],
+        mutates: false,
+    },
+    CommandSpec {
+        id: "table.source",
+        summary: "A long table and the answers about it to an sg-source-json/2 source: time, place, values, texts and flags as answered; refused in words naming the row, line and column. Nothing is kept: the surface opens what it returns.",
+        params: &[
+            p("text", Kind::Text, true, "the table's text"),
+            p(
+                "answers",
+                Kind::Body,
+                true,
+                "the answers (sg-core import::Answers)",
+            ),
+        ],
+        effects: &[ReadSource, Export],
         mutates: false,
     },
     CommandSpec {
@@ -437,6 +513,12 @@ pub fn check_params(spec: &CommandSpec, params: &Value) -> Result<(), Error> {
             Kind::Body => {
                 if !v.is_object() {
                     return Err(bad("an object"));
+                }
+            }
+            Kind::Text => {
+                let s = v.as_str().ok_or_else(|| bad("a string"))?;
+                if s.len() > 80_000_000 {
+                    return Err(Error::new("out_of_bounds", p.name, "at most 80 MB"));
                 }
             }
             Kind::List => {

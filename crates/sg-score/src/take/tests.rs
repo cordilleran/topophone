@@ -7,8 +7,8 @@ fn voice(id: &str, lon: f64, elev: f64) -> VoiceInfo {
     VoiceInfo {
         id: id.into(),
         name: id.into(),
-        lon,
-        lat: 49.0,
+        lon: Some(lon),
+        lat: Some(49.0),
         elevation_m: Some(elev),
     }
 }
@@ -48,7 +48,7 @@ fn part() -> Part {
 
 fn take(tracks: Value, derive: Value, harmony: Value) -> Take {
     serde_json::from_value(json!({
-        "schema": "sg-take/2", "id": "t", "shapers": [{"kind": "daily_series", "id": "s", "source": "src", "variable": "x", "gauges": ["a", "b"], "year": 2024}],
+        "schema": "sg-take/3", "id": "t", "shapers": [{"kind": "daily_series", "id": "s", "source": "src", "variable": "x", "gauges": ["a", "b"], "year": 2024}],
         "clock": {"step_seconds": 1.0, "lead_in_seconds": 0.0},
         "harmony": harmony, "derive": derive, "tracks": tracks,
         "bars": {"values": "s.x", "coverage": "s.x"}
@@ -285,7 +285,7 @@ fn validation_refuses_what_cannot_be_played() {
     t.tracks.push(t.tracks[0].clone());
     assert_eq!(t.validate().unwrap_err().path, "take.tracks[1].id");
     let k: Result<Take, _> = serde_json::from_value(
-        json!({"schema": "sg-take/2", "id": "t", "shapers": [], "clock": {"step_seconds": 1.0, "lead_in_seconds": 0.0},
+        json!({"schema": "sg-take/3", "id": "t", "shapers": [], "clock": {"step_seconds": 1.0, "lead_in_seconds": 0.0},
         "harmony": {"root_midi": 48, "scale": [0]}, "tracks": [], "bars": {"values": "a", "coverage": "a"}, "tempo": 3}),
     );
     assert!(k.is_err(), "unknown keys refused");
@@ -608,6 +608,24 @@ fn neon_studio_layer_and_rank_fixes_hold() {
     assert_eq!(tb.at("m", None, 7), Some(0.0));
     assert_eq!(tb.at("m", None, 5), Some(1.0));
     assert_eq!(tb.at("m", None, 4), None);
+    // A field centred on zero has no share of its usual value: refused in words, not silence.
+    let neg: sg_core::take::Derive =
+        serde_json::from_value(json!({"op": "affine", "id": "neg", "of": "s.mode", "mul": -1.0}))
+            .unwrap();
+    derive(&mut tb, &neg, "t", &play).unwrap();
+    let l: sg_core::take::Layer =
+        serde_json::from_value(json!({"id": "z", "of": "neg", "steps": [{"op": "usual"}]}))
+            .unwrap();
+    let e = l
+        .derives()
+        .iter()
+        .try_for_each(|d| derive(&mut tb, d, "t", &play))
+        .unwrap_err();
+    assert!(
+        e.message.contains("usual value above zero"),
+        "{}",
+        e.message
+    );
     // mid-rank, so a level stretch shares a place; no values ranked over gives a gap.
     let rk = |id: &str, of: &str, over: Over| sg_core::take::Derive::Rank {
         id: id.into(),
@@ -1593,8 +1611,8 @@ fn stamped(x: &sg_core::take::TimeShaper, t: &[f64], v: &[f64]) -> Result<Part, 
     let site = sg_core::source::Site {
         id: "a".into(),
         name: "a".into(),
-        lon: -67.6,
-        lat: 49.3,
+        lon: Some(-67.6),
+        lat: Some(49.3),
         elevation_m: None,
     };
     let inp = crate::pieces::daily_series::Input {
@@ -1700,6 +1718,159 @@ fn a_time_stamped_shaper_refuses_in_words() {
             && s.get("utc_offset_minutes").is_none()
             && s["kind"] == "time_series"
     );
+}
+
+fn bucketed(extra: Value) -> sg_core::take::TimeShaper {
+    let mut v = json!({"id": "w", "source": "src", "sites": ["a"], "fields": [{"id": "x", "variable": "x", "stat": "mean"}]});
+    for (k, x) in extra.as_object().unwrap() {
+        v[k] = x.clone();
+    }
+    serde_json::from_value(v).unwrap()
+}
+
+#[test]
+fn a_bucket_steps_by_calendar_period_and_counts_its_values() {
+    // Hours from 2026-10-16 12:00 (a Friday): 16th noon, 17th noon, a gap on the 18th, the 19th
+    // (a Monday), and 1 November. Months, weeks and days by hand.
+    let t = [0.0, 24.0, 48.0, 72.0, 384.0];
+    let v = [1.0, 3.0, f64::NAN, 8.0, 5.0];
+    let p = stamped(&bucketed(json!({"bucket": {"by": "month"}})), &t, &v).unwrap();
+    assert_eq!(p.labels, ["2026-10", "2026-11"]);
+    assert_eq!(p.voice_fields["x"][0], [Some(4.0), Some(5.0)]);
+    assert_eq!(p.voice_fields["x_n"][0], [Some(3.0), Some(1.0)]);
+    assert_eq!(p.value_words, "mean of the month, degC");
+    assert!(p.step_fields.is_empty(), "a month has no hour");
+    let w = stamped(&bucketed(json!({"bucket": {"by": "week"}})), &t, &v).unwrap();
+    assert_eq!(w.labels, ["2026-10-12", "2026-10-19", "2026-10-26"]);
+    assert_eq!(w.voice_fields["x"][0], [Some(2.0), Some(8.0), Some(5.0)]);
+    let d = stamped(&bucketed(json!({"bucket": {"by": "day"}})), &t, &v).unwrap();
+    assert_eq!(d.labels.len(), 17);
+    assert_eq!(
+        (d.voice_fields["x"][0][2], d.voice_fields["x_n"][0][2]),
+        (None, Some(0.0))
+    );
+    // Each statistic, and the least count: a short month is a step with no value, its count kept.
+    for (stat, want) in [
+        ("sum", 12.0),
+        ("lowest", 1.0),
+        ("highest", 8.0),
+        ("last", 8.0),
+        ("mean", 4.0),
+        ("median", 3.0),
+    ] {
+        let f = json!([{"id": "x", "variable": "x", "stat": stat, "min_count": 3}]);
+        let p = stamped(
+            &bucketed(json!({"bucket": {"by": "month"}, "fields": f})),
+            &t,
+            &v,
+        )
+        .unwrap();
+        assert_eq!(p.voice_fields["x"][0], [Some(want), None], "{stat}");
+        assert_eq!(p.voice_fields["x_n"][0], [Some(3.0), Some(1.0)], "{stat}");
+    }
+    // One value fewer than the least count is a step with no value.
+    let f = json!([{"id": "x", "variable": "x", "stat": "mean", "min_count": 2}]);
+    let p = stamped(
+        &bucketed(json!({"bucket": {"by": "month"}, "fields": f})),
+        &t,
+        &v,
+    )
+    .unwrap();
+    assert_eq!(p.voice_fields["x"][0], [Some(4.0), None]);
+    // A water year is named by the year it ends; the calendar year by itself.
+    let y = |b: Value| {
+        stamped(&bucketed(json!({"bucket": b})), &t, &v)
+            .unwrap()
+            .labels
+    };
+    assert_eq!(y(json!({"by": "year"})), ["2026"]);
+    assert_eq!(
+        y(json!({"by": "year", "year_start_month": 11})),
+        ["2026", "2027"]
+    );
+    assert_eq!(y(json!({"by": "year", "year_start_month": 10})), ["2027"]);
+    // A day is the shaper's own offset's day.
+    let late = stamped(
+        &bucketed(json!({"bucket": {"by": "day"}, "utc_offset_minutes": 780})),
+        &[0.0],
+        &[1.0],
+    )
+    .unwrap();
+    assert_eq!(late.labels, ["2026-10-17"]);
+    // from and to set the steps whatever the source covers, so two tables join; rows outside
+    // them are left out.
+    let j = json!({"bucket": {"by": "day"}, "from": "2026-10-15", "to": "2026-10-17"});
+    let p = stamped(&bucketed(j), &t, &v).unwrap();
+    assert_eq!(p.labels, ["2026-10-15", "2026-10-16", "2026-10-17"]);
+    assert_eq!(p.voice_fields["x"][0], [None, Some(1.0), Some(3.0)]);
+}
+
+#[test]
+fn a_bucket_refuses_in_words() {
+    let m = |x: Value, t: &[f64]| {
+        stamped(&bucketed(x), t, &vec![1.0; t.len()])
+            .unwrap_err()
+            .message
+    };
+    let day = || json!({"by": "day"});
+    assert!(m(json!({"bucket": day()}), &[0.0, 24.0 * 2000.0]).contains("2001 steps"));
+    assert!(m(json!({"bucket": day()}), &[6.0, 6.0]).contains("strictly increasing"));
+    assert!(
+        m(json!({"bucket": day(), "from": "2027-01-01"}), &[0.0]).contains("no time steps fall")
+    );
+    let sum = json!([{"id": "x", "variable": "x", "stat": "sum"}]);
+    let two = json!([{"id": "x", "variable": "x", "stat": "mean"}, {"id": "x_n", "variable": "x", "stat": "mean"}]);
+    for (path, x) in [
+        ("step_minutes", json!({"bucket": day(), "step_minutes": 60})),
+        (
+            "bucket.year_start_month",
+            json!({"bucket": {"by": "month", "year_start_month": 10}}),
+        ),
+        (
+            "bucket.year_start_month",
+            json!({"bucket": {"by": "year", "year_start_month": 13}}),
+        ),
+        (
+            "fields[0].stat",
+            json!({"bucket": day(), "fields": [{"id": "x", "variable": "x"}]}),
+        ),
+        (
+            "fields[0].min_count",
+            json!({"bucket": day(), "fields": sum}),
+        ),
+        ("fields[0].id", json!({"bucket": day(), "fields": two})),
+        ("fields[0]", json!({"step_minutes": 60})),
+        (
+            "step_minutes",
+            json!({"fields": [{"id": "x", "variable": "x"}]}),
+        ),
+        (
+            "from",
+            json!({"bucket": day(), "from": "2026-10-16T00:00Z"}),
+        ),
+        ("from", json!({"bucket": day(), "from": "2026-13-01"})),
+        ("from", json!({"bucket": day(), "from": "2026-02-29"})),
+    ] {
+        let mut t = take(
+            json!([series(json!({}))]),
+            json!([]),
+            json!({"root_midi": 48, "scale": [0]}),
+        );
+        t.shapers = vec![sg_core::take::Shaper::TimeSeries(bucketed(x.clone()))];
+        assert_eq!(
+            t.validate().unwrap_err().path,
+            format!("take.shapers[0].{path}"),
+            "{x}"
+        );
+    }
+}
+
+#[test]
+fn a_take_may_have_no_tracks_yet() {
+    let t = take(json!([]), json!([]), json!({"root_midi": 48, "scale": [0]}));
+    t.validate().unwrap();
+    let s = build(&t).unwrap();
+    assert!(s.notes.is_empty() && !s.bars.is_empty());
 }
 
 #[test]
@@ -2119,4 +2290,32 @@ fn every_rings_for_one_step() {
     ))
     .unwrap();
     assert!(!s.notes.is_empty() && s.notes.iter().all(|n| n.dur == 1.0));
+}
+
+#[test]
+fn a_voice_with_no_place_is_never_ordered_or_panned_by_place() {
+    let mut vs = vec![voice("a", -118.0, 500.0), voice("b", -117.0, 600.0)];
+    vs[1].lon = None;
+    vs[1].lat = None;
+    for o in [Order::Lon, Order::Lat] {
+        let e = order_ranks(&vs, o, "p").unwrap_err();
+        assert!(e.message.contains("no place"), "{}", e.message);
+    }
+    assert_eq!(order_ranks(&vs, Order::Listed, "p").unwrap(), [0, 1]);
+    assert_eq!(order_ranks(&vs, Order::Elevation, "p").unwrap(), [0, 1]);
+    // In the score the place is left out, not written as null or zero.
+    let out = serde_json::to_value(&vs[1]).unwrap();
+    assert!(out.get("lon").is_none() && out.get("lat").is_none());
+    assert_eq!(
+        serde_json::to_value(&vs[0]).unwrap()["lon"],
+        serde_json::json!(-118.0)
+    );
+}
+
+#[test]
+fn fields_in_different_units_are_never_worded_in_the_first_ones() {
+    let one = |u: &str| (vec![vec![1.0]], Some(u.to_string()));
+    assert_eq!(super::shape::shared_unit(&[one("m"), one("m")]), Some("m"));
+    assert_eq!(super::shape::shared_unit(&[one("m"), one("mm")]), None);
+    assert_eq!(super::shape::shared_unit(&[]), None);
 }

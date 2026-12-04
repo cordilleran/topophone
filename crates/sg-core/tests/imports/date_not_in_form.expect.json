@@ -1,0 +1,6 @@
+{
+ "error": [
+  "row 2 (line 3), column \"date\"",
+  "\"01/02/2021\" is not a date in the form chosen"
+ ]
+}

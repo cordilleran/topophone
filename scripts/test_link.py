@@ -78,7 +78,7 @@ try:
             break
         except OSError:
             time.sleep(0.2)
-    caps = {"capabilities": {"alwaysMatch": {"browserName": "firefox", "moz:firefoxOptions": {"args": ["-headless"], "prefs": {"media.autoplay.default": 0}}}}}
+    caps = {"capabilities": {"alwaysMatch": {"browserName": "firefox", "moz:firefoxOptions": {"args": ["-headless"], "prefs": {"media.volume_scale": "0.0", "media.autoplay.default": 0}}}}}
     sid = call("POST", "/session", caps)["sessionId"]
     call("POST", f"/session/{sid}/url", {"url": f"http://127.0.0.1:{PORT}/index.html?source=snow"})
     need(wait(sid, "window.__sg && window.__sg.ready === true", 120), "page ready")

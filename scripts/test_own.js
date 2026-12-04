@@ -1,0 +1,264 @@
+// Your own data, run in the studio by scripts/test_own.py: opened files become a
+// private pack with a blank take; ids, licences and drafts stay apart from the starter packs; a
+// place may be unknown; nothing is sent. Every value here is invented. Calls done({checks, failures}).
+const done = arguments[arguments.length - 1];
+(async () => {
+  const O = await import("./own.js"), S = window.__studio, W = await import("./pkg/sg_web.js"), { stage } = await import("./sources.js");
+  await W.default({ module_or_path: "pkg/sg_web_bg.wasm" }); // this copy of the module, as the page does for its own
+  const { WasmSession } = W;
+  let checks = 0; const failures = [];
+  const need = (ok, what) => { checks++; if (!ok) failures.push(what); };
+  const throws = (f, re, what) => { try { f(); need(false, `${what}: not refused`); } catch (e) { need(re.test(e.message), `${what}: ${e.message}`); } };
+  const iso = (d) => new Date(d * 864e5).toISOString().slice(0, 10);
+  // A source file: n steps of `every` days from `start`, sites with or without places.
+  const file = ({ id = "test_src", n = 100, every = 1, start = "2001-01-01", schema = "sg-source-json/2", sites = [{ id: "a", name: "Site A", lat: 49.1, lon: -118.2 }], attrs = {}, levelAttrs = {}, flag = false, units = "days" } = {}) => {
+    const per = units === "hours" ? every * 24 : every;
+    const vars = { time: { dims: ["time"], dtype: "f64", units: `${units} since ${start}`, attributes: { calendar: "standard" } },
+      level: { dims: ["site", "time"], dtype: "f64", units: "m", attributes: { long_name: "invented level", statistic: "mean", ...attrs, ...levelAttrs } },
+      rain: { dims: ["site", "time"], dtype: "f64", units: "mm", attributes: { long_name: "invented rain", statistic: "sum", ...attrs } } };
+    const arrays = { time: Array.from({ length: n }, (_, i) => i * per), level: [], rain: [] };
+    for (let s = 0; s < sites.length; s++) for (let i = 0; i < n; i++) { arrays.level.push(i % 13 === 5 ? null : 3 + Math.sin(i / 9) + s); arrays.rain.push((i * 7 + s) % 5); }
+    if (flag) { vars.rain_flag = { dims: ["site", "time"], dtype: "f32", attributes: { flag_values: "1 2", flag_meanings: "trace estimated" } }; arrays.rain_flag = arrays.rain.map((_, i) => i % 11 === 0 ? 1 : 0); }
+    return { name: `${id}.json`, text: JSON.stringify({ schema, descriptor: { id, kind: "sg-source-json", dims: { site: sites.length, time: n }, variables: vars, site_dim: "site", sites }, arrays }) };
+  };
+  const entry = (opts) => O.ownEntry([file(opts)]);
+  // The engine's blank take over an entry's sources, as the studio asks for it.
+  const blankOf = (e) => { const s = new WasmSession(); try { e.reads.forEach((r) => stage(s, r)); return JSON.parse(s.run("take.blank", JSON.stringify({ sources: e.reads.map((r) => ({ id: r.descriptor.id })) }))).take; } finally { s.free(); } };
+  const by = (e) => blankOf(e).shapers[0].bucket.by;
+
+  // The bucket: the shortest that fits 2000 steps and is no finer than the source's own spacing.
+  need(by(entry({ n: 500 })) === "day", "500 days: by day");
+  need(by(entry({ n: 3042 })) === "week", "3,042 days: by week (2,000 steps at most)");
+  need(by(entry({ n: 360, every: 30.4 })) === "month", "a monthly table: by month, never a day grid of rests");
+  need(by(entry({ n: 120, every: 365.25 })) === "year", "a yearly table: by year");
+  need(by(entry({ n: 24 * 40, every: 1 / 24, units: "hours" })) === "day", "40 days of hours: by day");
+  need(blankOf(entry({ n: 10, start: "1969-12-29" })).shapers[0].from === "1969-12-29", "a date before 1970 is read");
+  const blank = blankOf(entry({ flag: true }));
+  need(blank.tracks.length === 0 && !blank.layers, "the blank take has no tracks and no layers");
+  need(JSON.stringify(blank.shapers[0].fields.map((f) => [f.id, f.stat])) === JSON.stringify([["level", "mean"], ["rain", "sum"]]), `fields from the file's own statistic, flags not fields: ${JSON.stringify(blank.shapers[0].fields)}`);
+  need(blank.shapers[0].fields[1].min_count === 1, "a daily sum by day needs its one day");
+  need(blankOf(entry({ n: 3042 })).shapers[0].fields[1].min_count === 7, "a daily sum by week needs all seven days");
+
+  // Ids: own. and a hash of the file, so no opened source is ever a starter pack's.
+  const g = entry({ id: "granby", attrs: { licence: "Invented Licence 1.0", credit: "Invented Survey", address: "https://example.org/invented" } });
+  need(/^own\.[0-9a-f]{8}$/.test(g.id), `pack id ${g.id}`);
+  need(/^own\.[0-9a-f]{8}\.granby$/.test(g.reads[0].descriptor.id), `source id ${g.reads[0].descriptor.id}`);
+  need(entry({ id: "granby", n: 101 }).id !== g.id, "another file under the same name is another pack");
+  throws(() => O.ownEntry([file(), file()]), /same file twice/, "one file twice");
+  throws(() => entry({ schema: "sg-source-json/1", sites: [{ id: "a", name: "A" }] }), /needs lat and lon/, "/1 with an unknown place");
+  need(entry({ sites: [{ id: "a", name: "A" }] }).reads[0].descriptor.sites[0].lat == null, "/2 with an unknown place opens");
+  throws(() => O.ownEntry([{ name: "x.json", text: "{not json" }]), /not a JSON file/, "not JSON");
+  throws(() => blankOf(entry({ n: 0 })), /no variable|empty|time/, "no steps");
+
+  // In the page: the opened file's own licence, its own drafts, its places, nothing sent. The
+  // resource list holds 250 entries by default, and then stops recording: raised, and checked
+  // again at the end, after the pack and import paths.
+  performance.setResourceTimingBufferSize(100000);
+  const sent = performance.getEntriesByType("resource").length;
+  // Kept in this browser only when the person says so (asked once): here, no.
+  localStorage.setItem("sg.studio.keep", "no");
+  const drafts0 = S.draftKeys().filter((k) => !k.startsWith("sg.studio.draft.own.")).sort().join(" ");
+  need(await S.openOwn([file({ id: "granby", attrs: { licence: "Invented Licence 1.0", credit: "Invented Survey", address: "https://example.org/invented" }, sites: [{ id: "a", name: "Placed", lat: 49.1, lon: -118.2 }, { id: "b", name: "Unplaced" }] })]), `opened: ${S.log()[0]}`);
+  const st = S.state();
+  need(/^own\./.test(st.entry) && st.take === "blank" && st.tracks.length === 0 && st.notes === 0, `blank take open: ${JSON.stringify(st)}`);
+  need(!(await S.kept()).some((k) => k.id === st.entry) && /keep nothing in this browser/.test(S.keptWords()) && document.querySelector("#keephere"), `not kept when the person said no: ${S.keptWords()}`);
+  localStorage.setItem("sg.studio.keep", "yes");
+  const fl = S.fields();
+  need(fl.some((f) => /level/.test(f)) && fl.some((f) => /rain/.test(f)), `every field ready: ${fl}`);
+  const links = await S.links();
+  need(links.sources.length === 1 && links.sources[0].parts.length === 1 && links.sources[0].parts[0].licence === "Invented Licence 1.0" && links.sources[0].parts[0].url === "https://example.org/invented",
+    `the file's own licence, not a starter pack's: ${JSON.stringify(links.sources)}`);
+  // An edit writes a draft under the opened pack only.
+  const lf = fl.find((f) => /level$/.test(f));
+  S.add(lf, "notes");
+  await new Promise((r) => setTimeout(r, 900));
+  need(S.state().tracks.length === 1, `a layer added: ${JSON.stringify(S.state().tracks)}`);
+  need(S.draftKeys().some((k) => k.startsWith(`sg.studio.draft.${st.entry}.`)), `a draft under ${st.entry}: ${S.draftKeys()}`);
+  need(S.draftKeys().filter((k) => !k.startsWith("sg.studio.draft.own.")).sort().join(" ") === drafts0, "the starter packs' drafts are untouched");
+  S.tab("map");
+  await new Promise((r) => setTimeout(r, 300));
+  need(S.mapSites() === 1, `the unplaced site is not drawn: ${S.mapSites()} drawn`);
+  need(/1 of 2 places not given/.test(document.querySelector("#panel-map")?.textContent || ""), "the map says one place is not given");
+  S.tab("studio");
+  // Steps: asked of the engine, applied to the take; a step finer than the data is refused in words.
+  need(/100 steps · the data are about 1 day apart/.test(S.stepsText()), `steps in words: ${S.stepsText()}`);
+  need(S.steps("week", "2001-01-01", "2001-04-10"), `by week: ${S.log()[0]}`);
+  const w = S.plan().shapers[0];
+  need(w.bucket.by === "week" && w.fields.find((f) => f.id === "rain").min_count === 7 && S.state().tracks.length === 1, `steps applied, the layer kept: ${JSON.stringify(w.bucket)} ${JSON.stringify(w.fields)}`);
+  need(/15 steps/.test(S.stepsText()), `15 weeks: ${S.stepsText()}`);
+  need(S.steps("day", "2001-01-01", "2001-02-01") && S.plan().shapers[0].to === "2001-02-01", "a shorter window by day");
+  need(!S.steps("day", "2001-03-01", "2001-02-01") && /before from|Not changed/.test(S.log()[0]), `to before from refused: ${S.log()[0]}`);
+  need(performance.getEntriesByType("resource").slice(sent).every((r) => new URL(r.name).origin === location.origin), "nothing left the page's origin");
+  need(!performance.getEntriesByType("resource").slice(sent).some((r) => /granby|invented/i.test(r.name)), "the opened file was not fetched or sent");
+  // A step the data do not allow is listed with the engine's reason, not greyed out in silence.
+  need(await S.openOwn([file({ id: "weekly", n: 60, every: 7 })]), "a weekly file opens");
+  const opts = [...document.querySelectorAll('#steps select[aria-label="Steps by"] option')];
+  need(opts.length === 4 && opts.every((o) => !o.disabled) && opts[0].textContent === "day (not allowed)", `every step listed, day marked: ${opts.map((o) => o.textContent).join(", ")}`);
+  need(/By day: the sources are about 7 days apart: by day would be mostly rests; week or longer/.test(S.stepsText()), `the reason in words: ${S.stepsText()}`);
+  need(!S.steps("day", "2001-01-01", "2002-01-01") && /mostly rests/.test(S.log()[0]), `choosing day says why: ${S.log()[0]}`);
+  // The Sources tab lists an opened file from its own contents.
+  need(await S.openOwn([file({ id: "listed", n: 40, attrs: { licence: "Invented Licence 1.0", credit: "Invented Survey" } })]), "a file to list opens");
+  S.sourcesTab(); await new Promise((ok) => setTimeout(ok, 300));
+  const tabNow = S.sourcesTab();
+  need(/1 opened file/.test(tabNow.file) && /listed\.json \(your file\)/.test(tabNow.tree[0] || ""), `listed first: ${tabNow.file} | ${tabNow.tree[0]}`);
+  need(/Invented Licence 1\.0/.test(tabNow.card) && /Site A/.test(tabNow.stations) && /open in the take/.test(tabNow.weave), `its card, stations and words: ${tabNow.card.slice(0, 160)} | ${tabNow.weave}`);
+  S.tab("studio");
+  // The ruler and a major grid in the lanes: years for a four-year weekly take.
+  need(await S.openOwn([file({ id: "years", n: 200, every: 7 })]), "a four-year weekly file opens");
+  S.add(S.fields().find((f) => /level$/.test(f)), "notes");
+  need(S.ruler().join() === "2001,2002,2003,2004" && S.ylines() === 3, `years on the ruler and three year lines: ${S.ruler().join()} · ${S.ylines()}`);
+  // A pack of your own: one file, the real copy; the browser keeps one too.
+  let keptId = null;
+  {
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    need(await S.openOwn([file({ id: "packed", n: 80, attrs: { licence: "Invented Licence 1.0" } })]), "a file to pack opens");
+    const pf = S.fields(); S.add(pf.find((f) => /level$/.test(f)), "notes"); S.add(pf.find((f) => /rain$/.test(f)), "notes");
+    await sleep(900);
+    const id = S.state().entry, notes = JSON.stringify(S.score().notes);
+    need(S.score().notes.length > 0, "the packed take sounds");
+    need(/Kept in this browser as well/.test(S.keptWords()) && /real copy/.test(S.keptWords()), `the page says the file is the real copy: ${S.keptWords()}`);
+    need((await S.kept()).some((k) => k.id === id), "kept in this browser");
+    need(S.exportSources()?.[0]?.hash?.startsWith("m1:"), "a saved take of your data names its source by values and meaning");
+    const doc = S.packDoc();
+    need(doc.schema === "sg-pack/1" && doc.private === true && doc.sources.length === 1 && doc.takes.length >= 1 && doc.takes.every((t) => /^m1:[0-9a-f]{16}$/.test(t.take.sources?.[0]?.hash)), `the pack file: ${JSON.stringify({ ...doc, sources: doc.sources.length })}`.slice(0, 300));
+    await S.deletePack();
+    need(!S.draftKeys().some((k) => k.startsWith(`sg.studio.draft.${id}.`)) && !(await S.kept()).some((k) => k.id === id) && !S.entryOptions().some(([v]) => v === id), "deleting leaves nothing behind, drafts included");
+    need(await S.openOwn([{ name: "invented.sgpack.json", text: JSON.stringify(doc) }]), "the pack file opens");
+    need(S.state().entry === id && JSON.stringify(S.score().notes) === notes, `it reopens to the same score (${S.state().entry} ${S.score().notes.length} notes)`);
+    const plans = () => [...document.querySelectorAll("#take option")].filter((o) => !o.value.startsWith("draft_")).length;
+    need(plans() === doc.takes.length, `a reopened pack has its saved takes and no extra blank (${plans()} for ${doc.takes.length})`);
+    keptId = id;
+    // The same pack with its level in feet: the take is refused, in words; the pack open stays.
+    const feet = JSON.parse(JSON.stringify(doc)); feet.sources[0].source.descriptor.variables.level.units = "ft";
+    need(!(await S.openOwn([{ name: "feet.sgpack.json", text: JSON.stringify(feet) }])) && /saved on other data/.test(S.log()[0]) && S.state().entry === id, `other units are refused: ${S.log()[0]}`);
+    // A pack whose source claims a starter pack's id never opens as that pack.
+    const claim = JSON.parse(JSON.stringify(doc)); claim.sources[0].source.descriptor.id = "granby";
+    need(!(await S.openOwn([{ name: "claim.sgpack.json", text: JSON.stringify(claim) }])) && /no id of your own/.test(S.log()[0]), `a starter pack's id is refused: ${S.log()[0]}`);
+    need(!(await S.openOwn([{ name: "claim2.sgpack.json", text: JSON.stringify({ ...doc, id: "granby" }) }])) && /no id of your own/.test(S.log()[0]), `a pack claiming a starter pack's id is refused: ${S.log()[0]}`);
+    const notPrivate = { ...doc, private: false };
+    need(!(await S.openOwn([{ name: "open.sgpack.json", text: JSON.stringify(notPrivate) }])), "a pack not marked private is refused");
+    // The pack menu ends with the two actions, so a phone can open data too.
+    const opts = S.entryOptions().map(([v]) => v);
+    need(opts.slice(-2).join() === "do.open,do.import" && opts.indexOf(id) < opts.indexOf("do.open"), `the menu ends with the actions: ${opts}`);
+    const sel = document.querySelector("#entry"); sel.value = "do.import"; sel.dispatchEvent(new Event("change"));
+    await sleep(100);
+    need(document.querySelector("#import").open && sel.value === id, "Import a table… in the pack menu opens the pane and keeps the pack");
+    document.querySelector("#imp-cancel").click();
+  }
+  // Import a table: the pane asks, the engine converts, the file opens.
+  {
+    const I = S.imp();
+    I.show();
+    const csv = "date,depth_m,rain\n" + Array.from({ length: 40 }, (_, k) => `${iso(18000 + k)},${k % 9 === 4 ? -9999 : (8 + Math.sin(k / 5)).toFixed(3)},${k % 7 === 2 ? "T" : (k % 5).toString()}`).join("\n") + "\n";
+    await I.add("invented_well.csv", csv);
+    const st = I.state()[0];
+    need(st.cols.map((c) => c.role).join() === "time,value,value" && st.form === "year-first", `roles the file settles: ${st.cols.map((c) => c.role)} ${st.form}`);
+    document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "?", bubbles: true }));
+    need(document.querySelector("#keys").hidden, "the studio's keys stand down while the pane is open");
+    await I.accept();
+    need(/Still to answer \(2\)/.test(I.msg()) && document.activeElement?.id === "imp-way-1", `Accept says what is open and goes to it: ${I.msg()} · ${document.activeElement?.id}`);
+    I.set((t) => { t.cols[1].way = "down"; t.cols[2].way = "up"; t.cols[2].stat = "sum"; t.cols[1].units = "m"; t.cols[2].units = "mm"; t.licence = "Invented Licence 1.0"; });
+    await I.accept();
+    need(/"T" 6 times \(first at row 3 \(line 4\), column "rain"\)/.test(I.msg()), `an unnamed text is refused with where: ${I.msg()}`);
+    I.set((t) => { t.cols[2].texts.T = { as: "flag", meaning: "trace", value: "0" }; t.cols[1].missing = [-9999]; });
+    await I.accept();
+    const imp = S.fields();
+    need(!document.querySelector("#import").open && imp.some((f) => /depth_m$/.test(f)) && imp.some((f) => /rain$/.test(f)) && !imp.some((f) => /flag/.test(f)), `accepted and opened: ${imp.join(", ")} · ${I.msg()}`);
+    need(/Save source file/.test(document.querySelector("#steps").textContent), "the imported source can be saved");
+    const dp = imp.find((f) => /depth_m$/.test(f));
+    need(S.units(dp) === "m" && /less/.test(S.way(dp)), `units and direction travel: ${S.units(dp)} ${S.way(dp)}`);
+    // Day or month first, and the comma: asked, never guessed.
+    I.show();
+    await I.add("invented_dates.csv", "when;v\n03/04/2020;1,500\n05/06/2020;2,250\n");
+    const need2 = I.need().join(" | ");
+    need(/decimal mark/.test(need2) && /day or month/.test(need2), `the comma and the date order are asked: ${need2}`);
+    // Values hidden: the pane shows no rows.
+    S.blind(true);
+    I.set(() => {});
+    need(!I.state()[0].read.head && !/03\/04\/2020/.test(document.querySelector("#imp-body").textContent), "with values hidden the rows do not show");
+    S.blind(false);
+    I.set(() => {});
+    // "The comma separates thousands": 1,500 is read as 1500 and the table imports (it was refused).
+    const dsel = document.querySelector("#imp-decimal"); dsel.value = "point"; dsel.dispatchEvent(new Event("change"));
+    I.set((t) => { t.form = "day-first"; t.cols[1].way = "up"; });
+    await I.accept();
+    need(!document.querySelector("#import").open && S.fields().some((f) => /\.v$/.test(f)), `thousands, answered, import: ${I.msg()}`);
+    document.querySelector("#imp-cancel").click();
+    // A model's years (0, 1, 2...) with several storms a year: a table picked by
+    // mistake is removed; the year is a count from a start; each value says how storms combine.
+    I.show();
+    await I.add("invented_wrong.csv", "a,b\n1,2\n");
+    await I.add("invented_storms.csv", "year,intensity\n0,2\n0,4\n0,9\n1,3\n2,1\n2,5\n");
+    I.drop(0);
+    need(I.state().length === 1 && I.state()[0].name === "invented_storms.csv", `a table is removed: ${I.state().map((x) => x.name)}`);
+    const ry = document.querySelector("#imp-role-0"); ry.value = "time"; ry.dispatchEvent(new Event("change"));
+    const n3 = I.need().join(" | ");
+    need(/counts from/.test(n3) && /share a time combine for intensity/.test(n3), `the start and the combining are asked: ${n3}`);
+    I.set((t) => { t.from = "2000"; t.cols[1].way = "up"; t.cols[1].combine = "maximum"; });
+    await I.accept();
+    const sf = S.fields().find((f) => /storms\.intensity$/.test(f));
+    need(!document.querySelector("#import").open && sf, `counted years with storms combined import: ${I.msg()} · ${S.fields().join(", ")}`);
+    document.querySelector("#imp-cancel").click();
+    // A USGS-style export (invented values): comment lines, a format row, and the zone
+    // of each row in its own column across the autumn change. The zone column is found and its
+    // zones shown; the import opens.
+    I.show();
+    await I.add("invented_gauge.txt", "# invented\n#\nagency\tdatetime\ttz_cd\tq\tq_cd\n5s\t20d\t6s\t14n\t10s\nX\t2026-11-01 00:30\tPDT\t305\tP\nX\t2026-11-01 00:45\tPDT\t304\tP\nX\t2026-11-01 01:00\tPST\t300\tA:e\nX\t2026-11-01 01:15\tPST\t299\tA\n");
+    const g = I.state().at(-1);
+    need(g.cols.map((c) => c.role).join() === "ignore,time,zone,value,ignore" && g.zones.PDT === "-420" && g.zones.PST === "-480", `the zone column and its zones: ${g.cols.map((c) => c.role)} ${JSON.stringify(g.zones)}`);
+    need(/comment lines? at the top/.test(document.querySelector("#imp-body").textContent) && /width and type/.test(document.querySelector("#imp-body").textContent), "the skipped comment and format lines are said");
+    // The code column as categories: labels, never a direction or a unit; named.
+    const rc = document.querySelector("#imp-role-4"); rc.value = "categories"; rc.dispatchEvent(new Event("change"));
+    const n4 = I.need().join(" | ");
+    need(!/q_cd/.test(n4) && !document.querySelector('[aria-label="A larger number in q_cd is"]') && document.querySelector('[aria-label="What P in q_cd is called"]'), `categories ask no direction and offer names: ${n4}`);
+    I.set((t) => { t.cols[3].way = "up"; t.cols[4].catNames.P = "provisional"; });
+    await I.accept();
+    need(!document.querySelector("#import").open && S.fields().some((f) => /invented_gauge\.q$/.test(f)) && !S.fields().some((f) => /q_cd/.test(f)), `a USGS-style export imports, the categories not a field to play: ${I.msg()} · ${S.fields().join(", ")}`);
+    document.querySelector("#imp-cancel").click();
+    const wait = (ms) => new Promise((res) => setTimeout(res, ms));
+    S.sourcesTab(); await wait(500);
+    [...document.querySelectorAll("#srctree [role=treeitem]")].find((b) => /invented_gauge/.test(b.textContent))?.click(); await wait(300);
+    [...document.querySelectorAll("#srctree .kids [role=treeitem]")].find((b) => b.firstChild?.textContent === "q_cd")?.click(); await wait(500);
+    const card = document.querySelector("#srccard").textContent, cap = document.querySelector("#srccap").textContent;
+    need(/categories, not amounts: P provisional 2|categories, not amounts: provisional 2/.test(card) && /categories over time/.test(cap) && !document.querySelector("#srcchart polyline, #srcchart path.line"), `the categories show as labels, not a line: ${card} · ${cap} · tree ${[...document.querySelectorAll("#srctree [role=treeitem]")].map((b) => b.textContent).join(" | ")}`);
+  }
+  // The keys are listed in the page: ? opens the list, Escape closes it.
+  document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "?", bubbles: true }));
+  const keyRows = [...document.querySelectorAll("#keysl tr")].map((r) => r.cells[0].textContent);
+  need(!document.querySelector("#keys").hidden && keyRows.length === S.keys().length && keyRows[0] === "Space or P", `? lists the keys: ${keyRows.join(" | ")}`);
+  document.querySelector("#keys").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  need(document.querySelector("#keys").hidden, "Escape closes the key list");
+  // Words: each field in its own unit, and what a larger number means where the file says.
+  need(await S.openOwn([file({ id: "units", levelAttrs: { direction: "down" } })]), "a file in two units opens");
+  const uf = S.fields(), lv = uf.find((f) => /level$/.test(f)), rn = uf.find((f) => /rain$/.test(f));
+  S.add(lv, "notes"); S.add(rn, "notes");
+  const [t1, t2] = S.state().tracks;
+  S.selectTrack(t1); const h1 = document.querySelector("#eda-h").textContent;
+  S.selectTrack(t2); const h2 = document.querySelector("#eda-h").textContent;
+  need(S.units(lv) === "m" && S.units(rn) === "mm", `each field in its own unit: ${S.units(lv)}, ${S.units(rn)}`);
+  need(/0 to 1 · a larger number is less$/.test(h1), `the fitted level keeps its direction: ${h1}`);
+  // The roll charts every track's field in its own units (before 0.3 it charted one).
+  const rs = S.rollSeries();
+  need(rs.length === 2 && rs.map((x) => x.units).join() === "m,mm" && rs.every((x) => x.values > 50), `the roll's charts: ${JSON.stringify(rs)}`);
+
+  need(!/larger|bearing/.test(h2), `rain has no direction: ${h2}`);
+  // A made field says how it was made; its share only while values are shown.
+  need(await S.openOwn([file({ id: "made", levelAttrs: { made: "r1", method: "invented component 1 of weekly anomalies", fit: "38% of the variance", sign: "positive with the area mean" } })]), "a file with a made field opens");
+  const mf = S.fields().find((f) => /level$/.test(f));
+  need(/made: invented component 1.*38% of the variance.*sign: positive/.test(S.making(mf)), `the making in words: ${S.making(mf)}`);
+  need(!/38%/.test(S.making(mf, false)) && /made: invented/.test(S.making(mf, false)), `no share while values are hidden: ${S.making(mf, false)}`);
+  need(S.making(S.fields().find((f) => /rain$/.test(f))) === "", "a measured field has no making");
+  // A file the engine refuses leaves the open pack as it was, in words.
+  const before = S.state().entry;
+  const bad = file({ id: "bad", levelAttrs: { statistic: "mode" } });
+  need(!(await S.openOwn([bad])) && /Not opened: statistic is one of/.test(S.log()[0]), `refused in words: ${S.log()[0]}`);
+  need(S.state().entry === before && S.fields().length > 0, "the pack that was open still works");
+  // Markup in a file's names stays text.
+  need(await S.openOwn([file({ id: "x", sites: [{ id: "a", name: "<img src=x onerror=alert(1)>", lat: 49, lon: -118 }] })]), "a file with markup in a name opens");
+  need(!document.querySelector("img[src='x']"), "a name with markup is shown as text");
+  // Nothing left the page on any path above: opening, the pack, import, categories.
+  const all = performance.getEntriesByType("resource").slice(sent);
+  need(all.length > 0 && all.every((r) => new URL(r.name).origin === location.origin), `nothing left the page's origin, at the end (${all.length} requests, all local)`);
+  need(!all.some((r) => /invented|granby|sgpack/i.test(r.name)), "no opened or imported file was fetched or sent, at the end");
+  done({ checks, failures, keptId });
+})().catch((e) => done({ checks: 0, failures: [`threw: ${e.message}\n${e.stack}`] }));

@@ -1,0 +1,14 @@
+{
+ "id": "river",
+ "time": {
+  "column": "date",
+  "form": "year-first"
+ },
+ "values": [
+  {
+   "column": "q",
+   "name": "flow",
+   "flag_column": "qc"
+  }
+ ]
+}

@@ -1,0 +1,42 @@
+{
+ "delimiter": "\t",
+ "decimal": null,
+ "header": [
+  "year",
+  "flow",
+  "rain"
+ ],
+ "cells": [
+  [
+   2024.0,
+   {
+    "text": "1,500"
+   },
+   {
+    "text": "2.5"
+   }
+  ],
+  [
+   2025.0,
+   {
+    "text": "1,250"
+   },
+   {
+    "text": "3.0"
+   }
+  ]
+ ],
+ "lines": [
+  2,
+  3
+ ],
+ "notes": [],
+ "questions": [
+  "decimal mark, or does it separate thousands"
+ ],
+ "date_forms": {
+  "year": [
+   "year"
+  ]
+ }
+}

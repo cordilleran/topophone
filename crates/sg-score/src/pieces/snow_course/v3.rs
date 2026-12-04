@@ -72,8 +72,8 @@ pub fn to_v3(v2: &V2, sources: BTreeMap<String, String>) -> Score {
             .map(|v| VoiceInfo {
                 id: v.id.clone(),
                 name: v.name.clone(),
-                lon: v.lon,
-                lat: v.lat,
+                lon: Some(v.lon),
+                lat: Some(v.lat),
                 elevation_m: Some(v.elevation_m),
             })
             .collect(),

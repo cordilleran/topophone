@@ -57,7 +57,7 @@ try:
             call("GET", "/status"); break
         except OSError:
             time.sleep(0.25)
-    opts = {"args": ["-headless", "--width=1440", "--height=1000"], "prefs": {"ui.primaryPointerCapabilities": 1, "ui.allPointerCapabilities": 1, "media.autoplay.default": 0, "media.autoplay.blocking_policy": 0, "media.cubeb.force_sample_rate": 48000}}
+    opts = {"args": ["-headless", "--width=1440", "--height=1000"], "prefs": {"media.volume_scale": "0.0", "ui.primaryPointerCapabilities": 1, "ui.allPointerCapabilities": 1, "media.autoplay.default": 0, "media.autoplay.blocking_policy": 0, "media.cubeb.force_sample_rate": 48000}}
     sid = call("POST", "/session", {"capabilities": {"alwaysMatch": {"browserName": "firefox", "moz:firefoxOptions": opts}}})["sessionId"]
     def js(q):
         return call("POST", f"/session/{sid}/execute/sync", {"script": "const fr=document.getElementById('f'),w=fr.contentWindow,d=w.document;" + q, "args": []})

@@ -11,7 +11,7 @@ cd "$(dirname "$0")/.."
 tier=${1:-quick}; O=out/check; mkdir -p "$O"
 run() { local n=$1; shift; if "$@" > "$O/$n.log" 2>&1; then echo "ok   $n"; else echo "FAIL $n ($O/$n.log)"; tail -5 "$O/$n.log"; return 1; fi; }
 run sound python3 -I scripts/test_sound.py "$O/sound"
-if [ "$tier" = quick ]; then run quick python3 -I scripts/test_studio.py "$O/quick" --packs "${2:-superior}"; exit; fi
+if [ "$tier" = quick ]; then run quick python3 -I scripts/test_studio.py "$O/quick" --packs "${2:-superior}"; run own python3 -I scripts/test_own.py "$O/own"; exit; fi
 [ "$tier" = full ] || [ "$tier" = release ] || { sed -n 2,6p "$0"; exit 2; }
 SG=${SG:-target/release/sg}
 if [ ! -x "$SG" ]; then
@@ -26,6 +26,7 @@ set -m; trap 'for p in "${pids[@]}"; do kill -- "-$p" 2>/dev/null || true; done'
 run workbench python3 -I scripts/test_workbench_page.py "$O/workbench" & pids+=($!)
 for g in snow granby-snow okanagan granby,superior; do run "studio-$g" python3 -I scripts/test_studio.py "$O/$g" --packs "$g" "${roll[@]}" & pids+=($!); done
 run phone python3 -I scripts/test_phone.py "$O/phone" & pids+=($!)
+run own python3 -I scripts/test_own.py "$O/own" & pids+=($!)
 if [ -n "$SG" ]; then run link python3 -I scripts/test_link.py "$O/link" "$SG" & pids+=($!); fi
 for p in "${pids[@]}"; do wait "$p" || bad=1; done; pids=()
 run studio-godbout python3 -I scripts/test_studio.py "$O/godbout" --packs godbout "${roll[@]}" || bad=1

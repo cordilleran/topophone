@@ -15,22 +15,25 @@
   <div role="tablist" aria-label="Workspace" class="tabs">
     <button role="tab" id="tab-studio" aria-controls="panel-studio" aria-selected="true">Studio</button>
     <button role="tab" id="tab-map" aria-controls="panel-map" aria-selected="false" tabindex="-1">Map</button>
-    <button role="tab" id="tab-sources" aria-controls="panel-sources" aria-selected="false" tabindex="-1" title="Every source in the Sources file: weave any of it into this take">Sources</button>
+    <button role="tab" id="tab-sources" aria-controls="panel-sources" aria-selected="false" tabindex="-1" title="Every source in the Sources file, and any file you opened: weave a source into this take">Sources</button>
     <button role="tab" id="tab-composer" aria-controls="panel-composer" aria-selected="false" tabindex="-1">Composer</button>
     <button role="tab" disabled title="What an agent did over MCP, in order (later)">Agent</button>
   </div>
   <label class="pick">Pack <select id="entry"></select></label>
+  <button id="owndata" type="button" title="Open your own data: one or more source files (sg-source-json) from this machine. Nothing is sent anywhere">Open your data</button>
+  <input id="ownfile" type="file" accept=".json,application/json" multiple hidden>
+  <button id="importbtn" type="button" title="Import a table: one or more CSV or TSV files from this machine, read and asked about before they open. Nothing is sent anywhere">Import a table</button>
   <label class="pick">Take <select id="take"></select></label>
   <span id="rev" class="mono mute" title="The take's revision: every edit is an op in its history"></span>
   <span class="grow"></span>
-  <label class="check" title="Values hidden: the engine hides every value (lines, numbers, the catalogue's fields); you work by ear (H)"><input id="hide" type="checkbox"> Values hidden</label>
+  <label class="check" title="H · Values hidden: the engine hides every value (lines, numbers, the catalogue's fields); you work by ear"><input id="hide" type="checkbox"> Values hidden</label>
   <button id="listen" type="button" class="phonly" aria-pressed="false" title="Make the take into a sound file and play it: it goes on with the screen off">Listen</button>
-  <button id="guidebtn" type="button" aria-expanded="false" aria-controls="guide" title="The pack's tutorial, a step at a time (G)">Guide</button>
+  <button id="guidebtn" type="button" aria-expanded="false" aria-controls="guide" title="G · The pack's tutorial, a step at a time">Guide</button>
   </div>
   <div class="toprow">
   <button id="undo" type="button" title="Undo the last edit to this take">Undo</button>
-  <button id="play" type="button" class="primary" disabled title="Play or pause (Space). Edits keep playing: the take rebuilds and swaps in.">Loading…</button>
-  <button id="loop" type="button" aria-pressed="false" title="Loop the span set under the tracks (L)">Loop</button>
+  <button id="play" type="button" class="primary" disabled title="Space or P · Play or pause. Edits keep playing: the take rebuilds and swaps in.">Loading…</button>
+  <button id="loop" type="button" aria-pressed="false" title="L · Loop the span set under the tracks">Loop</button>
   <output id="now" class="mono" aria-live="off"></output>
   <span id="transport-extra" class="row0"></span>
   <span class="grow"></span>
@@ -45,6 +48,7 @@
   <aside class="left" aria-label="Catalogue and layers">
     <section aria-labelledby="cat-h">
       <h2 id="cat-h">Catalogue</h2>
+      <div id="steps" class="stepbox" hidden></div>
       <div id="catalogue"></div>
     </section>
     <section aria-labelledby="lay-h">
@@ -63,7 +67,7 @@
     <h2 id="ld-h">Lay-down</h2>
     <div id="lanes" class="lanes">
     <div id="ruler" class="ruler" aria-hidden="true"></div>
-    <div class="chordrow"><span class="chordhead">Chords <button id="chordadd" type="button" title="Split the chord under the playhead (S on the lane)" aria-label="Add a chord at the playhead">+</button></span><div id="chords" class="chords" role="listbox" tabindex="0" aria-label="Chord lane: Left and Right move, Enter opens, S splits at the playhead, Delete merges"></div></div>
+    <div class="chordrow"><span class="chordhead">Chords <button id="chordadd" type="button" title="S on the lane · Split the chord under the playhead" aria-label="Add a chord at the playhead">+</button></span><div id="chords" class="chords" role="listbox" tabindex="0" aria-label="Chord lane: Left and Right move, Enter opens, S splits at the playhead, Delete merges"></div></div>
     <div id="tracks"></div>
     </div>
     <div id="loopset" class="loopset">
@@ -72,9 +76,9 @@
       <button id="window" type="button" aria-pressed="false" title="Keep the loop's span as the take's own window, saved with it">Keep as window</button>
     </div>
     <div id="panetabs" role="tablist" aria-label="Bottom pane" class="docktabs panetabs">
-      <button role="tab" id="pt-eda" aria-controls="eda" aria-selected="true" title="The selected track's data (4)">EDA</button>
-      <button role="tab" id="pt-drums" aria-controls="drumspane" aria-selected="false" tabindex="-1" title="The drum pattern (5)">Drums</button>
-      <button role="tab" id="pt-drones" aria-controls="dronespane" aria-selected="false" tabindex="-1" title="The drone set (6)">Drones</button>
+      <button role="tab" id="pt-eda" aria-controls="eda" aria-selected="true" title="4 · The selected track's data">EDA</button>
+      <button role="tab" id="pt-drums" aria-controls="drumspane" aria-selected="false" tabindex="-1" title="5 · The drum pattern">Drums</button>
+      <button role="tab" id="pt-drones" aria-controls="dronespane" aria-selected="false" tabindex="-1" title="6 · The drone set">Drones</button>
     </div>
     <section id="eda" class="eda" role="tabpanel" aria-labelledby="pt-eda">
       <h2 id="eda-h">EDA</h2>
@@ -88,13 +92,13 @@
   <aside id="dock" class="right" aria-labelledby="dock-h">
     <div class="dockhead">
       <h2 id="dock-h">Layer styling</h2>
-      <button id="dockwide" type="button" aria-expanded="false" title="Widen the styling dock to a third of the screen (D)">Expand</button>
+      <button id="dockwide" type="button" aria-expanded="false" title="D · Widen the styling dock to a third of the screen">Expand</button>
     </div>
     <p id="dockname" class="dockname"></p>
     <div id="docktabs" role="tablist" aria-label="Styling section" class="docktabs">
-      <button role="tab" id="dt-transform" aria-controls="ds-transform" aria-selected="true" title="Transform: what the layer's steps do to its field (1)">Transform</button>
-      <button role="tab" id="dt-sound" aria-controls="ds-sound" aria-selected="false" tabindex="-1" title="Sound: the selected track's voice and channels (2)">Sound</button>
-      <button role="tab" id="dt-harmony" aria-controls="ds-harmony" aria-selected="false" tabindex="-1" title="Harmony: the take's key, mode and drone bed (3)">Harmony</button>
+      <button role="tab" id="dt-transform" aria-controls="ds-transform" aria-selected="true" title="1 · Transform: what the layer's steps do to its field">Transform</button>
+      <button role="tab" id="dt-sound" aria-controls="ds-sound" aria-selected="false" tabindex="-1" title="2 · Sound: the selected track's voice and channels">Sound</button>
+      <button role="tab" id="dt-harmony" aria-controls="ds-harmony" aria-selected="false" tabindex="-1" title="3 · Harmony: the take's key, mode and drone bed">Harmony</button>
     </div>
     <section id="ds-transform" role="tabpanel" aria-labelledby="dt-transform" class="dsec">
       <div class="row"><button id="tfprev" type="button" aria-label="Previous transform">&lt;</button><button id="tfnext" type="button" aria-label="Next transform">&gt;</button><span class="mute small">heard live while looping</span></div>
@@ -164,6 +168,7 @@
 </main>
 <footer class="status">
   <button id="logbtn" type="button" aria-expanded="false" aria-controls="log" title="Every message this session, newest first">Log <span id="logn" class="mono mute"></span></button>
+  <button id="keysbtn" type="button" aria-expanded="false" aria-controls="keys" title="? · The keys, in a list">Keys</button>
   <span id="busy" class="busy" hidden><progress max="100"></progress><span></span></span>
   <output id="toast" aria-live="off"></output>
 </footer>
@@ -171,6 +176,12 @@
 <div id="listenbar" class="listenbar" role="region" aria-label="Listen" hidden><span id="listenname"></span><span id="listenold" class="small" hidden>from before your last edit</span><audio id="listenau" controls preload="auto"></audio><button id="listenloop" type="button" aria-pressed="false" title="Play it again when it ends">Repeat</button><button id="listenclose" type="button" title="Close the Listen bar and forget this sound">Close</button></div>
 <nav id="phnav" class="phnav" aria-label="Panels" hidden><button type="button" data-ph="data">Data</button><button type="button" data-ph="tracks">Tracks</button><button type="button" data-ph="sound">Sound</button><button type="button" data-ph="more">More</button></nav>
 <section id="log" class="log" aria-label="Log" hidden><ol id="logl"></ol></section>
+<section id="keys" class="log keys" aria-label="Keys" tabindex="-1" hidden><table><caption class="sr">Keys</caption><thead><tr><th scope="col">Key</th><th scope="col">What it does</th></tr></thead><tbody id="keysl"></tbody></table></section>
+<dialog id="import" class="import" aria-labelledby="imp-h">
+  <div class="imp-top"><h2 id="imp-h">Import a table</h2><div id="imp-tabs" class="imp-tabs" role="group" aria-label="Tables"></div><button id="imp-add" type="button">Add tables</button><input id="imp-file" type="file" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain" multiple hidden></div>
+  <div id="imp-body" class="imp-body"></div>
+  <div class="imp-foot"><p id="imp-msg" class="small" role="status"></p><button id="imp-hear" type="button" aria-pressed="false" title="Each value column, plain, the whole record in 8 seconds">Hear</button><button id="imp-cancel" type="button" title="Escape · Close, with nothing changed">Cancel</button><button id="imp-accept" type="button" class="primary">Accept</button></div>
+</dialog>
 <p id="live" class="sr" aria-live="polite"></p>
 <script type="module" src="studio.js"></script>
 <script type="module" src="phone.js"></script>

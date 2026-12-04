@@ -1,0 +1,64 @@
+{
+ "delimiter": ",",
+ "decimal": "point",
+ "header": [
+  "id",
+  "v"
+ ],
+ "cells": [
+  [
+   {
+    "text": "a"
+   },
+   12.0
+  ],
+  [
+   {
+    "text": "b"
+   },
+   7.0
+  ],
+  [
+   {
+    "text": "c"
+   },
+   {
+    "text": "1 234"
+   }
+  ],
+  [
+   {
+    "text": "d"
+   },
+   {
+    "text": "−5"
+   }
+  ],
+  [
+   {
+    "text": "e"
+   },
+   {
+    "text": "NaN"
+   }
+  ],
+  [
+   {
+    "text": "f"
+   },
+   -9999.0
+  ]
+ ],
+ "lines": [
+  2,
+  3,
+  4,
+  5,
+  6,
+  7
+ ],
+ "notes": [
+  "2 numbers in \"v\" had spaces"
+ ],
+ "questions": []
+}

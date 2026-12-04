@@ -7,7 +7,7 @@
 //!   sg shape <data> <stations.json> <plan.json> <outdir>   the spike's outputs, through the Session
 //!   sg q1 <data>                     per-station count, sum and max of snw (spike Q1)
 //!   sg mcp <batch.json> [--bench http://127.0.0.1:8841]   the MCP server on stdio
-mod io;
+use sg_cli::io;
 mod mcp;
 
 use serde_json::{Value, json};

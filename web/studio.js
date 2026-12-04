@@ -4,7 +4,7 @@
 // from the catalogue or the engine: this file names no piece, source, variable or plan.
 import { loadTerrio, project, projects } from "./geo.js";
 import initSg, { WasmSession, version as sgVersion } from "./pkg/sg_web.js";
-const TAKE_SCHEMA = "sg-take/2";
+const TAKE_SCHEMA = "sg-take/3";
 const madeWith = () => `Topophone ${sgVersion()}`;
 import { Graph, Player, checkRender, assetsFor, levelFrom, loadAssets, renderDry, renderHeard, renderOffline, scoreKinds, wavFile } from "./engine_b.js";
 import { get, readSource, safeRel, stage, timeLabels } from "./sources.js";
@@ -13,6 +13,9 @@ import { tellHidden } from "./link.js";
 import { PHONE } from "./phone_query.js";
 import { awake, closeListening, keepAwake, listen, listening, pauseListening, stale } from "./background.js";
 import { MAX as DRAFTS_MAX, drafts, forget, keep, when } from "./draft.js";
+import { isOwn, linksOf, ownEntry } from "./own.js";
+import { importPane } from "./import.js";
+import { packDoc, readPack, keepPack, keptPacks, keptPack, dropPack, MAX_TAKES } from "./pack.js";
 import { job, mountProgress, progress, reading } from "./progress.js";
 import { makeRoll } from "./roll.js";
 import { MON, closePopover, el, fmtAxis, glyph, histChart, lineChart, niceTicks, picker, popover, popoverOpen, roving, seriesColors, stepGrid, sv } from "./studio_ui.js";
@@ -184,7 +187,9 @@ function liveSwap(ms) {
   if (ASSETS && LEVEL.take) levelSoon();
   if (!PLAYER) return;
   if (BEFORE) { BEFORE = false; } // an edit ends Before: you hear the change
-  if (GRAPH && SCORE.voices.length !== GRAPH.voiceOf[Object.keys(GRAPH.voiceOf)[0]].length) { const was = PLAYER.playing, at = nowT(); makePlayer(); if (was) { PLAYER.start(at); starts++; } return; }
+  // A take with no pitched voices has no voiceOf key: read it guarded (it threw before).
+  const k0 = GRAPH && Object.keys(GRAPH.voiceOf)[0];
+  if (GRAPH && SCORE.voices.length !== (k0 ? GRAPH.voiceOf[k0].length : 0)) { const was = PLAYER.playing, at = nowT(); makePlayer(); if (was) { PLAYER.start(at); starts++; } return; }
   const t = performance.now();
   PLAYER.swap(SCORE);
   diag.swaps.push({ build_ms: Math.round(ms), swap_ms: Math.round(performance.now() - t), playing: PLAYER.playing });
@@ -356,7 +361,7 @@ function renderAll() {
   if (!layerById(selLayer)) selLayer = DOC.layers?.[0]?.id ?? null;
   const compiled = new Set((SCORE.tracks || []).map((t) => t.id));
   if (!compiled.has(selTrack)) selTrack = DOC.tracks.find((t) => compiled.has(t.id))?.id ?? null;
-  renderTransport(); renderCatalogue(); renderLayers(); renderDock(); renderSound(); renderRuler(); renderChords(); renderTracks(); renderEda(); renderHud(true);
+  renderTransport(); renderSteps(); renderCatalogue(); renderLayers(); renderDock(); renderSound(); renderRuler(); renderChords(); renderTracks(); renderEda(); renderHud(true);
   if (PANE === "drums") renderDrums(); else if (PANE === "drones") renderDrones();
   if (!$("panel-map").hidden) { if (!MAP) setupMap(); renderMapPanel(); }
   if (!$("panel-composer").hidden) renderComposer();
@@ -407,7 +412,21 @@ function addVariable(r, m) {
   const src = r.descriptor.id, id = uniqueId(m.list ? `${m.list.id}_${m.v}`.slice(0, 40) : m.v);
   if (m.list) {
     const fid = m.v;
-    return addLayer(`${m.list.id}.${fid}`, "notes", [{ op: "add", path: `/shapers/@${m.list.id}/fields/-`, value: { id: fid, variable: m.v } }], m.list.sites.length);
+    // A stepped list needs each field's statistic: the engine's blank take says which, from the
+    // source's own attributes, so the page never decides it.
+    let value = { id: fid, variable: m.v };
+    if (m.list.bucket) {
+      try {
+        const b = cmd("take.blank", { sources: [{ id: src }], by: m.list.bucket.by, from: m.list.from, to: m.list.to });
+        value = b.take.shapers.flatMap((x) => x.fields).find((f) => f.variable === m.v);
+        if (!value) throw new Error(`the engine gives no statistic for ${m.v} at these steps`);
+      } catch (e) {
+        // Never a statistic the page made up (a mean of rain would be wrong): the engine's reason.
+        toast(`${m.name || m.v} not added: ${String(e?.message || e).slice(0, 200)}`);
+        return false;
+      }
+    }
+    return addLayer(`${m.list.id}.${fid}`, "notes", [{ op: "add", path: `/shapers/@${m.list.id}/fields/-`, value }], m.list.sites.length);
   }
   // "The same day in other years" only where the source's own shaper asks for it.
   const x = { ...structuredClone(m.like), id, source: src, variable: m.v, [sitesKey(m.like)]: m.sites, derive: [], usual: m.like.source === src ? m.like.usual : "year", origin: { pack: null, take: null, by: "studio catalogue" } };
@@ -425,6 +444,52 @@ function moreBox(r) {
     list.append(el("div", { className: "field" }, el("span", { textContent: m.v, title: `${m.name} (${m.units})` }), add));
   }
   return el("div", { className: "morebox" }, b, list);
+}
+// Steps of an opened pack's take: by day, week, month or year, and a window. The engine says
+// which steps the sources allow and what a sum then needs; the page only asks. Structure only, so
+// it stays while values are hidden.
+const bucketed = () => DOC.shapers.length > 0 && DOC.shapers.every((x) => x.bucket && x.from && x.to);
+function renderSteps() {
+  const box = $("steps");
+  box.hidden = !ENTRY?.own || !bucketed();
+  if (box.hidden) { box.replaceChildren(); return; }
+  const sh = DOC.shapers[0], ids = DOC.shapers.map((x) => ({ id: x.source }));
+  let info;
+  try { info = cmd("take.blank", { sources: ids, by: sh.bucket.by, from: sh.from, to: sh.to }); } catch (e) { info = { steps: null, spacing_days: null, choices: [sh.bucket.by], error: e.message }; }
+  const all = (() => { try { return cmd("take.blank", { sources: ids, from: sh.from, to: sh.to }).choices; } catch (_) { return [sh.bucket.by]; } })();
+  // A step the sources do not allow stays in the list with its reason in words, from the engine;
+  // a greyed-out option said nothing.
+  const why = new Map(["day", "week", "month", "year"].filter((b) => !all.includes(b) && b !== sh.bucket.by).map((b) => {
+    try { cmd("take.blank", { sources: ids, by: b, from: sh.from, to: sh.to }); return [b, "not allowed"]; } catch (e) { return [b, e.message.replace(/ \(by\)$/, "")]; }
+  }));
+  const by = el("select", { "aria-label": "Steps by" }, ...["day", "week", "month", "year"].map((b) => new Option(why.has(b) ? `${b} (not allowed)` : b, b)));
+  by.value = sh.bucket.by;
+  const from = el("input", { type: "date", value: sh.from }), to = el("input", { type: "date", value: sh.to });
+  from.setAttribute("aria-label", "Steps from"); to.setAttribute("aria-label", "Steps to");
+  const apply = () => setSteps(by.value, from.value, to.value);
+  by.addEventListener("change", apply); from.addEventListener("change", apply); to.addEventListener("change", apply);
+  const words = info.error ? info.error : `${info.steps.toLocaleString("en")} steps · the data are about ${info.spacing_days < 1 ? `${Math.round(info.spacing_days * 24)} hours` : `${Number(info.spacing_days.toPrecision(3))} day${info.spacing_days === 1 ? "" : "s"}`} apart`;
+  const refused = [...why].map(([b, m]) => el("p", { className: "mute small", textContent: `By ${b}: ${m}` }));
+  // An imported table's source file is the real copy: saved on request.
+  const save = ENTRY.imported ? [el("button", { type: "button", textContent: `Save source file${ENTRY.imported.length === 1 ? "" : "s"}`, title: "The sources this import made, as files: the real copy", onclick: () => {
+    for (const f of ENTRY.imported) { const a = el("a", { href: URL.createObjectURL(new Blob([f.text], { type: "application/json" })), download: f.name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
+    toast(`Saved ${ENTRY.imported.map((f) => f.name).join(", ")}.`);
+  } })] : [];
+  // A pack of your own: the file is the real copy; the browser's is a convenience.
+  const keptWords = ENTRY.kept === true ? "Kept in this browser as well. Save pack writes the file, which is the real copy." : `Not kept in this browser${typeof ENTRY.kept === "string" ? ` (${ENTRY.kept})` : ""}: save the pack to keep it.`;
+  save.push(el("button", { type: "button", id: "savepack", textContent: "Save pack", title: "One file with these sources, the takes and the import answers: the real copy", onclick: () => savePack() }),
+    el("button", { type: "button", id: "deletepack", textContent: "Delete from this browser", title: "Removes this pack and its drafts from this browser. A saved pack file is not touched", onclick: () => deletePack() }),
+    ...(ENTRY.kept === NOT_KEPT ? [el("button", { type: "button", id: "keephere", textContent: "Keep in this browser", title: "Keeps this pack and any you open later in this browser, until you delete them", onclick: async () => { const takes = packTakes(); if (takes.length > MAX_TAKES) { toast(`A pack holds at most ${MAX_TAKES} takes; this one has ${takes.length}. Delete some first.`, 8000); return; } try { localStorage.setItem(KEEP, "yes"); } catch (_) {} const ent = ENTRY; ent.kept = await keepPack(packDoc(ent, takes, madeWith())); if (ENTRY === ent) renderSteps(); } })] : []),
+    el("p", { className: "mute small", id: "keptwords", textContent: keptWords }));
+  box.replaceChildren(el("div", { className: "row" }, el("label", { className: "pick" }, "Steps by ", by), el("label", { className: "pick" }, "from ", from), el("label", { className: "pick" }, "to ", to)), el("p", { className: "mute small", textContent: words }), ...refused, ...save);
+}
+// The engine's take for the step and window asked for; its shapers' steps replace the take's own.
+function setSteps(by, from, to) {
+  try {
+    const got = cmd("take.blank", { sources: DOC.shapers.map((x) => ({ id: x.source })), by, from, to }), next = new Map(got.take.shapers.map((x) => [x.source, x]));
+    const ops = DOC.shapers.flatMap((x) => { const n = next.get(x.source); return n ? ["bucket", "from", "to", "fields"].map((k) => ({ op: "replace", path: `/shapers/@${x.id}/${k}`, value: n[k] })) : []; });
+    return edit(ops, `Steps by ${by}, ${from} to ${to} (${got.steps.toLocaleString("en")} steps)`);
+  } catch (e) { toast(`Not changed: ${e.message}`, 8000); renderSteps(); return false; }
 }
 function renderCatalogue() {
   if (blind()) { $("catalogue").replaceChildren(el("p", { className: "mute small", textContent: "Fields are hidden while values are hidden." })); return; }
@@ -877,7 +942,7 @@ function renderHarmony() {
   const octs = picker("Root octave", [2, 3, 4].map((o) => ({ value: o, label: String(o), hint: `${PCNAME[rootPc]}${o}` })), oct, (o) => setHarmony(12 * (o + 1) + rootPc, null), { kind: "seg" });
   // The drone set lives in the Drones pane: Harmony keeps one button that opens it.
   const holdsH = DOC.tracks.filter((t) => t.emitter.type === "hold");
-  const dbtn = el("button", { type: "button", textContent: `Drones: ${holdsH.length}${holdsH.length ? ` (${holdsH.map((t) => noteName(t.emitter.midi)).join(", ")})` : ""}`, title: "The drone bed, breathing and following: the Drones pane (6)" });
+  const dbtn = el("button", { type: "button", textContent: `Drones: ${holdsH.length}${holdsH.length ? ` (${holdsH.map((t) => noteName(t.emitter.midi)).join(", ")})` : ""}`, title: "6 · The drone bed, breathing and following: the Drones pane" });
   dbtn.addEventListener("click", () => { showPane("drones"); setTimeout(() => $("dronespane").querySelector("button, input")?.focus(), 0); });
   const kids = [el("div", { className: "dialwrap" }, svg), el("div", { className: "row" }, hear, el("span", { className: "mono", textContent: `${PCNAME[rootPc]} ${modeName}` })), kb,
     el("p", { className: "small mute", textContent: "Root octave" }), octs, el("div", { className: "row" }, dbtn)];
@@ -1241,7 +1306,7 @@ function renderSound() {
   const rc = regionEditor(tr); if (rc) kids.push(rc);
   const mk = el("button", { type: "button", textContent: "Region from loop", title: "A region over the loop span: the track then plays only inside its regions" });
   mk.addEventListener("click", regionFromLoop);
-  const sp = el("button", { type: "button", textContent: "Split at playhead", title: "Split the track (or its region) at the playhead (S)" });
+  const sp = el("button", { type: "button", textContent: "Split at playhead", title: "S · Split the track (or its region) at the playhead" });
   sp.addEventListener("click", () => splitTrackAt(barAt(nowT())));
   kids.push(el("div", { className: "row full regionrow" }, mk, sp, el("span", { className: "mute small", textContent: (tr.regions || []).length ? `${tr.regions.length} region${tr.regions.length === 1 ? "" : "s"}` : "whole take" })));
   if (em.type === "drums") { kids.push(...drumCards(tr)); box.replaceChildren(...kids); return; }
@@ -1713,20 +1778,37 @@ function measureLines(lane) {
     const m = el("span", { className: "mline", "aria-hidden": "true" }); m.style.left = `${xOf(SCORE.bars[i].t) * 100}%`; lane.append(m);
   }
 }
+// The time ruler and the major grid share one set of periods: months for a span of up to 40,
+// then years, five years, decades and on, so a long take is never left without either: the lanes
+// need a vertical line at each major step to be read against the ruler.
+function majorPeriods() {
+  const b = SCORE.bars, iso = (lab) => /^\d{4}-\d{2}/.test(lab), out = [];
+  if (!b.length) return out;
+  const group = (key, name) => {
+    const g = [];
+    for (let i = 0; i < b.length; i++) if (!i || key(b[i].label) !== key(b[i - 1].label)) g.push({ i, label: name(b[i].label) });
+    return g;
+  };
+  if (!b.every((x) => iso(x.label))) return group((l) => l.slice(0, 3), (l) => l);
+  const y = (l) => Number(l.slice(0, 4)), mon = (l) => new Date(`${l.slice(0, 7)}-01T00:00:00Z`).toLocaleString("en", { month: "short", timeZone: "UTC" });
+  for (const [key, name] of [
+    [(l) => l.slice(0, 7), mon], [(l) => l.slice(0, 4), (l) => l.slice(0, 4)],
+    [(l) => Math.floor(y(l) / 5), (l) => String(Math.floor(y(l) / 5) * 5)], [(l) => Math.floor(y(l) / 10), (l) => `${Math.floor(y(l) / 10) * 10}s`],
+    [(l) => Math.floor(y(l) / 25), (l) => String(Math.floor(y(l) / 25) * 25)], [(l) => Math.floor(y(l) / 100), (l) => `${Math.floor(y(l) / 100) * 100}s`],
+  ]) { const g = group(key, name); if (g.length <= 40) return g; }
+  return [];
+}
+// Lines at the major periods' starts, a little stronger than the measures'.
+function majorLines(lane) {
+  for (const p of majorPeriods().slice(1)) { const m = el("span", { className: "yline", "aria-hidden": "true" }); m.style.left = `${xOf(SCORE.bars[p.i].t) * 100}%`; lane.append(m); }
+}
 function renderRuler() {
-  const b = SCORE.bars, [t0, t1] = tSpan(), cells = [];
-  let start = 0;
-  const iso = (lab) => /^\d{4}-\d{2}/.test(lab);
-  const key = (lab) => (iso(lab) ? lab.slice(0, 7) : lab.slice(0, 3));
-  for (let i = 1; i <= b.length; i++) {
-    if (i === b.length || key(b[i].label) !== key(b[start].label)) {
-      const w = ((b[Math.min(i, b.length - 1)].t + (i === b.length ? b[b.length - 1].dur : 0) - b[start].t) / (t1 - t0)) * 100;
-      const lab = iso(b[start].label) ? new Date(`${b[start].label.slice(0, 7)}-01T00:00:00Z`).toLocaleString("en", { month: "short", timeZone: "UTC" }) : b[start].label;
-      cells.push(el("div", { textContent: lab, style: `width:${w}%` }));
-      start = i;
-    }
-  }
-  $("ruler").replaceChildren(...(cells.length > 40 ? [] : cells));
+  const b = SCORE.bars, [t0, t1] = tSpan(), ps = majorPeriods();
+  const cells = ps.map((p, k) => {
+    const end = k + 1 < ps.length ? b[ps[k + 1].i].t : b[b.length - 1].t + b[b.length - 1].dur;
+    return el("div", { textContent: p.label, style: `width:${((end - b[p.i].t) / (t1 - t0)) * 100}%` });
+  });
+  $("ruler").replaceChildren(...cells);
   $("loopa").max = $("loopb").max = String(b.length - 1);
 }
 function heardTrack(tr) {
@@ -1758,7 +1840,7 @@ function renderTracks() {
     // that reads in decibels with a tick at unity.
     const sw = el("span", { className: "sw" }); sw.style.background = color; sw.setAttribute("aria-hidden", "true");
     const vs = VOICES.voices || {}, kernel = tr.emitter.type === "kernel", held = tr.emitter.type === "hold", drums = tr.emitter.type === "drums";
-    const chip = el("button", { type: "button", className: "vchip", textContent: drums ? "Kit" : held ? `Drone ${noteName(tr.emitter.midi)}` : vs[tr.kind]?.label || tr.kind, title: drums ? "Open its pattern in the Drums pane (5)" : held ? "Open the Drones pane (6)" : "Choose this track's voice" });
+    const chip = el("button", { type: "button", className: "vchip", textContent: drums ? "Kit" : held ? `Drone ${noteName(tr.emitter.midi)}` : vs[tr.kind]?.label || tr.kind, title: drums ? "5 · Open its pattern in the Drums pane" : held ? "6 · Open the Drones pane" : "Choose this track's voice" });
     chip.setAttribute("aria-label", `${tr.name || tr.id} voice: ${chip.textContent}`); if (!drums && !held) chip.setAttribute("aria-haspopup", "dialog");
     chip.addEventListener("click", () => { if (held) { showPane("drones"); setTimeout(() => $("dronespane").querySelector("button, input")?.focus(), 0); } else if (drums) { DRUMS.track = tr.id; DRUMS.from = chip.getAttribute("aria-label"); showPane("drums"); setTimeout(() => $("drumspane").querySelector("[role=grid] button[tabindex='0']")?.focus(), 0); } else voiceBrowser(chip, tr); });
     const ctl = el("div", { className: "ctl" }, el("div", { className: "tnamerow" }, grip, el("span", { className: "tnum mono", textContent: String(rows.length + 1) }), sw, name, chip));
@@ -1782,6 +1864,7 @@ function renderTracks() {
     }
     const lane = el("div", { className: "lane" });
     measureLines(lane);
+    majorLines(lane);
     const svg = sv("svg", { viewBox: "0 0 1000 62", preserveAspectRatio: "none", role: "img", "aria-label": `${tr.name || tr.id} over the take${heardTrack(tr) ? "" : ", silent"}` });
     try { svg.append(sv("path", { d: pathOf(medianRow(view(trackField(tr))), 1000, 62, 6), fill: "none", stroke: color, "stroke-width": "1", opacity: "0.45", "vector-effect": "non-scaling-stroke" })); } catch (_) { /* hidden */ }
     const ci = compiled.get(tr.id);
@@ -1864,9 +1947,9 @@ const PACES = [0.06, 0.09, 0.125, 0.18, 0.25, 0.35, 0.5, 0.75, 1, 1.25, 1.5, 2];
 const MEASURES = [1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 14, 16, 24, 28, 30, 31]; // 1: no measures
 function renderTransport() {
   const x = $("transport-extra"), sp = DOC.clock.step_seconds;
-  const ba = el("button", { type: "button", id: "beforebtn", textContent: "Before", title: "Hold on to hear the take as it was loaded (B)" });
+  const ba = el("button", { type: "button", id: "beforebtn", textContent: "Before", title: "B · Hold on to hear the take as it was loaded" });
   ba.setAttribute("aria-pressed", String(BEFORE)); ba.disabled = !LOADED || !PLAYER;
-  if (!PLAYER) ba.title = "Press Play first, then hold on to hear the take as it was loaded (B)";
+  if (!PLAYER) ba.title = "B · Press Play first, then hold on to hear the take as it was loaded";
   ba.addEventListener("click", () => setBefore(!BEFORE));
   const k = PACES.findIndex((q) => Math.abs(q - sp) < 1e-9), down = el("button", { type: "button", textContent: "−", title: "Slower: longer steps" }), up = el("button", { type: "button", textContent: "+", title: "Faster: shorter steps" });
   const near = k >= 0 ? k : (() => { const i = PACES.findIndex((q) => q > sp); return i < 0 ? PACES.length : i; })();
@@ -1879,7 +1962,7 @@ function renderTransport() {
   const glyphKey = sv("svg", { viewBox: "0 0 48 8", width: "48", height: "8", "aria-hidden": "true" });
   const pcs = new Set(h.scale.map((q) => q % 12));
   for (let q = 0; q < 12; q++) glyphKey.append(sv("circle", { cx: 2 + q * 4, cy: 4, r: 1.6, class: q === 0 ? "groot" : pcs.has(q) ? "gon" : "goff" }));
-  const key = el("button", { type: "button", className: "keypill", title: "The take's key: open Harmony (3)" }, el("span", { textContent: `${NOTE[h.root_midi % 12]} ${mi >= 0 ? MODES[mi][0] : "own mode"}` }), glyphKey);
+  const key = el("button", { type: "button", className: "keypill", title: "3 · The take's key: open Harmony" }, el("span", { textContent: `${NOTE[h.root_midi % 12]} ${mi >= 0 ? MODES[mi][0] : "own mode"}` }), glyphKey);
   key.setAttribute("aria-label", `Key ${NOTE[h.root_midi % 12]} ${mi >= 0 ? MODES[mi][0] : "own mode"}: open Harmony`);
   key.addEventListener("click", () => showDock("harmony", true));
   const ms = DOC.clock.measure_steps ?? 1, less = el("button", { type: "button", textContent: "−", title: "Fewer steps a measure" }), more = el("button", { type: "button", textContent: "+", title: "More steps a measure" });
@@ -1919,9 +2002,39 @@ function unitsOf(field, depth = 0) {
   if (d) return d.op === "ratio" ? "share" : d.op === "reduce" && d.stat === "count" ? "count" : unitsOf(d.of, depth + 1);
   const dot = field.indexOf(".");
   if (dot < 0) return "";
-  const sh = DOC.shapers.find((x) => x.id === field.slice(0, dot)), src = sh && srcById(sh.source);
-  const v = src?.variables.find((q) => q.variable === sh.variable);
-  return v ? (/(^|_)(ratio|share)$/.test(field.slice(dot + 1)) ? "share" : v.units) : "";
+  const sh = DOC.shapers.find((x) => x.id === field.slice(0, dot)), name = field.slice(dot + 1);
+  if (!sh) return "";
+  if (/(^|_)(ratio|share)$/.test(name)) return "share";
+  // A field of a shaper that lists its fields reads its own variable; a period's count is a count.
+  const f = (sh.fields || []).find((x) => x.id === name || `${x.id}_n` === name);
+  if (f && name === `${f.id}_n`) return "count";
+  const variable = f ? f.variable : sh.variable;
+  const own = PACK.find((r) => r.descriptor.id === sh.source)?.descriptor.variables[variable];
+  if (own) return own.units || "";
+  return srcById(sh.source)?.variables.find((q) => q.variable === variable)?.units || "";
+}
+// What a larger number means, as the source file says (direction): words beside the unit.
+// A layer keeps its field's direction through order-keeping steps; after a difference it says none.
+function directionOf(field, depth = 0) {
+  if (!field || depth > 8) return "";
+  const l = layerById(field);
+  if (l) return (l.steps || []).some((x) => x.op === "diff") ? "" : directionOf(l.of, depth + 1);
+  const dot = field.indexOf("."), sh = dot > 0 && DOC.shapers.find((x) => x.id === field.slice(0, dot));
+  const f = sh && (sh.fields || []).find((x) => x.id === field.slice(dot + 1));
+  const d = f && PACK.find((r) => r.descriptor.id === sh.source)?.descriptor.variables[f.variable]?.attributes?.direction;
+  return d === "down" ? "a larger number is less" : d === "bearing" ? "a compass bearing: 359 and 1 are neighbours" : "";
+}
+// How a made field was made, as its source file says (the data utility's method and sign; the
+// fit, a share of variance, only while values are shown). A layer keeps its field's making.
+function makingOf(field, withFit, depth = 0) {
+  if (!field || depth > 8) return "";
+  const l = layerById(field);
+  if (l) return makingOf(l.of, withFit, depth + 1);
+  const dot = field.indexOf("."), sh = dot > 0 && DOC.shapers.find((x) => x.id === field.slice(0, dot));
+  const f = sh && (sh.fields || []).find((x) => x.id === field.slice(dot + 1));
+  const a = PACK.find((r) => r.descriptor.id === sh?.source)?.descriptor.variables[f ? f.variable : sh?.variable]?.attributes;
+  if (!a?.method) return "";
+  return [`made: ${a.method}`, withFit && a.fit ? a.fit : "", a.sign ? `sign: ${a.sign}` : ""].filter(Boolean).join("; ");
 }
 // The EDA's way of looking: kept per take in this browser, not in the take or Undo.
 const EDA_DEF = { scale: "linear", bins: 12, marks: "line", voices: "all", median: true, loop: true, gaps: true };
@@ -1934,10 +2047,11 @@ function renderEda() {
   const f = trackField(tr);
   if (!f) { $("eda-h").textContent = `EDA · ${tr.name || tr.id}`; return clear(tr.emitter.type === "drums" ? "A drum track plays its pattern; its Sound cards show the layers that set accent, decay, hit chance and tuning." : "This track reads no field: its kernel shapes the sound from the source."); }
   let v;
-  try { v = view(f); } catch (e) { $("eda-h").textContent = `EDA · ${tr.name || tr.id}`; return clear(blind() ? "Values are hidden." : e.message); }
+  try { v = view(f); } catch (e) { const mk = makingOf(f, false); $("eda-h").textContent = `EDA · ${tr.name || tr.id}${mk ? ` · ${mk}` : ""}`; return clear(blind() ? "Values are hidden." : e.message); }
   const st = edaStyle(), all = v.rows.flatMap((r) => r.values), fin = all.filter((x) => x != null).sort((a, b) => a - b), units = unitsOf(f);
   const qname = `${f.slice(f.indexOf(".") + 1)}${units ? ` (${units})` : ""}`;
-  $("eda-h").textContent = `EDA · ${tr.name || tr.id} · ${f}${units ? ` · ${units}` : ""}`;
+  const way = directionOf(f), mk = makingOf(f, !blind());
+  $("eda-h").textContent = `EDA · ${tr.name || tr.id} · ${f}${units ? ` · ${units}` : ""}${way ? ` · ${way}` : ""}${mk ? ` · ${mk}` : ""}`;
   // Stats as one definition line (values, gaps, lowest, median, highest), gaps always counted.
   const u = units && units !== "0 to 1" ? ` ${units}` : "";
   const dl = el("dl", { className: "edadl" });
@@ -2030,7 +2144,7 @@ function placeLoop() {
   for (const band of document.querySelectorAll(".loopband")) { band.hidden = !loopOn; band.style.left = `${l}%`; band.style.width = `${w}%`; }
   $("loopa").value = String(loopA); $("loopb").value = String(loopB);
   $("loopaout").textContent = barWords(loopA); $("loopbout").textContent = barWords(loopB);
-  $("loop").setAttribute("aria-pressed", String(loopOn)); $("loop").textContent = loopOn ? `Loop ${a.label} to ${z.label}` : "Loop"; $("loop").title = `${loopOn ? `${a.label} to ${z.label}. ` : ""}Loop the span set under the tracks (L)`;
+  $("loop").setAttribute("aria-pressed", String(loopOn)); $("loop").textContent = loopOn ? `Loop ${a.label} to ${z.label}` : "Loop"; $("loop").title = `L · ${loopOn ? `${a.label} to ${z.label}. ` : ""}Loop the span set under the tracks`;
   // The take's play window: keep the loop's span as the take's own, or play the whole take again.
   const win = DOC.clock.play;
   $("window").textContent = win ? "Play all" : "Keep as window";
@@ -2088,12 +2202,14 @@ function moveMapLayer(id, d) {
   return true;
 }
 function setupMap() {
-  const crs = ENTRY.map?.crs || "EPSG:3857", vs = SCORE.voices;
-  const [xs, ys] = project(vs.map((v) => v.lon), vs.map((v) => v.lat), crs);
-  let [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  // A voice whose source gives no place (sg-source-json/2) is not drawn, and the map says how many.
+  const crs = ENTRY.map?.crs || "EPSG:3857", vs = SCORE.voices, at = vs.flatMap((v, i) => (v.lon == null || v.lat == null ? [] : [i]));
+  const [pxs, pys] = at.length ? project(at.map((i) => vs[i].lon), at.map((i) => vs[i].lat), crs) : [[0], [0]];
+  const xs = vs.map(() => null), ys = vs.map(() => null); at.forEach((i, k) => { xs[i] = pxs[k]; ys[i] = pys[k]; });
+  let [x0, x1, y0, y1] = [Math.min(...pxs), Math.max(...pxs), Math.min(...pys), Math.max(...pys)];
   const pad = Math.max(x1 - x0, y1 - y0, 2000) * 0.15; x0 -= pad; x1 += pad; y0 -= pad; y1 += pad;
   const W = 1000, H = Math.round((W * (y1 - y0)) / (x1 - x0));
-  MAP = { W, H, px: Array.from(xs, (x) => ((x - x0) / (x1 - x0)) * W), py: Array.from(ys, (y) => ((y1 - y) / (y1 - y0)) * H), km: (W / (x1 - x0)) * 1000 };
+  MAP = { W, H, px: xs.map((x) => (x == null ? null : ((x - x0) / (x1 - x0)) * W)), py: ys.map((y) => (y == null ? null : ((y1 - y) / (y1 - y0)) * H)), km: (W / (x1 - x0)) * 1000, unplaced: vs.length - at.length };
   const ls = mapLayers();
   if (!ls.some((l) => l.id === MAPST.sel)) MAPST.sel = ls[0]?.id ?? null;
 }
@@ -2171,12 +2287,14 @@ function renderMap(full) {
     const kt = sv("text", { x: 30 * k, y: MAP.H - 38 * k, "font-size": 13 * k }); kt.textContent = `${km} km`; svg.append(kt);
     const nt = sv("text", { x: MAP.W - 40 * k, y: 40 * k, "text-anchor": "middle", "font-size": 13 * k }); nt.textContent = "grid N"; svg.append(nt);
     MAP.sites = [];
+    if (MAP.unplaced) { const ut = sv("text", { x: 30 * k, y: 40 * k, "font-size": 13 * k }); ut.textContent = MAP.unplaced === SCORE.voices.length ? "The source gives no places: nothing to draw" : `${MAP.unplaced} of ${SCORE.voices.length} places not given in the source: not drawn`; svg.append(ut); }
     // Bottom layer first, so index 0 lands on top.
     for (const l of [...ls].reverse()) {
       const g = groups.get(l.id); if (!g || !l.on) continue;
       const gg = sv("g", { class: "maplayer-g", "data-layer": l.id, opacity: String(l.opacity) });
       const col = COLORS[(l.color ?? 0) % 6];
       for (let v = g.first; v < g.first + g.n; v++) {
+        if (MAP.px[v] == null) continue; // no place given
         const c = sv("path", { d: shapeD(l.shape, MAP.px[v], MAP.py[v], l.radius * k), class: "site", fill: col, "stroke-width": 1.5 * k });
         const tt = sv("title"); tt.textContent = SCORE.voices[v].name; c.append(tt);
         gg.append(c);
@@ -2226,7 +2344,43 @@ async function loadSources() {
   catch (e) { SRCX = { sources: [], error: e.message }; }
   return SRCX;
 }
-const srcById = (id) => SRCX?.sources.find((x) => x.id === id);
+// Opened files are listed too, from their own descriptors and values. Built once per opened pack; nothing is fetched or sent.
+let OWNX = { pack: null, sources: [] };
+function ownSources() {
+  if (OWNX.pack === PACK) return OWNX.sources;
+  const out = [];
+  for (const r of PACK.filter((x) => isOwn(x.descriptor.id))) {
+    const d = r.descriptor, tname = Object.keys(d.variables).find((k) => d.variables[k].dims?.length === 1), t = r.arrays[tname] || [];
+    let stamps = [];
+    try { stamps = timeLabels(d.variables[tname], t).map((x) => x.slice(0, 10)); } catch (_) { /* no dates: shown as none */ }
+    const n = t.length, sites = d.sites || [], vars = Object.keys(d.variables).filter((k) => k !== tname && (Array.isArray(r.arrays[k]) || ArrayBuffer.isView(r.arrays[k]))); // a file opened here keeps typed arrays
+    const variables = vars.map((k) => {
+      const a = r.arrays[k], fin = a.filter((x) => Number.isFinite(x)), m = d.variables[k];
+      // Labels, not amounts (a CF flag variable: a code a label, 0 none): counted, never ranged.
+      if (m.attributes?.flag_values) {
+        const codes = m.attributes.flag_values.split(/\s+/).map(Number), words = (m.attributes.flag_meanings || "").split(/\s+/).map((w) => w.replace(/_/g, " "));
+        const cats = codes.map((c, i) => ({ code: c, label: words[i] || `code ${c}`, n: a.reduce((q, x) => q + (x === c), 0) }));
+        return { variable: k, units: "", long_name: m.attributes?.long_name || k, n_values: a.length - a.reduce((q, x) => q + (x === 0), 0), n_gaps: a.reduce((q, x) => q + (x === 0), 0), min: null, max: null, cats };
+      }
+      return { variable: k, units: m.units || "", long_name: m.attributes?.long_name || k, n_values: fin.length, n_gaps: a.length - fin.length,
+        min: fin.length ? fin.reduce((p, x) => Math.min(p, x), Infinity) : null, max: fin.length ? fin.reduce((p, x) => Math.max(p, x), -Infinity) : null };
+    });
+    const stations = sites.map((st, i) => {
+      let lo = -1, hi = -1, count = 0;
+      for (let k = 0; k < n; k++) if (vars.some((v) => !/_flag$/.test(v) && !d.variables[v].attributes?.flag_values && Number.isFinite(r.arrays[v][i * n + k]))) { if (lo < 0) lo = k; hi = k; count++; }
+      return { id: st.id, name: st.name || st.id, elevation_m: st.elevation_m ?? null, first_date: lo < 0 ? null : stamps[lo] || null, last_date: hi < 0 ? null : stamps[hi] || null, n_values: count };
+    });
+    const parts = linksOf([r])[0].parts;
+    out.push({ id: d.id, own: true, title: `${d.path_hint || d.id} (your file)`, kind: "your file", provider: parts.map((p) => p.name).join("; ") || "not given in the file",
+      licence: parts.map((p) => p.licence).join("; ") || "no licence given in the file", citation: parts.map((p) => p.url).filter(Boolean).join(" ") || "",
+      about: "Opened from this machine; nothing was sent. What it says of itself is shown as the file says it.", first_date: stamps[0] || "", last_date: stamps[stamps.length - 1] || "",
+      used_by: [], variables, stations });
+  }
+  OWNX = { pack: PACK, sources: out };
+  return out;
+}
+const allSources = () => [...ownSources(), ...(SRCX?.sources || [])];
+const srcById = (id) => allSources().find((x) => x.id === id);
 // A daily shaper's steps: the year named by its end, from its start month.
 function yearSpan(sh) {
   const m = sh.start_month || 1, y0 = m === 1 ? sh.year : sh.year - 1;
@@ -2234,7 +2388,7 @@ function yearSpan(sh) {
 }
 const clockOf = () => DOC.shapers[0];
 async function stageSource(src) {
-  if (SRC.staged.has(src.id)) return;
+  if (SRC.staged.has(src.id) || src.own) return; // an opened file is already in the session
   if (!safeRel(src.page.url)) throw new Error("the index names an unsafe path");
   const r = SRC.reads.get(src.id) || (await reading("Reading the source", () => readSource(src.page)));
   SRC.reads.set(src.id, r);
@@ -2242,18 +2396,20 @@ async function stageSource(src) {
   SRC.staged.add(src.id);
 }
 async function readFor(src) {
+  if (src.own) return PACK.find((r) => r.descriptor.id === src.id);
   if (!safeRel(src.page.url)) throw new Error("the index names an unsafe path");
   if (!SRC.reads.has(src.id)) SRC.reads.set(src.id, await reading("Reading the source", () => readSource(src.page)));
   return SRC.reads.get(src.id);
 }
 function renderSourcesTab() {
   if (!SRCX) { loadSources().then(renderSourcesTab); return; }
-  $("srcfile").textContent = SRCX.error ? `No Sources file: ${SRCX.error}` : `${SRCX.file}: ${SRCX.sources.length} sources, ${SRCX.observations.toLocaleString("en")} values`;
-  if (!srcById(SRC.sel)) SRC.sel = DOC.shapers.map((x) => x.source).find((id) => srcById(id)) || SRCX.sources[0]?.id || null;
+  const own = ownSources();
+  $("srcfile").textContent = `${own.length ? `${own.length} opened file${own.length === 1 ? "" : "s"} · ` : ""}${SRCX.error ? `No Sources file: ${SRCX.error}` : `${SRCX.file}: ${SRCX.sources.length} sources, ${SRCX.observations.toLocaleString("en")} values`}`;
+  if (!srcById(SRC.sel)) SRC.sel = DOC.shapers.map((x) => x.source).find((id) => srcById(id)) || allSources()[0]?.id || null;
   const src = srcById(SRC.sel);
   if (src && !src.variables.some((v) => v.variable === SRC.v)) SRC.v = (src.variables.find((v) => !/_flag$/.test(v.variable)) || src.variables[0])?.variable;
   const inTake = new Set(DOC.shapers.map((x) => x.source));
-  $("srctree").replaceChildren(...SRCX.sources.map((x) => {
+  $("srctree").replaceChildren(...allSources().map((x) => {
     const on = x.id === SRC.sel, box = el("div", { className: "src" });
     const head = el("button", { type: "button", title: `${x.title} (${x.kind})` }, el("span", { textContent: x.title }), el("span", { className: "mute small", textContent: inTake.has(x.id) ? "in take" : "" }));
     head.setAttribute("role", "treeitem"); head.setAttribute("aria-selected", String(on)); head.setAttribute("aria-expanded", String(on));
@@ -2280,7 +2436,8 @@ function renderSourcesTab() {
     el("h3", { textContent: src.title }),
     el("div", { className: "meta" }, el("span", {}, el("b", { textContent: src.kind })), el("span", { textContent: `${src.first_date} to ${src.last_date}` }), el("span", { textContent: `${src.stations.length} stations` }), el("span", { textContent: src.licence }), el("span", { textContent: src.used_by.length ? `in packs: ${src.used_by.join(", ")}` : "in no pack" })),
     el("details", {}, el("summary", { textContent: "Provenance" }), el("p", { textContent: src.provider }), el("p", { textContent: src.citation }), el("p", { textContent: src.about })),
-    v ? el("p", { className: "mute small", textContent: `${v.variable}: ${v.long_name}, ${v.units} · ${v.n_values.toLocaleString("en")} values, ${v.n_gaps.toLocaleString("en")} gaps${blind() ? "" : ` · ${fmt(v.min)} to ${fmt(v.max)}`}` }) : ""));
+    v?.cats ? el("p", { className: "mute small", textContent: `${v.variable}: ${v.long_name} · categories, not amounts: ${v.cats.map((c) => `${c.label}${blind() ? "" : ` ${c.n.toLocaleString("en")}`}`).join(", ")}${blind() ? "" : `; no label ${v.n_gaps.toLocaleString("en")}`}` })
+      : v ? el("p", { className: "mute small", textContent: `${v.variable}: ${v.long_name}, ${v.units} · ${v.n_values.toLocaleString("en")} values, ${v.n_gaps.toLocaleString("en")} gaps${blind() ? "" : ` · ${fmt(v.min)} to ${fmt(v.max)}`}` }) : ""));
   const tbl = el("table", { className: "stations" }, el("thead", {}, el("tr", {}, ...["Station", "Id", "Elevation", "From", "To", "Values"].map((h) => el("th", { textContent: h })))));
   const tb = el("tbody");
   for (const st of src.stations) tb.append(el("tr", {}, el("td", { textContent: st.name }), el("td", { className: "mono", textContent: st.id }), el("td", { className: "n", textContent: st.elevation_m == null ? "" : `${Math.round(st.elevation_m)} m` }), el("td", { className: "mono", textContent: st.first_date || "" }), el("td", { className: "mono", textContent: st.last_date || "" }), el("td", { className: "n", textContent: st.n_values.toLocaleString("en") })));
@@ -2292,7 +2449,7 @@ function renderSourcesTab() {
 // The selected variable at each station over the take's year (a daily clock), or the whole
 // record: one line per station, gaps as breaks, a labelled time axis and value axis.
 async function drawSourceChart(src, v) {
-  const svg = $("srcchart"); svg.replaceChildren();
+  const svg = $("srcchart"); svg.replaceChildren(); svg.removeAttribute("height");
   if (!v) return;
   let r;
   try { r = await readFor(src); } catch (e) { $("srccap").textContent = `Not read: ${e.message}`; return; }
@@ -2314,9 +2471,33 @@ async function drawSourceChart(src, v) {
   const labels = stamps.slice(k0, k1 + 1);
   // Blind mode reaches the Sources chart too: no curve, only its extent in words.
   if (blind()) { svg.replaceChildren(); svg.setAttribute("aria-label", `${v.variable} from ${a} to ${b}: hidden while numbers are off`); $("srccap").textContent = `${v.variable} from ${a} to ${b}: hidden while numbers are off (H).`; return; }
+  if (v.cats) { categoryStrip(svg, v, rows, r.descriptor.sites, a, b); return; }
   lineChart(svg, { labels, rows: rows.map((values, i) => ({ name: r.descriptor.sites[i].name, values })), units: `${v.variable} (${v.units})`, W: Math.round(svg.getBoundingClientRect().width) || 900, H: 220, blind: blind(), onStep: say });
   svg.setAttribute("aria-label", `${v.variable} in ${v.units} at ${rows.length} stations from ${a} to ${b}`);
   $("srccap").textContent = `${v.long_name} (${v.units}), ${a} to ${b}${daily ? ", the open take's year" : ""}: ${r.descriptor.sites.map((x) => x.name).join(", ")}. Gaps are breaks.`;
+}
+// Categories over time: one band a station, each run of one label in its own colour, no label
+// left blank. Never a line: a label is not higher or lower than another.
+function categoryStrip(svg, v, rows, sites, a, b) {
+  const NS = "http://www.w3.org/2000/svg", W = Math.round(svg.getBoundingClientRect().width) || 900, lane = 18, top = 6, left = 120, n = rows[0]?.length || 1;
+  const colour = (code) => { const i = v.cats.findIndex((c) => c.code === code); return i < 6 ? `var(--s${i + 1})` : "var(--mute)"; };
+  const H = top + rows.length * (lane + 6) + 24;
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.setAttribute("height", H);
+  const add = (tag, at, text) => { const e = document.createElementNS(NS, tag); for (const [k, x] of Object.entries(at)) e.setAttribute(k, x); if (text != null) e.textContent = text; svg.append(e); return e; };
+  rows.forEach((vals, s) => {
+    const y = top + s * (lane + 6);
+    add("text", { x: 4, y: y + lane - 5, fill: "var(--ink2)", "font-size": 11 }, (sites[s]?.name || "").slice(0, 18));
+    for (let k = 0; k < n;) {
+      const c = vals[k] ?? 0; let e = k + 1;
+      while (e < n && (vals[e] ?? 0) === c) e++;
+      if (c) add("rect", { x: left + (k / n) * (W - left - 8), y, width: Math.max(0.5, ((e - k) / n) * (W - left - 8)), height: lane, fill: colour(c) }).append(Object.assign(document.createElementNS(NS, "title"), { textContent: v.cats.find((q) => q.code === c)?.label || `code ${c}` }));
+      k = e;
+    }
+  });
+  let x = left; const ly = H - 8;
+  v.cats.forEach((c, i) => { add("rect", { x, y: ly - 9, width: 10, height: 10, fill: colour(c.code) }); const t = add("text", { x: x + 14, y: ly, fill: "var(--ink2)", "font-size": 11 }, c.label); x += 24 + c.label.length * 6.5; if (i > 8) t.remove(); });
+  svg.setAttribute("aria-label", `${v.variable}, categories over time from ${a} to ${b}: ${v.cats.map((c) => c.label).join(", ")}`);
+  $("srccap").textContent = `${v.long_name}: categories over time, ${a} to ${b}, one band a station; blank where there is no label. ${v.cats.map((c) => `${c.label} ${c.n.toLocaleString("en")}`).join(", ")}.`;
 }
 // The index says how each source may be woven in (its recipes, as data); the page applies the
 // first recipe that fits the open take. A recipe adds a shaper (copying the clock's year), or
@@ -2335,6 +2516,7 @@ function chips(label, items, cur, on) {
   return g;
 }
 function renderWeave(src, v) {
+  if (src.own) { $("srcweave").replaceChildren(el("div", { className: "weave" }, el("p", { className: "why", textContent: "This file is open in the take: add its other variables from the field list in the Studio tab." }))); return; }
   const box = el("div", { className: "weave" }), ck = clockOf();
   const r = (src.weave || []).find((w) => recipeFits(w.when || {}, src));
   const [a, b] = ck.year != null ? yearSpan(ck) : ["", ""];
@@ -2467,19 +2649,21 @@ async function openEntry(entry) {
   const gen = ++entryGen;
   window.__studio.ready = false;
   const t = performance.now();
-  const reads = await reading("Opening the pack", () => Promise.all([readSource(entry.source), ...(entry.also || []).map((s) => readSource(s))]));
+  // An opened file's sources are already read (own.js); a starter pack's are read from its files.
+  const reads = entry.own ? entry.reads : await reading("Opening the pack", () => Promise.all([readSource(entry.source), ...(entry.also || []).map((s) => readSource(s))]));
   const plans = takePlans(entry);
-  const bodies = await Promise.all(plans.map(async (p) => (p.url ? (await get(p.url)).json() : p.plan)));
+  const bodies = await Promise.all(plans.map(async (p) => (p.blank ? null : p.url ? (await get(p.url)).json() : p.plan)));
   if (gen !== entryGen) return;
   PLAYER?.stop(); GRAPH?.dispose(); GRAPH = null; PLAYER = null; setPlay(false); idleT = 0;
   SESS?.free(); SESS = new WasmSession();
   ENTRY = entry; MAP = null; MAPST.sel = null;
   reads.forEach((r) => stage(SESS, r));
-  SRC.staged = new Set([entry.source, ...(entry.also || [])].map((x) => x.id)); SRC.reads = new Map();
+  SRC.staged = new Set(reads.map((r) => r.descriptor.id)); SRC.reads = new Map();
   PACK = reads; MORE.clear();
   cmd("render.set", { render: RENDER });
   cmd("session.disclosure", { mode: blind() ? "blind" : "open" });
-  plans.forEach((p, k) => cmd("plan.set", { name: p.name, plan: { ...bodies[k], kind: p.kind } }));
+  // A blank take (an opened file) comes from the engine, over the sources just staged.
+  plans.forEach((p, k) => cmd("plan.set", { name: p.name, plan: { ...(p.blank ? cmd("take.blank", { sources: reads.map((r) => ({ id: r.descriptor.id })) }).take : bodies[k]), kind: p.kind } }));
   T("open", t);
   $("take").replaceChildren(...plans.map((p) => new Option(p.label, p.name)));
   document.title = `${entry.title} · Studio`;
@@ -2574,12 +2758,135 @@ $("tfnext").addEventListener("click", () => { const l = layerById(selLayer); if 
 $("take").addEventListener("change", () => { const v = $("take").value; return DRAFT_PLANS.has(v) ? openDraft(v) : holdTake(v); });
 $("draftdrop").addEventListener("click", () => { forget(ENTRY.id); for (const n of DRAFT_PLANS.keys()) [...$("take").options].find((o) => o.value === n)?.remove(); DRAFT_PLANS.clear(); SLOTS.clear(); $("draftbox").hidden = true; toast("Drafts of this pack deleted. The next edit starts a new one."); });
 window.addEventListener("pagehide", saveDraft);
-$("entry").addEventListener("change", () => openEntry(CAT.entries.find((e) => e.id === $("entry").value)).catch((e) => toast(`Could not open: ${e.message}`, 8000)));
+const OWNS = new Map(); // packs made from opened files, this visit only (the browser's copy is in pack.js)
+// The pack menu also holds packs kept in this browser and, last, two actions (Open your data,
+// Import a table), so a phone, which shows no top-row buttons, can open data too.
+const ACTIONS = { "do.open": () => $("ownfile").click(), "do.import": () => IMP.show() };
+function entryOption(id, title) {
+  if ([...$("entry").options].some((o) => o.value === id)) return;
+  const first = [...$("entry").options].find((o) => o.value in ACTIONS);
+  $("entry").insertBefore(new Option(title, id), first || null);
+}
+$("entry").addEventListener("change", async () => {
+  const v = $("entry").value;
+  if (v in ACTIONS) { $("entry").value = ENTRY?.id ?? ""; ACTIONS[v](); return; }
+  try {
+    if (!OWNS.has(v) && !CAT.entries.some((e) => e.id === v)) { // kept in this browser, read on first use
+      const doc = await keptPack(v);
+      if (!doc) throw new Error("this pack is no longer kept in this browser");
+      await openOwnFiles([{ name: `${doc.title}.sgpack.json`, text: JSON.stringify(doc) }], { kept: true });
+      return;
+    }
+    await openEntry(OWNS.get(v) || CAT.entries.find((e) => e.id === v));
+  } catch (e) { if (ENTRY) $("entry").value = ENTRY.id; toast(`Could not open: ${e.message}`, 8000); }
+});
+// Your own data: one or more source files from this machine. Read here, sent nowhere.
+const OWN_MAX_BYTES = 80e6;
+$("owndata").addEventListener("click", () => $("ownfile").click());
+// Import a table: the pane asks, the engine converts, Open your data's path opens.
+let IMPCTX = null;
+const IMP = importPane({ run: cmd, blind: () => blind(), toast: (t) => toast(t), ctx: () => (IMPCTX ??= new AudioContext()), open: (files) => openOwnFiles(files),
+  imported: (files) => { if (ENTRY) ENTRY.imported = files; renderSteps(); } });
+// Whether your data is kept in this browser as well as in the saved file: asked once per
+// browser, since on a shared computer a private table would otherwise stay until deleted.
+const KEEP = "sg.studio.keep";
+const NOT_KEPT = "you chose to keep nothing in this browser";
+function keepAllowed() {
+  let v = null; try { v = localStorage.getItem(KEEP); } catch (_) { return "this browser's storage is not available"; }
+  if (v === "yes" || v === "no") return v === "yes";
+  const yes = window.confirm("Keep your data in this browser as well, so a reload keeps it?\n\nOK: kept here until you delete it. Cancel: your data is not kept here (only the take you are editing, as a draft), and Save pack still writes the file. On a shared computer, choose Cancel.\n\nAsked once in this browser.");
+  try { localStorage.setItem(KEEP, yes ? "yes" : "no"); } catch (_) {}
+  return yes;
+}
+// Save pack and Delete, under Steps for a pack of your own.
+function packTakes() {
+  return [...$("take").options].filter((o) => !o.value.startsWith("draft_")).flatMap((o) => {
+    try { const t = cmd("plan.get", { name: o.value }); delete t.kind; return [{ label: o.textContent.replace(/^Opened: /, "").slice(0, 80), take: { ...t, sources: cmd("take.sources", { name: o.value }).sources, made_with: madeWith() } }]; } catch (_) { return []; }
+  });
+}
+function savePack() {
+  const takes = packTakes();
+  // Never cut in silence: the file is the real copy.
+  if (takes.length > MAX_TAKES) { toast(`A pack holds at most ${MAX_TAKES} takes; this one has ${takes.length}. Delete some, then save.`, 8000); return null; }
+  const doc = packDoc(ENTRY, takes, madeWith());
+  const a = el("a", { href: URL.createObjectURL(new Blob([JSON.stringify(doc)], { type: "application/json" })), download: `${String(ENTRY.title).replace(/^Your data: /, "").replace(/[^A-Za-z0-9._-]+/g, "-").slice(0, 60)}.sgpack.json` });
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  const ent = ENTRY; // the pack saved, even if another opens before storage answers
+  if (keepAllowed() === true) keepPack(doc).then((k) => { ent.kept = k; if (ENTRY === ent) renderSteps(); }).catch(() => {});
+  toast(`Saved ${a.download}: ${doc.sources.length} source${doc.sources.length === 1 ? "" : "s"} and ${doc.takes.length} take${doc.takes.length === 1 ? "" : "s"}. That file is the real copy.`, 8000);
+  return doc;
+}
+async function deletePack(ask = true) {
+  const e = ENTRY;
+  if (!e?.own) return false;
+  if (ask && !window.confirm(`Delete ${e.title} from this browser, with its drafts? A saved pack file is not touched.`)) return false;
+  forget(e.id); await dropPack(e.id); OWNS.delete(e.id);
+  [...$("entry").options].find((o) => o.value === e.id)?.remove();
+  const next = CAT.entries.find((x) => takePlans(x).length);
+  $("entry").value = next.id; await openEntry(next);
+  // Again after the switch (opening the next pack saves the last draft of this one), and the
+  // view settings, whose keys hold the pack's id.
+  forget(e.id);
+  try { for (const k of Object.keys(localStorage)) if (k.startsWith(`sg.studio.eda.${e.id}.`)) localStorage.removeItem(k); } catch (_) {}
+  toast(`Deleted ${e.title} from this browser, with its drafts.`);
+  return true;
+}
+$("importbtn").addEventListener("click", () => IMP.show());
+$("ownfile").addEventListener("change", () => { const fs = [...$("ownfile").files]; $("ownfile").value = ""; return openOwnFiles(fs); });
+// Files are File objects, or {name, text} (the test hook). True when the pack opened.
+async function openOwnFiles(fs, how = {}) {
+  if (!fs.length) return false;
+  try {
+    const big = fs.find((f) => (f.size ?? f.text.length) > OWN_MAX_BYTES);
+    if (big) throw new Error(`${big.name} is ${((big.size ?? big.text.length) / 1e6).toFixed(0)} MB; a source file is at most ${OWN_MAX_BYTES / 1e6} MB`);
+    const texts = await Promise.all(fs.map(async (f) => ({ name: f.name, text: typeof f.text === "string" ? f.text : await f.text(), answers: f.answers })));
+    // A pack file opens on its own: its sources, its takes, its import answers.
+    const packAt = texts.findIndex((f) => /"schema"\s*:\s*"sg-pack\//.test(f.text.slice(0, 400)));
+    if (packAt >= 0 && texts.length > 1) throw new Error(`${texts[packAt].name} is a pack: open it on its own`);
+    const pack = packAt >= 0 ? readPack(texts[0].text, texts[0].name) : null;
+    const entry = ownEntry(pack ? pack.files : texts);
+    entry.imports = pack ? pack.imports : texts.map((f) => f.answers).filter(Boolean);
+    if (pack) {
+      entry.title = pack.title;
+      entry.saved = pack.takes;
+      // The saved takes only: the blank take was saved with them, so adding a fresh one at each
+      // reopen made one more "Blank take" every save and reopen.
+      const saved = pack.takes.map((t, k) => ({ name: `saved_${k + 1}`, kind: "take/1", label: t.label, plan: t.take }));
+      if (saved.length) entry.plans = saved;
+    }
+    // Tried in a scratch session first: a file the engine refuses must not tear down the pack
+    // that is open (openEntry replaces the session before it stages).
+    const probe = new WasmSession();
+    try {
+      entry.reads.forEach((r) => stage(probe, r));
+      probe.run("take.blank", JSON.stringify({ sources: entry.reads.map((r) => ({ id: r.descriptor.id })) }));
+      // A pack's takes are tried too: one saved on other data is refused here, in words.
+      for (const p of entry.plans) if (p.plan) {
+        try { probe.run("plan.set", JSON.stringify({ name: p.name, plan: { ...p.plan, kind: p.kind } })); }
+        catch (e) { let m = String(e?.message ?? e); try { m = JSON.parse(m).message; } catch (_) { /* plain */ } throw new Error(`${p.label}: ${m}`); }
+      }
+    } catch (e) {
+      let m = String(e?.message ?? e); try { const x = JSON.parse(m); m = `${x.message} (${x.path})`; } catch (_) { /* plain */ }
+      throw new Error(m);
+    } finally { probe.free(); }
+    OWNS.set(entry.id, entry);
+    entryOption(entry.id, entry.title);
+    $("entry").value = entry.id;
+    // The browser keeps a copy; the file stays the real one, and the page says so.
+    const may = how.kept || keepAllowed();
+    entry.kept = how.kept ? true : may === true ? await keepPack(packDoc(entry, entry.saved || [], madeWith())) : may === false ? NOT_KEPT : may;
+    await openEntry(entry);
+    const n = entry.reads.length, t = entry.saved?.length || 0;
+    toast(`${entry.title}: ${n} source${n === 1 ? "" : "s"}, ${t ? `${t} saved take${t === 1 ? "" : "s"}` : "a blank take"}. ${entry.kept === true ? "Kept in this browser too; the file is the real copy." : `Not kept in this browser (${entry.kept}): save the pack to keep it.`} Nothing left this machine.`, 9000);
+    return true;
+  } catch (e) { if (ENTRY) $("entry").value = ENTRY.id; toast(`Not opened: ${e.message}`, 10000); return false; }
+}
 // The studio's keys answer wherever focus is, except while typing in a box or a list (
 // after the Guide or Values hidden, keys needed a click on the page first). On a button or a
 // checkbox, Space and Enter keep their own meaning; arrows stay with sliders and tabs.
 document.addEventListener("keydown", (e) => {
   if (e.ctrlKey || e.metaKey || e.defaultPrevented) return;
+  if ($("import").open) return; // the import pane is modal: the studio's keys stand down
   const t = e.target instanceof Element ? e.target : document.body;
   const typing = t.closest("textarea, select, input:not([type=checkbox]):not([type=radio]):not([type=range])");
   const control = t.closest("button, input, [role=tab], a, summary");
@@ -2606,6 +2913,7 @@ document.addEventListener("keydown", (e) => {
   else if (e.key === "p" || e.key === "P") togglePlay().catch((x) => toast(x.message));
   else if ((e.key === "g" || e.key === "G") && GUIDE.has) $("guidebtn").click();
   else if (e.key === "h" || e.key === "H") $("hide").click();
+  else if (e.key === "?") toggleKeys();
   else if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && SCORE && !arrowsOwned) {
     // Seek a bar (Shift: ten bars) by keyboard; the lanes take a click.
     e.preventDefault();
@@ -2614,6 +2922,21 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
+// The keys, listed in the page, so they can be found without the docs. The same
+// list as docs/user/getting-started.md; the handler above is the truth, and test_own checks both.
+const KEYS = [
+  ["Space or P", "play and pause"], ["L", "loop"], ["Left, Right", "one bar back or on (Shift: ten bars)"],
+  ["1, 2, 3", "the dock: Transform, Sound, Harmony"], ["4, 5, 6", "the bottom pane: EDA, Drums, Drones"],
+  ["G", "the Guide"], ["H", "values hidden, on and off"], ["E", "Explain: what you hear at this step"],
+  ["B", "Before: hear the take as it was loaded"], ["S", "split the selected track at the playhead"],
+  ["Alt+Up, Alt+Down", "move the selected track (or map layer)"], ["D", "expand the dock"], ["?", "this list"], ["Escape", "close this list or the log"],
+];
+function toggleKeys(open = $("keys").hidden) {
+  $("keys").hidden = !open; $("keysbtn").setAttribute("aria-expanded", String(open));
+  if (open) { $("keysl").replaceChildren(...KEYS.map(([k, w]) => el("tr", {}, el("td", { textContent: k }), el("td", { textContent: w })))); $("keys").focus(); }
+}
+$("keysbtn").addEventListener("click", () => toggleKeys());
+$("keys").addEventListener("keydown", (e) => { if (e.key === "Escape") { toggleKeys(false); $("keysbtn").focus(); } });
 $("logbtn").addEventListener("click", () => { const open = $("log").hidden; $("log").hidden = !open; $("logbtn").setAttribute("aria-expanded", String(open)); if (open) renderLog(); });
 $("log").addEventListener("keydown", (e) => { if (e.key === "Escape") { $("log").hidden = true; $("logbtn").setAttribute("aria-expanded", "false"); $("logbtn").focus(); } });
 // Master volume: the whole mix after the tracks' levels, kept between visits.
@@ -2706,7 +3029,10 @@ function takeFileName(now = new Date()) {
     ...(ms > 1 ? [`${ms}-step-measures`] : []), ...(ch > 1 ? [`${ch}-chords`] : [])].join("-").toLowerCase().replace(/[^a-z0-9.]+/g, "-");
 }
 $("exporttake").addEventListener("click", () => {
-  const blob = new Blob([JSON.stringify({ ...cmd("plan.get", { name: TAKE }), made_with: madeWith() }, null, 1)], { type: "application/json" });
+  // A take of your own data names its sources by values and meaning: opened on other
+  // data it is refused in words. A starter pack's take travels as before.
+  const sources = ENTRY?.own ? cmd("take.sources", { name: TAKE }).sources : undefined;
+  const blob = new Blob([JSON.stringify({ ...cmd("plan.get", { name: TAKE }), made_with: madeWith(), ...(sources ? { sources } : {}) }, null, 1)], { type: "application/json" });
   const a = el("a", { href: URL.createObjectURL(blob), download: `${takeFileName()}.json` });
   document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   toast(`Saved ${a.download}.`);
@@ -2765,9 +3091,25 @@ $("listen").addEventListener("click", async () => {
   WAV = null; b.setAttribute("aria-pressed", "false");
 });
 // What the take reads, as data/source_links.json lists it: name, licence and address of each.
+// An opened source (id "own.") says its own credit and licence, from its file only: it is never
+// looked up in the starter packs' list, whatever it is called (guard).
 async function sourceLinks() {
   const known = await (await get("data/source_links.json")).json();
-  return { code: known.code, sources: [...new Set(DOC.shapers.map((s) => s.source))].map((id) => ({ id, parts: known.sources[id] || [] })) };
+  return { code: known.code, sources: [...new Set(DOC.shapers.map((s) => s.source))].map((id) => (isOwn(id) ? linksOf(PACK.filter((r) => r.descriptor.id === id))[0] || { id, parts: [] } : { id, parts: Object.hasOwn(known.sources, id) ? known.sources[id] : [] })) };
+}
+// The roll charts every track's field in its own units, on the bars' time axis. A field two tracks share is charted once.
+function rollSeries() {
+  const out = [], seen = new Set(), byLabel = new Map(SCORE.bars.map((b, i) => [b.label, i]));
+  for (const tr of DOC.tracks || []) {
+    const l = (DOC.layers || []).find((x) => x.id === tr.layer), f = l?.of;
+    if (!f || seen.has(f)) continue;
+    seen.add(f);
+    let v; try { v = cmd("take.fields", { take: TAKE, field: f }); } catch (_) { continue; }
+    const at = v.labels.map((x) => byLabel.get(x));
+    const rows = v.rows.map((r) => { const vals = new Array(SCORE.bars.length).fill(null); r.values.forEach((x, i) => { if (at[i] != null) vals[at[i]] = x ?? null; }); return { name: SCORE.voices[r.voice]?.name ?? "", values: vals }; });
+    out.push({ name: f, track: tr.name || tr.id, units: unitsOf(f), rows });
+  }
+  return out;
 }
 async function rollHtml() {
   if (blind()) throw new Error("a roll shows the values; show them first");
@@ -2777,7 +3119,7 @@ async function rollHtml() {
   const legend = cmd("score.describe", { plan: TAKE, bar: 0 }).legend_lines || [];
   const label = takeLabel(), links = await sourceLinks();
   return makeRoll({ score: SCORE, words, legend, render: RENDER, take: cmd("plan.get", { name: TAKE }),
-    meta: { makeup: LEVEL.makeup, title: ENTRY.title, lede: ENTRY.lede || "", version: label, credits: ENTRY.credits || "", ...links, made: `Made ${new Date().toISOString().slice(0, 10)} with ${madeWith()} from take ${TAKE}, revision ${cmd("take.log", { take: TAKE }).rev}.` } });
+    meta: { series: rollSeries(), makeup: LEVEL.makeup, title: ENTRY.title, lede: ENTRY.lede || "", version: label, credits: ENTRY.credits || "", ...links, made: `Made ${new Date().toISOString().slice(0, 10)} with ${madeWith()} from take ${TAKE}, revision ${cmd("take.log", { take: TAKE }).rev}.` } });
 }
 $("exportroll").addEventListener("click", async () => {
   $("exportroll").disabled = true; toast("Making the roll…");
@@ -2863,10 +3205,14 @@ window.__studio = {
   plan: () => cmd("plan.get", { name: TAKE }),
   importPlan: (plan) => { const name = "opened_test"; cmd("plan.set", { name, plan: { ...plan, kind: "take/1" } }); return holdTake(name).then(() => TAKE); },
   add: (field, as) => addLayer(field, as),
-  level: (id, v) => edit([{ op: "replace", path: `/tracks/@${id}/strip/level`, value: v }], "level"),
+  // A track's level (set); `level` below reads the loudness state. Two keys of one name hid this one.
+  setLevel: (id, v) => edit([{ op: "replace", path: `/tracks/@${id}/strip/level`, value: v }], "level"),
   harmony: (root, mode) => setHarmony(root, mode == null ? null : MODES.find((m) => m[0] === mode)[1]),
   undo, play: () => togglePlay(), loop: (on) => { if (loopOn !== on) $("loop").click(); },
   tab: (n) => showTab(n),
+  imp: () => IMP,
+  ruler: () => [...$("ruler").children].map((c) => c.textContent), ylines: () => document.querySelectorAll(".lane .yline").length,
+  rollSeries: () => rollSeries().map((x) => ({ name: x.name, units: x.units, rows: x.rows.length, values: x.rows[0]?.values.filter((v) => v != null).length })),
   heard: () => SCORE.notes.map((n) => n.vel * (n.gain ?? 1)),
   scoreEquals: () => JSON.stringify(cmd("score.build", { plan: TAKE }).score.notes) === JSON.stringify(SCORE.notes),
   mapSites: () => (MAP?.sites || []).length,
@@ -2889,6 +3235,16 @@ window.__studio = {
   // Click a dock control by its group's label and its own caption (as a person would).
   pick: (group, caption) => { const g = [...document.querySelectorAll("#dock [aria-label], #drumspane [aria-label], #dronespane [aria-label]")].find((x) => x.getAttribute("aria-label") === group); const b = g && [...g.querySelectorAll("button")].find((x) => x.querySelector(".cap")?.textContent === caption); if (!b || b.disabled) return false; b.click(); return true; },
   sources: () => loadSources().then((x) => x.sources.map((q) => q.id)),
+  openOwn: (files) => openOwnFiles(files),
+  packDoc: () => packDoc(ENTRY, packTakes(), madeWith()), savePack: () => savePack(), deletePack: () => deletePack(false), kept: () => keptPacks(), keptWords: () => $("keptwords")?.textContent ?? "",
+  entryOptions: () => [...$("entry").options].map((o) => [o.value, o.textContent]), exportSources: () => (ENTRY?.own ? cmd("take.sources", { name: TAKE }).sources : null),
+  steps: (by, from, to) => setSteps(by, from, to),
+  units: (f) => unitsOf(f), way: (f) => directionOf(f), making: (f, fit = true) => makingOf(f, fit),
+  stepsText: () => $("steps").textContent,
+  keys: () => KEYS.map((k) => k[0]),
+  sourcesTab: () => { showTab("sources"); return { file: $("srcfile").textContent, tree: [...document.querySelectorAll("#srctree [role=treeitem]")].map((b) => b.textContent), card: $("srccard").textContent, weave: $("srcweave").textContent, stations: $("srcstations").textContent }; },
+  links: () => sourceLinks(),
+  draftKeys: () => Object.keys(localStorage).filter((k) => k.startsWith("sg.studio.draft.")),
   srcSelect: (id, v) => { SRC.sel = id; SRC.v = v ?? null; renderSourcesTab(); },
   srcPick: (k, val) => { SRC[k] = val; renderSourcesTab(); },
   weave: () => [...document.querySelectorAll("#srcweave button")].map((b) => b.textContent),
@@ -2928,7 +3284,8 @@ async function boot() {
     try { VOICES = await (await get("data/voices.json")).json(); } catch (_) { /* labels fall back to kind names */ }
     try { KIT = await (await get("data/kit.json")).json(); } catch (_) { /* no kit: the Drums pane says so */ }
     const packs = CAT.entries.filter((e) => takePlans(e).length);
-    $("entry").replaceChildren(...packs.map((e) => new Option(e.title, e.id)));
+    $("entry").replaceChildren(...packs.map((e) => new Option(e.title, e.id)), new Option("Open your data…", "do.open"), new Option("Import a table…", "do.import"));
+    for (const k of await keptPacks()) entryOption(k.id, `${k.title} (in this browser)`);
     const q = new URLSearchParams(location.search);
     // With no pack asked for, open the first one that needs no netCDF read, so terrio stays unloaded.
     const light = (e) => ![e.source, ...(e.also || [])].some((x) => x?.format === "netcdf");

@@ -1,0 +1,28 @@
+{
+ "delimiter": ",",
+ "decimal": "point",
+ "header": [
+  "date",
+  "column 2",
+  "flow",
+  "flow (2)"
+ ],
+ "cells": [
+  [
+   {
+    "text": "2026-01-01"
+   },
+   1.0,
+   2.0,
+   3.0
+  ]
+ ],
+ "lines": [
+  2
+ ],
+ "notes": [
+  "Column 2 has no name",
+  "repeats the name"
+ ],
+ "questions": []
+}

@@ -1,0 +1,42 @@
+{
+ "delimiter": ",",
+ "decimal": "point",
+ "header": [
+  "date",
+  "level_m"
+ ],
+ "cells": [
+  [
+   {
+    "text": "2026-01-01"
+   },
+   3.25
+  ],
+  [
+   {
+    "text": "2026-01-02"
+   },
+   null
+  ],
+  [
+   {
+    "text": "2026-01-03"
+   },
+   -0.5
+  ]
+ ],
+ "lines": [
+  2,
+  3,
+  4
+ ],
+ "notes": [
+  "byte-order mark"
+ ],
+ "questions": [],
+ "date_forms": {
+  "date": [
+   "year-first"
+  ]
+ }
+}

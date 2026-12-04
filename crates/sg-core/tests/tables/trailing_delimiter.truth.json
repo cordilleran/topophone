@@ -1,0 +1,35 @@
+{
+ "delimiter": ",",
+ "decimal": "point",
+ "header": [
+  "t",
+  "x"
+ ],
+ "cells": [
+  [
+   {
+    "text": "2026-01"
+   },
+   1.0
+  ],
+  [
+   {
+    "text": "2026-02"
+   },
+   2.0
+  ]
+ ],
+ "lines": [
+  2,
+  3
+ ],
+ "notes": [
+  "empty last column was dropped"
+ ],
+ "questions": [],
+ "date_forms": {
+  "t": [
+   "year-month"
+  ]
+ }
+}

@@ -1,0 +1,26 @@
+{
+ "id": "rain",
+ "time": {
+  "column": "date",
+  "form": "year-first"
+ },
+ "values": [
+  {
+   "column": "rain_mm",
+   "name": "rain",
+   "units": "mm",
+   "statistic": "sum",
+   "texts": {
+    "T": {
+     "as": "flag",
+     "meaning": "trace",
+     "value": 0
+    },
+    "M": {
+     "as": "flag",
+     "meaning": "missing"
+    }
+   }
+  }
+ ]
+}

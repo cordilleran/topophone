@@ -29,8 +29,8 @@
    {
     "name": "Water Survey of Canada, daily mean discharge (HYDAT)",
     "url": "https://api.weather.gc.ca/collections/hydrometric-daily-mean",
-    "licence": "Open Government Licence – Canada",
-    "licence_url": "https://open.canada.ca/en/open-government-licence-canada",
+    "licence": "Environment and Climate Change Canada Data Services End-use Licence 2.1.1",
+    "licence_url": "https://eccc-msc.github.io/open-data/licence/readme_en/",
     "made_by": "https://github.com/cordilleran/topophone/blob/main/scripts/wsc_to_source.py"
    }
   ],
@@ -38,8 +38,8 @@
    {
     "name": "Water Survey of Canada, daily mean discharge (HYDAT)",
     "url": "https://api.weather.gc.ca/collections/hydrometric-daily-mean",
-    "licence": "Open Government Licence – Canada",
-    "licence_url": "https://open.canada.ca/en/open-government-licence-canada",
+    "licence": "Environment and Climate Change Canada Data Services End-use Licence 2.1.1",
+    "licence_url": "https://eccc-msc.github.io/open-data/licence/readme_en/",
     "made_by": "https://github.com/cordilleran/topophone/blob/main/scripts/wsc_to_source.py"
    }
   ],
@@ -47,8 +47,8 @@
    {
     "name": "Environment and Climate Change Canada, daily climate",
     "url": "https://api.weather.gc.ca/collections/climate-daily",
-    "licence": "Open Government Licence – Canada",
-    "licence_url": "https://open.canada.ca/en/open-government-licence-canada",
+    "licence": "Environment and Climate Change Canada Data Services End-use Licence 2.1.1",
+    "licence_url": "https://eccc-msc.github.io/open-data/licence/readme_en/",
     "made_by": "https://github.com/cordilleran/topophone/blob/main/scripts/eccc_climate_to_source.py"
    }
   ],

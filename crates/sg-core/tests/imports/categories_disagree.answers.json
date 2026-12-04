@@ -1,0 +1,16 @@
+{
+ "id": "r",
+ "time": {
+  "column": "year",
+  "count": {
+   "unit": "year",
+   "from": 2000
+  }
+ },
+ "categories": [
+  {
+   "column": "frozen",
+   "name": "frozen"
+  }
+ ]
+}

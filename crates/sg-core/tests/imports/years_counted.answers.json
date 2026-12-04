@@ -1,0 +1,17 @@
+{
+ "id": "model",
+ "time": {
+  "column": "year",
+  "count": {
+   "unit": "year",
+   "from": 1800
+  }
+ },
+ "values": [
+  {
+   "column": "sediment",
+   "name": "sediment",
+   "units": "m3"
+  }
+ ]
+}

@@ -233,7 +233,7 @@
     "crs": "EPSG:3005",
     "caption": "A plain projected frame (BC Albers) with the two gauges; the Kettle basemap stops north of Grand Forks, so none is drawn."
    },
-   "credits": "Data: Water Survey of Canada daily means (HYDAT via the ECCC OGC API), Open Government Licence – Canada. Ice-condition, estimated and partial-day days are flagged in the charts and keep their values. Organ voice: the Sound Channel Brewer's synth deck.",
+   "credits": "Data: Water Survey of Canada daily means (HYDAT via the ECCC OGC API). Data Source: Environment and Climate Change Canada, under the ECCC Data Services End-use Licence 2.1.1. Ice-condition, estimated and partial-day days are flagged in the charts and keep their values. Organ voice: the Sound Channel Brewer's synth deck.",
    "test_bar": 230,
    "tutorial": {
     "take": "take_granby_starter",
@@ -395,7 +395,7 @@
     "crs": "EPSG:3005",
     "caption": "A plain projected frame (BC Albers) with the two gauges and the snow courses above them; no basemap is drawn."
    },
-   "credits": "Data: Water Survey of Canada daily means (HYDAT via the ECCC OGC API), Open Government Licence – Canada. Ice-condition, estimated and partial-day days are flagged in the charts and keep their values. Organ voice: the Sound Channel Brewer's synth deck. Snow: Data: CanSWE v8 (Vionnet et al. 2021, ESSD), Open Government Licence – Canada. BC Freshwater Atlas, Open Government Licence – British Columbia. Canadian DEM, Open Government Licence – Canada. Samples: VSCO 2 Community Edition (CC0).",
+   "credits": "Data: Water Survey of Canada daily means (HYDAT via the ECCC OGC API). Data Source: Environment and Climate Change Canada, under the ECCC Data Services End-use Licence 2.1.1. Ice-condition, estimated and partial-day days are flagged in the charts and keep their values. Organ voice: the Sound Channel Brewer's synth deck. Snow: Data: CanSWE v8 (Vionnet et al. 2021, ESSD), Open Government Licence – Canada. BC Freshwater Atlas, Open Government Licence – British Columbia. Canadian DEM, Open Government Licence – Canada. Samples: VSCO 2 Community Edition (CC0).",
    "test_bar": 183,
    "also": [
     {
@@ -556,7 +556,7 @@
     "crs": "EPSG:3005",
     "caption": "A plain projected frame (BC Albers) with the two river gauges, the lake gauge and the Summerland climate station; no basemap is drawn."
    },
-   "credits": "Data: Water Survey of Canada daily means (HYDAT via the ECCC OGC API) and ECCC daily climate (MSC GeoMet), Open Government Licence – Canada. Day length is modelled, not measured: computed from the latitude and the date. Samples: VSCO 2 Community Edition (CC0).",
+   "credits": "Data: Water Survey of Canada daily means (HYDAT via the ECCC OGC API) and ECCC daily climate (MSC GeoMet). Data Source: Environment and Climate Change Canada, under the ECCC Data Services End-use Licence 2.1.1. Day length is modelled, not measured: computed from the latitude and the date. Samples: VSCO 2 Community Edition (CC0).",
    "test_bar": 240,
    "plans": [
     {

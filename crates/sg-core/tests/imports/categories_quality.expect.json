@@ -1,0 +1,38 @@
+{
+ "time_units": "days since 2025-03-01",
+ "time": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5
+ ],
+ "sites": [
+  {
+   "id": "gauge",
+   "name": "gauge"
+  }
+ ],
+ "arrays": {
+  "q": [
+   10.0,
+   11.0,
+   12.0,
+   13.0,
+   14.0,
+   15.0
+  ],
+  "quality": [
+   1,
+   2,
+   0,
+   3,
+   1,
+   2
+  ]
+ },
+ "flags": {
+  "quality": "approved provisional A:e"
+ }
+}

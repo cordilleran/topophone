@@ -1,0 +1,28 @@
+{
+ "time_units": "days since 1800-01-01",
+ "time": [
+  0,
+  365,
+  730,
+  1095
+ ],
+ "sites": [
+  {
+   "id": "model",
+   "name": "model"
+  }
+ ],
+ "arrays": {
+  "sediment": [
+   10.0,
+   11.0,
+   12.0,
+   13.0
+  ]
+ },
+ "attrs": {
+  "time": {
+   "counted": "years from 1800: year 0 is 1800-01-01"
+  }
+ }
+}

@@ -1,0 +1,29 @@
+{
+ "id": "storms",
+ "time": {
+  "column": "year",
+  "count": {
+   "unit": "year",
+   "from": 2000
+  }
+ },
+ "values": [
+  {
+   "column": "intensity",
+   "name": "mean_i",
+   "units": "mm h-1",
+   "combine": "mean"
+  },
+  {
+   "column": "intensity",
+   "name": "peak_i",
+   "units": "mm h-1",
+   "combine": "maximum"
+  },
+  {
+   "column": "intensity",
+   "name": "storms",
+   "combine": "count"
+  }
+ ]
+}

@@ -25,8 +25,12 @@ pub struct TrackInfo {
 pub struct VoiceInfo {
     pub id: String,
     pub name: String,
-    pub lon: f64,
-    pub lat: f64,
+    /// Absent for a place the source does not give (`sg-source-json/2`); left out of the score then,
+    /// so scores of known places keep their bytes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lon: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lat: Option<f64>,
     pub elevation_m: Option<f64>,
 }
 

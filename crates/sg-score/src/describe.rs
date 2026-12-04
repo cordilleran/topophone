@@ -223,6 +223,21 @@ pub fn panel(score: &Score, i: usize, mode: Disclosure) -> Option<Panel> {
 }
 
 /// The listening guide for a score: what one hears, from the piece (structure only).
+const MONTHS: [&str; 12] = [
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+];
+
 pub fn legend(score: &Score) -> Vec<String> {
     let mut out = piece_legend(score);
     // A fused take: name the layers beyond the bars' own voices.
@@ -263,6 +278,19 @@ fn piece_legend(score: &Score) -> Vec<String> {
         ],
         "time_series/1" => {
             let m = score.piece["step_minutes"].as_u64().unwrap_or(0);
+            if let Some(noun) = score.piece["bucket"].as_str() {
+                let month = score.piece["year_start_month"].as_u64().filter(|m| *m > 1);
+                let name = match month.and_then(|m| MONTHS.get(m as usize - 1)) {
+                    Some(m) => format!(" A year runs from {m} and is named by the year it ends."),
+                    None if noun == "week" => " A week runs from Monday, its label.".into(),
+                    None => String::new(),
+                };
+                return vec![
+                    format!("One bar is one {noun}, {step} seconds each, {n} {noun}s from {first} to {last}.{name}"),
+                    format!("Each track reads one value of each {} over that {noun}.", score.voice_noun),
+                    format!("A rest means too few values in that {noun}."),
+                ];
+            }
             let long = match m {
                 _ if m >= 60 && m.is_multiple_of(60) => {
                     format!("{} {}", m / 60, if m == 60 { "hour" } else { "hours" })

@@ -8,7 +8,7 @@ body { height: 100dvh; min-height: 0; overflow: hidden; padding: env(safe-area-i
 /* The header, three rows: what is open; transport; volume, Values hidden, Guide. */
 .top { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 4px 6px; padding: 6px 10px; align-items: center; }
 .toprow { display: contents; }
-.top .tabs, .top .grow, .top #rev, .top #ver, .top .meter { display: none; }
+.top .tabs, .top .grow, .top #rev, .top #ver, .top .meter, .top #owndata, .top #importbtn { display: none; } /* own data is a desk task in 0.3 */
 .top > .toprow > * { min-width: 0; }
 .brand { grid-area: 1 / 1 / 2 / 5; }
 .top .pick { grid-row: 1; font-size: 0; }

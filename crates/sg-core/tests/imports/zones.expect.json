@@ -1,0 +1,21 @@
+{
+ "time_units": "days since 2026-01-01",
+ "time": [
+  0.583333333,
+  0.625,
+  1.0
+ ],
+ "sites": [
+  {
+   "id": "hourly",
+   "name": "hourly"
+  }
+ ],
+ "arrays": {
+  "v": [
+   0.0,
+   1.0,
+   2.0
+  ]
+ }
+}

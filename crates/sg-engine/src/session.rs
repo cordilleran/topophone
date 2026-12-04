@@ -127,7 +127,8 @@ fn finite_score(s: &Score) -> Result<(), Error> {
         }
     }
     for (i, v) in s.voices.iter().enumerate() {
-        if !(v.lon.is_finite() && v.lat.is_finite())
+        if v.lon.is_some_and(|x| !x.is_finite())
+            || v.lat.is_some_and(|x| !x.is_finite())
             || v.elevation_m.is_some_and(|e| !e.is_finite())
         {
             return bad(format!("score.voices[{i}]"));
@@ -142,6 +143,13 @@ fn finite_score(s: &Score) -> Result<(), Error> {
 fn obj(params: &Value) -> serde_json::Map<String, Value> {
     params.as_object().cloned().unwrap_or_default()
 }
+/// `table.read` sends at most this many numbers a column (evenly spaced rows) to the page.
+const NUMBERS_SHOWN: usize = 2000;
+
+/// The parts of a take an agent may edit over MCP (`take.op` by agent). Default closed: a new
+/// top-level field opens to agents only by being added here, with a test and a decision row.
+pub const AGENT_ROOTS: &[&str] = &["tracks", "layers", "derive", "harmony", "clock", "bars"];
+
 fn s<'a>(params: &'a Value, k: &str) -> &'a str {
     params.get(k).and_then(Value::as_str).unwrap_or("")
 }
@@ -157,30 +165,48 @@ fn ser<T: Serialize>(x: &T) -> Result<Value, Error> {
     serde_json::to_value(x).map_err(|e| Error::invalid("", format!("could not serialize: {e}")))
 }
 
-/// Refuses NaN and infinities anywhere in an output (serde_json writes them as null, which
-/// would hide a bug as a gap), and turns -0.0 into 0.0 so both targets print the same bytes.
+/// Turns -0.0 into 0.0 anywhere in an output, so both targets print the same bytes. It also
+/// refuses a non-finite number, but a serde_json Value cannot hold one (`to_value` has already
+/// made it null), so that check cannot fire: the real guard is `finite_score`, on the typed
+/// score before serialization. Other replies have no such guard. The path of a
+/// bad number is built only when one is found, so a large reply walks without allocating.
 fn finite_out(v: &mut Value, path: &str) -> Result<(), Error> {
-    match v {
-        Value::Number(n) => {
-            if let Some(x) = n.as_f64() {
-                if !x.is_finite() {
-                    return Err(Error::invalid(path, "a non-finite number in the output"));
-                }
-                if x == 0.0 && x.is_sign_negative() {
-                    *v = json!(0.0);
+    fn walk(v: &mut Value) -> Result<(), Vec<String>> {
+        match v {
+            Value::Number(n) => {
+                if let Some(x) = n.as_f64() {
+                    if !x.is_finite() {
+                        return Err(Vec::new());
+                    }
+                    if x == 0.0 && x.is_sign_negative() {
+                        *v = json!(0.0);
+                    }
                 }
             }
+            Value::Array(a) => {
+                for (i, x) in a.iter_mut().enumerate() {
+                    walk(x).map_err(|mut p| {
+                        p.push(format!("[{i}]"));
+                        p
+                    })?;
+                }
+            }
+            Value::Object(m) => {
+                for (k, x) in m.iter_mut() {
+                    walk(x).map_err(|mut p| {
+                        p.push(format!(".{k}"));
+                        p
+                    })?;
+                }
+            }
+            _ => {}
         }
-        Value::Array(a) => a
-            .iter_mut()
-            .enumerate()
-            .try_for_each(|(i, x)| finite_out(x, &format!("{path}[{i}]")))?,
-        Value::Object(m) => m
-            .iter_mut()
-            .try_for_each(|(k, x)| finite_out(x, &format!("{path}.{k}")))?,
-        _ => {}
+        Ok(())
     }
-    Ok(())
+    walk(v).map_err(|p| {
+        let at: String = p.iter().rev().map(String::as_str).collect();
+        Error::invalid(format!("{path}{at}"), "a non-finite number in the output")
+    })
 }
 
 impl Session {
@@ -463,19 +489,26 @@ impl Session {
             .attributes
             .get("_FillValue")
             .and_then(|f| f.trim().parse::<f32>().ok());
+        // A snow course is a place: one the source does not place is refused, never put somewhere.
         let stations: Vec<sc::StationMeta> = d
             .sites
             .iter()
             .enumerate()
-            .map(|(i, s)| sc::StationMeta {
-                index: i,
-                id: s.id.clone(),
-                name: s.name.clone(),
-                lat: s.lat,
-                lon: s.lon,
-                elevation_m: s.elevation_m.unwrap_or(f64::NAN),
+            .map(|(i, s)| match (s.lat, s.lon) {
+                (Some(lat), Some(lon)) => Ok(sc::StationMeta {
+                    index: i,
+                    id: s.id.clone(),
+                    name: s.name.clone(),
+                    lat,
+                    lon,
+                    elevation_m: s.elevation_m.unwrap_or(f64::NAN),
+                }),
+                _ => Err(Error::invalid(
+                    format!("source.sites[{i}]"),
+                    "a snow course needs a place (lat and lon)",
+                )),
             })
-            .collect();
+            .collect::<Result<_, _>>()?;
         let input = sc::Input {
             time_units: &units,
             calendar: &cal,
@@ -555,10 +588,12 @@ impl Session {
                 format!("take {name} is at rev {cur}; read it again and resend"),
             ));
         }
-        // The first step names the part of the take (no escape spells these differently).
+        // An agent edits only the parts named in AGENT_ROOTS: a part added to the take later
+        // (0.4 scenes, loops, pace) stays closed until it is reviewed and named there. The path
+        // starts with one "/" and names the part first (no escape spells these differently).
         let closed = |o: &Op| {
-            let head = o.path().trim_start_matches('/').split('/').next();
-            matches!(head, None | Some("" | "shapers" | "id" | "origin"))
+            let head = o.path().strip_prefix('/').and_then(|r| r.split('/').next());
+            !head.is_some_and(|h| AGENT_ROOTS.contains(&h))
         };
         if by == By::Agent
             && let Some(i) = ops.iter().position(closed)
@@ -566,7 +601,7 @@ impl Session {
             return Err(Error::new(
                 "denied",
                 format!("ops[{i}].path"),
-                "an agent edits tracks, derive, harmony, clock and bars, never a take's sources, id or origin",
+                "an agent edits tracks, layers, derive, harmony, clock and bars, never a take's shapers, sources, id, origin, words or map",
             ));
         }
         let (new, inverse) = patch::apply(&doc, &ops)?;
@@ -954,11 +989,11 @@ impl Session {
                     .unwrap_or_default();
                 if codes.is_empty()
                     || codes.len() != words.len()
-                    || codes.iter().any(|c| *c == 0 || *c > 3)
+                    || codes.iter().any(|c| *c == 0 || *c > 16)
                 {
                     return Err(Error::invalid(
                         format!("variables.{flag_var}"),
-                        "flag_values (1 to 3) and flag_meanings must pair one to one",
+                        "flag_values (1 to 16) and flag_meanings must pair one to one",
                     ));
                 }
                 // A flag is 0 (none) or a declared code; anything else is refused, never read as
@@ -1018,6 +1053,53 @@ impl Session {
             DataRef::Score { plan } => Ok(Grid::from_score(&self.score_cached(plan)?)),
             DataRef::Source { source, variable } => Ok(self.profile_grid(source, variable)?.0),
         }
+    }
+
+    /// A source's identity for a take: its values and their meaning.
+    fn source_ref(&self, id: &str) -> Result<sg_core::take::SourceRef, Error> {
+        let d = self
+            .project
+            .sources
+            .get(id)
+            .ok_or_else(|| not_found("source", &format!("source {id} in the project")))?;
+        let arrays = d
+            .hash
+            .as_deref()
+            .and_then(|h| self.store.get(h))
+            .ok_or_else(|| {
+                Error::new(
+                    "not_found",
+                    "source",
+                    format!("the values of {id} are not attached"),
+                )
+            })?;
+        Ok(sg_core::take::SourceRef {
+            id: id.to_string(),
+            hash: store::meaning_hash(d, arrays),
+        })
+    }
+
+    /// A take saved on some sources opens only on the same values with the same meaning.
+    fn check_take_sources(&self, t: &sg_core::take::Take) -> Result<(), Error> {
+        for (i, r) in t.sources.iter().enumerate() {
+            let here = self.source_ref(&r.id).map_err(|_| {
+                not_found(
+                    &format!("plan.sources[{i}]"),
+                    &format!("source {} in the project", r.id),
+                )
+            })?;
+            if here.hash != r.hash {
+                return Err(Error::new(
+                    "conflict",
+                    format!("plan.sources[{i}]"),
+                    format!(
+                        "this take was saved on other data for {}: the values, or what they mean (dates, units, places or flags), differ from the source open here",
+                        r.id
+                    ),
+                ));
+            }
+        }
+        Ok(())
     }
 
     fn dispatch(&mut self, id: &str, params: &Value) -> Result<Value, Error> {
@@ -1197,6 +1279,9 @@ impl Session {
                         }
                     }
                 }
+                if let Plan::Take(t) = &p {
+                    self.check_take_sources(t)?;
+                }
                 match p.source() {
                     Some(src) if !self.project.sources.contains_key(src) => {
                         return Err(not_found(
@@ -1334,6 +1419,143 @@ impl Session {
                     }
                 }
                 ser(&json!({"source": src, "variable": var, "mode": mode, "views": views}))
+            }
+            "take.sources" => {
+                let Some(Plan::Take(t)) = self.project.plans.get(s(params, "name")) else {
+                    return Err(not_found("name", &format!("take {}", s(params, "name"))));
+                };
+                let mut ids: Vec<&str> = t.shapers.iter().map(|sh| sh.source()).collect();
+                ids.sort_unstable();
+                ids.dedup();
+                let refs = ids
+                    .iter()
+                    .map(|id| self.source_ref(id))
+                    .collect::<Result<Vec<_>, _>>()?;
+                Ok(json!({"sources": refs}))
+            }
+            "table.read" => {
+                let decimal = match params.get("decimal").and_then(Value::as_str) {
+                    Some("point") => Some(sg_core::table::Decimal::Point),
+                    Some("comma") => Some(sg_core::table::Decimal::Comma),
+                    _ => None,
+                };
+                let delimiter = params
+                    .get("delimiter")
+                    .and_then(Value::as_str)
+                    .and_then(|d| d.chars().next());
+                let t = sg_core::table::read(
+                    s(params, "text"),
+                    &sg_core::table::Options {
+                        delimiter,
+                        decimal,
+                        ..Default::default()
+                    },
+                )?;
+                let (cols, questions) = sg_core::table::profile(&t);
+                let mut out = json!({"delimiter": t.delimiter.to_string(), "decimal": t.decimal, "header": t.header, "rows": t.rows.len(),
+                    "lines": [t.lines.first(), t.lines.last()], "columns": cols, "notes": t.notes, "questions": questions});
+                // With values hidden: counts, gaps and forms only; no rows, numbers or ranges.
+                if self.disclosure == Disclosure::Blind {
+                    for c in out["columns"].as_array_mut().into_iter().flatten() {
+                        c["lowest"] = Value::Null;
+                        c["highest"] = Value::Null;
+                    }
+                } else {
+                    let cell = |c: &sg_core::table::Cell| match c {
+                        sg_core::table::Cell::Empty => Value::Null,
+                        sg_core::table::Cell::Number(v) => json!(v),
+                        sg_core::table::Cell::Text(x) => json!(x),
+                    };
+                    out["head"] = json!(
+                        t.rows
+                            .iter()
+                            .take(5)
+                            .map(|r| r.iter().map(cell).collect::<Vec<_>>())
+                            .collect::<Vec<_>>()
+                    );
+                    // Each column's numbers in row order, at most NUMBERS_SHOWN of them evenly
+                    // spaced: the strip draws 320 and Hear plays 200, so an 80 MB table never
+                    // crosses into the page whole.
+                    let n = t.rows.len();
+                    let take = n.min(NUMBERS_SHOWN);
+                    let at = |k: usize| {
+                        if take <= 1 {
+                            0
+                        } else {
+                            // In 64 bits: on wasm32, k * (n - 1) overflows past about 2.1 million rows.
+                            (k as u64 * (n as u64 - 1) / (take as u64 - 1)) as usize
+                        }
+                    };
+                    out["numbers"] = json!(
+                        (0..t.header.len())
+                            .map(|j| (0..take)
+                                .map(|k| match t.rows[at(k)][j] {
+                                    sg_core::table::Cell::Number(v) => json!(v),
+                                    _ => Value::Null,
+                                })
+                                .collect::<Vec<_>>())
+                            .collect::<Vec<_>>()
+                    );
+                    out["numbers_every"] = json!(if take > 1 {
+                        (n - 1) as f64 / (take - 1) as f64
+                    } else {
+                        1.0
+                    });
+                }
+                Ok(out)
+            }
+            "table.source" => {
+                let a: sg_core::import::Answers = serde_json::from_value(pr("answers").clone())
+                    .map_err(|e| Error::invalid("answers", format!("not answers: {e}")))?;
+                Ok(json!({"source": sg_core::import::to_source(s(params, "text"), &a)?}))
+            }
+            "take.blank" => {
+                let ids: Vec<String> = pr("sources")
+                    .as_array()
+                    .map(|a| {
+                        a.iter()
+                            .filter_map(|x| x.get("id").and_then(Value::as_str).map(String::from))
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                if ids.is_empty() || ids.len() > 8 {
+                    return Err(Error::invalid("sources", "1 to 8 sources, each {id}"));
+                }
+                let mut opened = Vec::new();
+                for id in &ids {
+                    let (d, a) = self.arrays(id)?;
+                    let tv = d
+                        .variables
+                        .iter()
+                        .find(|(_, v)| {
+                            v.dims.len() == 1
+                                && v.units.as_deref().is_some_and(|u| u.contains(" since "))
+                        })
+                        .map(|(k, _)| k.clone())
+                        .ok_or_else(|| {
+                            Error::invalid(
+                                format!("source {id}"),
+                                "no time variable (\"<unit> since <date>\", one dimension)",
+                            )
+                        })?;
+                    let (units, calendar, t) = self.time(d, a, &tv)?;
+                    opened.push(crate::blank::Opened {
+                        d,
+                        time_var: tv,
+                        units,
+                        calendar,
+                        t,
+                    });
+                }
+                let opt = |k: &str| pr(k).as_str().map(String::from);
+                crate::blank::blank(
+                    &opened,
+                    &crate::blank::Ask {
+                        by: opt("by"),
+                        from: opt("from"),
+                        to: opt("to"),
+                    },
+                )
             }
             "take.fields" => {
                 if self.disclosure == Disclosure::Blind {

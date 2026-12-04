@@ -226,6 +226,7 @@ fn derive(
             of,
             to,
             on_zero,
+            refuse_zero,
         } => {
             let f = t.field(&format!("{path}.of"), of)?.clone();
             let shape = match &f {
@@ -233,6 +234,26 @@ fn derive(
                 Field::Step(_) => None,
             };
             t.check_shape(&format!("{path}.to"), to, shape)?;
+            // A layer's share of a usual value at or below zero has no meaning: it is refused in
+            // words, never played as silence. A take's own ratio keeps its declared rule.
+            if *refuse_zero && on_zero.is_none() {
+                let voices: Vec<Option<usize>> = match &f {
+                    Field::Voice { first_voice, data } => {
+                        (0..data.len()).map(|v| Some(first_voice + v)).collect()
+                    }
+                    Field::Step(_) => vec![None],
+                };
+                for v in voices {
+                    if let Some(b) = (0..n).find_map(|i| t.at(to, v, i).filter(|b| *b <= 0.0)) {
+                        return Err(Error::invalid(
+                            format!("{path}.to"),
+                            format!(
+                                "a share of the usual value needs a usual value above zero; here it is {b}: a field centred on zero (an anomaly, a component, a difference) is better heard as it is, or fitted"
+                            ),
+                        ));
+                    }
+                }
+            }
             let out = match &f {
                 Field::Voice { first_voice, data } => Field::Voice {
                     first_voice: *first_voice,
@@ -687,11 +708,20 @@ fn order_ranks(voices: &[VoiceInfo], o: Order, path: &str) -> Result<Vec<usize>,
             "a voice has no elevation; order by listed, lon or lat",
         ));
     }
+    // A place the source does not give is never ranked as if it were somewhere (sg-source-json/2).
+    if (o == Order::Lon && voices.iter().any(|v| v.lon.is_none()))
+        || (o == Order::Lat && voices.iter().any(|v| v.lat.is_none()))
+    {
+        return Err(Error::invalid(
+            path,
+            "a voice has no place; order by listed (or elevation, if every voice has one)",
+        ));
+    }
     let key = |v: &VoiceInfo| match o {
         Order::Listed => 0.0,
         Order::Elevation => v.elevation_m.unwrap_or(0.0),
-        Order::Lon => v.lon,
-        Order::Lat => v.lat,
+        Order::Lon => v.lon.unwrap_or(0.0),
+        Order::Lat => v.lat.unwrap_or(0.0),
     };
     Ok(ranks(&voices.iter().map(key).collect::<Vec<_>>()))
 }

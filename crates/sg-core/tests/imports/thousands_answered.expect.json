@@ -1,0 +1,21 @@
+{
+ "time_units": "days since 2024-01-01",
+ "time": [
+  0,
+  366,
+  731
+ ],
+ "sites": [
+  {
+   "id": "flows",
+   "name": "flows"
+  }
+ ],
+ "arrays": {
+  "flow": [
+   1500.0,
+   2250.0,
+   7.0
+  ]
+ }
+}

@@ -55,7 +55,7 @@ def up(limit=20):
 
 
 def session(dpr):
-    caps = {"capabilities": {"alwaysMatch": {"browserName": "firefox", "moz:firefoxOptions": {"args": ["-headless", "--width=1280", "--height=1500"], "prefs": {"layout.css.devPixelsPerPx": str(dpr)}}}}}
+    caps = {"capabilities": {"alwaysMatch": {"browserName": "firefox", "moz:firefoxOptions": {"args": ["-headless", "--width=1280", "--height=1500"], "prefs": {"media.volume_scale": "0.0", "layout.css.devPixelsPerPx": str(dpr)}}}}}
     sid = call("POST", "/session", caps)["sessionId"]
     call("POST", f"/session/{sid}/timeouts", {"script": 900000})
     return sid

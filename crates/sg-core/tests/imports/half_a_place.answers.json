@@ -1,0 +1,21 @@
+{
+ "id": "r",
+ "time": {
+  "column": "date",
+  "form": "year-first"
+ },
+ "place": {
+  "sites": [
+   {
+    "id": "p",
+    "lat": 49.0
+   }
+  ]
+ },
+ "values": [
+  {
+   "column": "v",
+   "name": "v"
+  }
+ ]
+}

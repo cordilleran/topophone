@@ -8,7 +8,7 @@ import json, re, sys
 from pathlib import Path
 
 WEB = Path(__file__).resolve().parent.parent / "web"
-FILES = ["app.js", "engine_b.js", "index.html", "workbench.css", "studio.js", "studio.html", "studio.css", "sources.js", "guide.js", "roll.js", "studio_ui.js", "line_chart.js", "roll_template.html", "phone.js", "phone_query.js", "background.js", "draft.js", "phone.css", "geo.js", "progress.js", "link.js"]
+FILES = ["app.js", "engine_b.js", "index.html", "workbench.css", "studio.js", "studio.html", "studio.css", "sources.js", "guide.js", "roll.js", "studio_ui.js", "line_chart.js", "roll_template.html", "phone.js", "phone_query.js", "background.js", "draft.js", "phone.css", "geo.js", "progress.js", "link.js", "own.js", "import.js", "pack.js"]
 # Piece words: Snow Course and the river pieces. Whole words, any case.
 WORDS = ["winter", "winters", "course", "courses", "april", "pillow", "swe", "snow", "snowpack",
          "gauge", "gauges", "flow", "river", "ice", "freshet", "harp", "cello", "pluck", "breath", "bare"]
@@ -26,6 +26,8 @@ def names_from_catalogue():
             out.update((p.get("plan") or {}).get("gauges", []))
         if e["source"].get("variable"):
             out.add(e["source"]["variable"])
+    # "time" is every source's axis (CF), not a piece's name: the import pane's time role names it.
+    out.discard("time")
     return sorted(out)
 
 

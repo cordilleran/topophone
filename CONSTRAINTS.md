@@ -59,5 +59,5 @@ Engine B (the page) plays everything a score holds. Engine A (the offline WAV re
 
 | ID | Rule | Path | Reason | Expires |
 |---|---|---|---|---|
-| E1 | advisories | `Cargo.lock` | Inherited from terrio, native CLI only (none reach the page): advisories in `ruzstd` 0.8.3 (reached only through Zarr zstd, on the project's own data) and `zip` (extract is never called), and unsoundness warnings in `heapless` 0.8.0 (through `geo` and `rstar`; no code path here uses `Deque`, `FindMutView` or its `Drop`). Recheck at terrio's next release | 2027-02-28 |
+| E1 | advisories | `Cargo.lock` | Inherited from terrio, native CLI only (none reach the page): advisories in `ruzstd` 0.8.3 (reached only through Zarr zstd, on the project's own data) and `zip` 8.6.0 (GitHub alerts 1 to 5: it enters only through `wbraster` 0.2.1's satellite sensor-bundle reader, which terrio never calls, so no zip archive is opened or extracted through it; terrio's own `zip` is 9.9.0, past every fix), and unsoundness warnings in `heapless` 0.8.0 (through `geo` and `rstar`; no code path here uses `Deque`, `FindMutView` or its `Drop`). Recheck at terrio's next release | 2027-02-28 |
 | E2 | licences | `deny.toml` | IJG (permissive) and MPL-2.0 (terrio's eigensolver, file-level copyleft, used as a dependency only) are allowed | 2027-02-28 |

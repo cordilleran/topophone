@@ -1,0 +1,23 @@
+{
+ "id": "gauge",
+ "time": {
+  "column": "date",
+  "form": "year-first"
+ },
+ "values": [
+  {
+   "column": "q",
+   "name": "q"
+  }
+ ],
+ "categories": [
+  {
+   "column": "q_cd",
+   "name": "quality",
+   "labels": {
+    "A": "approved",
+    "P": "provisional"
+   }
+  }
+ ]
+}

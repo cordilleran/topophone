@@ -1,0 +1,14 @@
+{
+ "id": "pegel",
+ "time": {
+  "column": "Datum",
+  "form": "day-first"
+ },
+ "values": [
+  {
+   "column": "Pegel",
+   "name": "level",
+   "units": "m"
+  }
+ ]
+}

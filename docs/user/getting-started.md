@@ -29,12 +29,22 @@ Build the page and serve it ([BUILDING](../dev/BUILDING.md)) and open `studio.ht
 | S | split the selected track at the playhead |
 | Alt+Up, Alt+Down | move the selected track (or map layer) |
 | D | expand the dock |
+| ? | the keys, listed in the page (also the Keys button at the foot) |
+| Escape | close the key list or the log |
 
 ## Values hidden
 
 Press **H** to work by ear. The page then shows no value: no lines, no numbers and no list of the data's fields. The music keeps playing, and the words say only what is structure (labels, counts, how many sites report), to test understanding of the data before you read it.
 
 An agent joined to the page is off until you show the values again. It can only stop the sound.
+
+## Your own data
+
+- **Open your data** opens source files (`sg-source-json`) from this machine as a private pack on a blank take. Nothing is sent anywhere.
+- Both are also at the end of the pack menu, as **Open your data…** and **Import a table…**, so a phone can open data too.
+- **Save pack** (under Steps) writes one file, `.sgpack.json`, with the sources, the takes and the import answers. That file is the real copy. The browser keeps a copy as well, so a reload keeps the pack (it is listed as "in this browser"), but a browser can clear its storage. Open a pack file with **Open your data**. **Delete from this browser** removes the pack and its drafts from this browser; a saved file is not touched.
+- A take saved on your own data names its sources by their values and what they mean. Opened on other data (other units, years, places or flags), it is refused with a reason.
+- **Import a table** reads CSV or TSV tables, one row per time, with an optional place column. Each table is shown as read on the left, with the answers on the right: which column is time, which are values, each value's name, units and what it is, and what a larger number means. The pane asks what the table cannot say: whether a comma is a decimal mark, whether day or month comes first, what each text in a value column is (a gap or a flag, such as a trace that counts as 0), and whether a far-off repeated number such as -9999 means no value. **Hear** plays each value column for 8 seconds, higher for a larger number. **Accept** lists anything still unanswered and moves to it; when all is answered, each table opens as its own source. **Save source file** under Steps saves what the import made: that file is the real copy.
 
 ## Save your work
 

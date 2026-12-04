@@ -30,8 +30,12 @@ pub struct VariableDesc {
 pub struct Site {
     pub id: String,
     pub name: String,
-    pub lat: f64,
-    pub lon: f64,
+    /// Unknown places (`sg-source-json/2`) have none: never a made-up point. Left out when absent,
+    /// so a file with places writes the same bytes as before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lat: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lon: Option<f64>,
     #[serde(default)]
     pub elevation_m: Option<f64>,
 }
@@ -75,6 +79,56 @@ pub fn valid_id(path: &str, id: &str) -> Result<(), Error> {
     }
 }
 
+/// The attribute names a source file and the page agree on (`sg-source-json/2`). Others pass as
+/// they are. Text is data: it is checked for length and control characters, never read as markup.
+pub const STATISTICS: [&str; 7] = [
+    "point", "mean", "median", "sum", "minimum", "maximum", "count",
+];
+/// `up`: a larger number is more; `down`: a larger number is less (depth to water); `bearing`: a
+/// compass bearing in degrees, where 359 and 1 are neighbours.
+pub const DIRECTIONS: [&str; 3] = ["up", "down", "bearing"];
+/// How a made field was made, written by the data utility: the recipe's id, the method in words,
+/// the inputs (named hashes), the fit (for example a share of variance) and the sign rule.
+pub const MADE: [&str; 5] = ["made", "method", "inputs", "fit", "sign"];
+/// What a time stamp marks: the start or end of its period, or an instant.
+pub const STAMPS: [&str; 3] = ["start", "end", "instant"];
+
+fn agreed_attributes(path: &str, a: &BTreeMap<String, String>) -> Result<(), Error> {
+    let one_of = |key: &str, set: &[&str]| -> Result<(), Error> {
+        match a.get(key) {
+            Some(v) if !set.contains(&v.as_str()) => Err(Error::invalid(
+                format!("{path}.{key}"),
+                format!("{key} is one of {}", set.join(", ")),
+            )),
+            _ => Ok(()),
+        }
+    };
+    one_of("statistic", &STATISTICS)?;
+    one_of("direction", &DIRECTIONS)?;
+    one_of("stamp", &STAMPS)?;
+    // A made field says how it was made (the data utility): its recipe, method, inputs, fit and
+    // sign, each short text.
+    for key in MADE.iter().copied().chain(["licence", "credit", "address"]) {
+        if let Some(v) = a.get(key)
+            && (v.is_empty() || v.chars().count() > 300 || v.chars().any(char::is_control))
+        {
+            return Err(Error::invalid(
+                format!("{path}.{key}"),
+                "1 to 300 characters, with no control characters",
+            ));
+        }
+    }
+    if let Some(v) = a.get("address")
+        && (!v.starts_with("https://") || v.contains(char::is_whitespace))
+    {
+        return Err(Error::invalid(
+            format!("{path}.address"),
+            "an address is one https:// link",
+        ));
+    }
+    Ok(())
+}
+
 impl SourceDescriptor {
     /// Shape of a variable from its dims.
     pub fn shape(&self, var: &str) -> Result<Vec<usize>, Error> {
@@ -102,8 +156,23 @@ impl SourceDescriptor {
                 "a source needs at least one variable",
             ));
         }
-        for name in self.variables.keys() {
+        for (name, v) in &self.variables {
             self.shape(name)?;
+            agreed_attributes(&format!("variables.{name}.attributes"), &v.attributes)?;
+        }
+        for (i, s) in self.sites.iter().enumerate() {
+            let p = format!("source.sites[{i}]");
+            if s.lat.is_some() != s.lon.is_some() {
+                return Err(Error::invalid(
+                    p,
+                    "a place has both lat and lon, or neither",
+                ));
+            }
+            if s.lat.is_some_and(|x| !(-90.0..=90.0).contains(&x))
+                || s.lon.is_some_and(|x| !(-180.0..=180.0).contains(&x))
+            {
+                return Err(Error::invalid(p, "lat is -90 to 90 and lon -180 to 180"));
+            }
         }
         if let Some(d) = &self.site_dim {
             let n = self
@@ -125,5 +194,70 @@ impl SourceDescriptor {
             return Err(Error::invalid("source.sites", "sites need a site_dim"));
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn desc(sites: serde_json::Value) -> Result<SourceDescriptor, Error> {
+        let d: SourceDescriptor =
+            serde_json::from_value(json!({"id": "own.a", "kind": "sg-source-json",
+            "dims": {"site": 2, "time": 1},
+            "variables": {"v": {"dims": ["site", "time"], "dtype": "f64"}},
+            "site_dim": "site", "sites": sites}))
+            .unwrap();
+        d.validate().map(|_| d)
+    }
+
+    #[test]
+    fn a_place_may_be_unknown_but_never_half_known_or_off_the_globe() {
+        let d = desc(
+            json!([{"id": "a", "name": "A"}, {"id": "b", "name": "B", "lat": 49.0, "lon": -118.8}]),
+        )
+        .unwrap();
+        assert_eq!(d.sites[0].lat, None);
+        // Unknown places leave no key behind; a known one writes as before.
+        let out = serde_json::to_value(&d.sites).unwrap();
+        assert!(out[0].get("lat").is_none() && out[0].get("lon").is_none());
+        assert_eq!(out[1]["lat"], json!(49.0));
+        let e = desc(json!([{"id": "a", "name": "A", "lat": 49.0}, {"id": "b", "name": "B"}]))
+            .unwrap_err();
+        assert_eq!(e.path, "source.sites[0]");
+        // 118.8 typed for 118.8 W stays in range (the import asks about it); 218.8 is refused.
+        let e = desc(
+            json!([{"id": "a", "name": "A", "lat": 49.0, "lon": 218.8}, {"id": "b", "name": "B"}]),
+        )
+        .unwrap_err();
+        assert_eq!(e.path, "source.sites[0]");
+        let e = desc(
+            json!([{"id": "a", "name": "A", "lat": 91.0, "lon": 0.0}, {"id": "b", "name": "B"}]),
+        )
+        .unwrap_err();
+        assert!(e.message.contains("-90 to 90"));
+    }
+
+    #[test]
+    fn a_made_field_says_how_it_was_made_in_short_plain_text() {
+        let with = |attrs: serde_json::Value| {
+            let d: SourceDescriptor = serde_json::from_value(json!({"id": "own.a", "kind": "sg-source-json",
+                "dims": {"site": 1, "time": 1},
+                "variables": {"pc1": {"dims": ["site", "time"], "dtype": "f64", "attributes": attrs}},
+                "site_dim": "site", "sites": [{"id": "domain", "name": "Domain"}]}))
+            .unwrap();
+            d.validate()
+        };
+        with(json!({"made": "r1", "method": "principal component 1 of weekly anomalies", "inputs": "sha256:00ff",
+            "fit": "38% of the variance", "sign": "positive with the area-weighted mean"}))
+        .unwrap();
+        for key in MADE {
+            let e = with(json!({key: ""})).unwrap_err();
+            assert_eq!(e.path, format!("variables.pc1.attributes.{key}"));
+            let e = with(json!({key: "x".repeat(301)})).unwrap_err();
+            assert!(e.message.contains("1 to 300"), "{}", e.message);
+            with(json!({key: "line\u{7}bell"})).unwrap_err();
+        }
     }
 }

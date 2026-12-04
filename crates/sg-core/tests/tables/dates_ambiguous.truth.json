@@ -1,0 +1,36 @@
+{
+ "delimiter": ",",
+ "decimal": "point",
+ "header": [
+  "date",
+  "v"
+ ],
+ "cells": [
+  [
+   {
+    "text": "03/04/2026"
+   },
+   1.0
+  ],
+  [
+   {
+    "text": "05/06/2026"
+   },
+   2.0
+  ]
+ ],
+ "lines": [
+  2,
+  3
+ ],
+ "notes": [],
+ "questions": [
+  "could be day first or month first"
+ ],
+ "date_forms": {
+  "date": [
+   "day-first",
+   "month-first"
+  ]
+ }
+}

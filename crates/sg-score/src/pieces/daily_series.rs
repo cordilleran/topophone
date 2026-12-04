@@ -71,7 +71,19 @@ pub fn build(
             .fold(f64::NEG_INFINITY, f64::max);
         baselines[g] = median(&year);
     }
-    let lon_rank = ranks(&inp.sites.iter().map(|x| x.lon).collect::<Vec<_>>());
+    // Pan follows longitude: a gauge with no place cannot be panned, and is refused, not placed.
+    let lons = inp
+        .sites
+        .iter()
+        .map(|x| x.lon)
+        .collect::<Option<Vec<_>>>()
+        .ok_or_else(|| {
+            Error::invalid(
+                "source.sites",
+                "a gauge has no longitude; this piece pans by place",
+            )
+        })?;
+    let lon_rank = ranks(&lons);
     let pan: Vec<f64> = (0..ng)
         .map(|g| {
             if ng > 1 {

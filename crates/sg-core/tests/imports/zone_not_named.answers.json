@@ -1,0 +1,17 @@
+{
+ "id": "r",
+ "time": {
+  "column": "datetime",
+  "form": "year-first",
+  "zone_column": "tz_cd",
+  "zones": {
+   "PST": -480
+  }
+ },
+ "values": [
+  {
+   "column": "q",
+   "name": "q"
+  }
+ ]
+}

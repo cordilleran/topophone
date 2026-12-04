@@ -47,9 +47,13 @@ async function readMultidim(src, zarr) {
 // JSON has no NaN: null is a gap and becomes NaN, never 0. Plain names, own keys, a size cap.
 const MAX_ELEMENTS = 5e6;
 const NAME = /^[A-Za-z][A-Za-z0-9_.-]{0,63}$/;
+// /2 lets a place go without lat and lon (never a made-up point); /1 still needs both. The engine
+// checks the rest on add (agreed attribute names, ranges, flags), as it does for the command line.
+export const SOURCE_SCHEMAS = ["sg-source-json/1", "sg-source-json/2"];
 export function fromSourceJson(j, id) {
-  if (j?.schema !== "sg-source-json/1") throw new Error("expected schema sg-source-json/1");
+  if (!SOURCE_SCHEMAS.includes(j?.schema)) throw new Error(`expected schema ${SOURCE_SCHEMAS.join(" or ")}`);
   if (!j.descriptor || typeof j.descriptor !== "object" || !j.descriptor.variables || typeof j.descriptor.variables !== "object") throw new Error("no descriptor.variables");
+  if (j.schema === "sg-source-json/1" && (j.descriptor.sites || []).some((x) => x?.lat == null || x?.lon == null)) throw new Error("an sg-source-json/1 place needs lat and lon (a place may go without them in /2)");
   const d = { ...j.descriptor };
   if (id) d.id = id;
   const arrays = Object.create(null);
@@ -74,7 +78,7 @@ export function fromSourceJson(j, id) {
 
 export async function readSource(src, zarr = false) {
   if (src.format === "netcdf") return readMultidim(src, zarr && !!src.zarr_url);
-  if (src.format === "sg-source-json/1") { const r = fromSourceJson(await (await get(src.url)).json(), src.id); r.descriptor.path_hint = src.url; return r; }
+  if (SOURCE_SCHEMAS.includes(src.format)) { const r = fromSourceJson(await (await get(src.url)).json(), src.id); r.descriptor.path_hint = src.url; return r; }
   throw new Error(`unknown source format ${src.format}`);
 }
 

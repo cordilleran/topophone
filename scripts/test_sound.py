@@ -34,7 +34,7 @@ try:
             break
         except OSError:
             time.sleep(0.2)
-    sid = call("POST", "/session", {"capabilities": {"alwaysMatch": {"browserName": "firefox", "moz:firefoxOptions": {"args": ["-headless"]}}}})["sessionId"]
+    sid = call("POST", "/session", {"capabilities": {"alwaysMatch": {"browserName": "firefox", "moz:firefoxOptions": {"args": ["-headless"], "prefs": {"media.volume_scale": "0.0"}}}}})["sessionId"]
     call("POST", f"/session/{sid}/timeouts", {"script": 300000})
     call("POST", f"/session/{sid}/url", {"url": f"http://127.0.0.1:{PORT}/index.html"})
     out = call("POST", f"/session/{sid}/execute/async", {"script": (Path(__file__).parent / "test_sound.js").read_text(), "args": []})

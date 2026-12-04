@@ -1,0 +1,41 @@
+{
+ "delimiter": ";",
+ "decimal": null,
+ "header": [
+  "station",
+  "flow"
+ ],
+ "cells": [
+  [
+   {
+    "text": "A"
+   },
+   {
+    "text": "1,500"
+   }
+  ],
+  [
+   {
+    "text": "B"
+   },
+   {
+    "text": "2,250"
+   }
+  ],
+  [
+   {
+    "text": "C"
+   },
+   7.0
+  ]
+ ],
+ "lines": [
+  2,
+  3,
+  4
+ ],
+ "notes": [],
+ "questions": [
+  "does it separate thousands"
+ ]
+}

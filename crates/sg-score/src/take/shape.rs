@@ -6,11 +6,13 @@ use crate::pieces::daily_series;
 use crate::pieces::snow_course as sc;
 use serde_json::json;
 use sg_core::Error;
-use sg_core::cftime::{CivilDate, TimeAxis};
+use sg_core::cftime::{Calendar, CivilDate, TimeAxis, civil, days_between};
 use sg_core::daily_series::Usual;
 use sg_core::score::{VoiceInfo, f32_dec};
 use sg_core::snow_course::{MappingSpec, Plan as SnowPlan};
-use sg_core::take::{Clock, DailyShaper, SnowShaper, TimeShaper, offset_suffix};
+use sg_core::take::{
+    Bucket, BucketBy, BucketStat, Clock, DailyShaper, SnowShaper, TimeShaper, offset_suffix,
+};
 use sg_timeseries::median;
 use std::collections::BTreeMap;
 
@@ -158,8 +160,8 @@ pub fn snow_part(
             .map(|v| VoiceInfo {
                 id: v.id.clone(),
                 name: v.name.clone(),
-                lon: v.lon,
-                lat: v.lat,
+                lon: Some(v.lon),
+                lat: Some(v.lat),
                 elevation_m: Some(v.elevation_m),
             })
             .collect(),
@@ -278,6 +280,16 @@ pub fn daily_part(
 /// One variable's values by site over the source's time axis, with its units.
 pub type Column = (Vec<Vec<f64>>, Option<String>);
 
+/// The unit every field of a shaper shares, if they share one. Fields in different units get
+/// words with no unit rather than the first field's unit for all of them (0.3: "two units in one
+/// take"); each field's own unit is in its source.
+pub(crate) fn shared_unit(data: &[Column]) -> Option<&str> {
+    let first = data.first()?.1.as_deref()?;
+    data.iter()
+        .all(|d| d.1.as_deref() == Some(first))
+        .then_some(first)
+}
+
 /// The most steps one time-stamped shaper makes.
 const MAX_STEPS: i64 = 2000;
 
@@ -296,6 +308,9 @@ pub fn time_part(
     data: &[Column],
     sources: BTreeMap<String, String>,
 ) -> Result<Part, Error> {
+    if let Some(b) = &x.bucket {
+        return bucket_part(x, b, inp, data, sources);
+    }
     let bad = |p: &str, m: String| Error::invalid(p, m);
     let axis = TimeAxis::parse(inp.time_units, inp.calendar).map_err(|e| bad("time", e.0))?;
     let suffix = offset_suffix(x.utc_offset_minutes);
@@ -413,9 +428,220 @@ pub fn time_part(
             ("elapsed_hours".to_string(), elapsed),
         ]),
         curves: BTreeMap::new(),
-        value_words: match data.first().and_then(|d| d.1.as_deref()) {
+        value_words: match shared_unit(data) {
             Some(u) if !u.is_empty() => format!("value at the time step, {u}"),
             _ => "value at the time step".into(),
+        },
+        summary_words: "the median site's value".into(),
+        voice_noun: "site".into(),
+        piece,
+        sources,
+    })
+}
+
+/// Days since Monday 2000-01-03, so a week is a division by 7.
+const MONDAY: &str = "days since 2000-01-03";
+
+/// Which period a date is in, as a number that rises by one a period.
+fn period(b: &Bucket, c: CivilDate) -> Result<i64, Error> {
+    let cal = Calendar::Standard;
+    let day = || -> Result<i64, Error> {
+        let monday = civil(cal, 2000, 1, 3).map_err(|e| Error::invalid("time", e.0))?;
+        Ok(days_between(cal, c, monday))
+    };
+    Ok(match b.by {
+        BucketBy::Day => day()?,
+        BucketBy::Week => day()?.div_euclid(7),
+        BucketBy::Month => i64::from(c.year) * 12 + i64::from(c.month) - 1,
+        BucketBy::Year => {
+            let m0 = b.year_start_month.unwrap_or(1);
+            i64::from(c.year) + i64::from(m0 != 1 && c.month >= m0)
+        }
+    })
+}
+
+fn period_label(b: &Bucket, k: i64) -> Result<String, Error> {
+    let on = |days: i64| -> Result<String, Error> {
+        let axis = TimeAxis::parse(MONDAY, "standard").map_err(|e| Error::invalid("time", e.0))?;
+        let c = axis
+            .decode(days as f64)
+            .ok_or_else(|| Error::invalid("time", "a period is not a date"))?;
+        Ok(format!("{:04}-{:02}-{:02}", c.year, c.month, c.day))
+    };
+    match b.by {
+        BucketBy::Day => on(k),
+        BucketBy::Week => on(k * 7),
+        BucketBy::Month => Ok(format!(
+            "{:04}-{:02}",
+            k.div_euclid(12),
+            k.rem_euclid(12) + 1
+        )),
+        BucketBy::Year => Ok(format!("{k:04}")),
+    }
+}
+
+fn date_named(s: &str, path: &str) -> Result<CivilDate, Error> {
+    let n = |r: std::ops::Range<usize>| s.get(r).and_then(|x| x.parse::<i32>().ok());
+    match (n(0..4), n(5..7), n(8..10)) {
+        (Some(y), Some(m), Some(d)) => {
+            civil(Calendar::Standard, y, m as u8, d as u8).map_err(|e| Error::invalid(path, e.0))
+        }
+        _ => Err(Error::invalid(path, "a date, like 2026-10-16")),
+    }
+}
+
+fn period_stat(stat: BucketStat, v: &[f64]) -> f64 {
+    match stat {
+        BucketStat::Mean => v.iter().sum::<f64>() / v.len() as f64,
+        BucketStat::Sum => v.iter().sum(),
+        BucketStat::Lowest => v.iter().copied().fold(f64::INFINITY, f64::min),
+        BucketStat::Highest => v.iter().copied().fold(f64::NEG_INFINITY, f64::max),
+        BucketStat::Last => v[v.len() - 1],
+        BucketStat::Median => {
+            let mut s = v.to_vec();
+            s.sort_by(f64::total_cmp);
+            let m = s.len() / 2;
+            if s.len().is_multiple_of(2) {
+                (s[m - 1] + s[m]) / 2.0
+            } else {
+                s[m]
+            }
+        }
+    }
+}
+
+/// Steps by calendar period. Fields: one per `fields` entry (its `stat` over the period's values)
+/// and, for each, `<id>_n`, how many values the period had: 0 where it had none. A period with
+/// fewer than `min_count` is a step with no value; its count still shows.
+fn bucket_part(
+    x: &TimeShaper,
+    b: &Bucket,
+    inp: &daily_series::Input<'_>,
+    data: &[Column],
+    sources: BTreeMap<String, String>,
+) -> Result<Part, Error> {
+    let bad = |p: &str, m: String| Error::invalid(p, m);
+    let axis = TimeAxis::parse(inp.time_units, inp.calendar).map_err(|e| bad("time", e.0))?;
+    if !matches!(
+        axis.calendar,
+        Calendar::Standard | Calendar::ProlepticGregorian
+    ) {
+        return Err(bad("time", "a bucket needs the standard calendar".into()));
+    }
+    let t = inp.time_offsets;
+    if t.windows(2)
+        .any(|w| !matches!(w[0].partial_cmp(&w[1]), Some(std::cmp::Ordering::Less)))
+    {
+        return Err(bad(
+            "time",
+            "the time axis is not strictly increasing".into(),
+        ));
+    }
+    let shift = f64::from(x.utc_offset_minutes) * 60.0 / axis.unit_seconds;
+    // Each row in the window, with its period.
+    let mut at: Vec<(usize, i64)> = Vec::new();
+    for (i, v) in t.iter().enumerate() {
+        let c = axis
+            .decode(v + shift)
+            .ok_or_else(|| bad("time", "a time step is not a date".into()))?;
+        let l = format!("{:04}-{:02}-{:02}", c.year, c.month, c.day);
+        if x.from.as_ref().is_none_or(|a| l >= *a) && x.to.as_ref().is_none_or(|z| l <= *z) {
+            at.push((i, period(b, c)?));
+        }
+    }
+    let end = |s: &Option<String>, k: &str, seen: Option<&(usize, i64)>| match s {
+        Some(s) => period(b, date_named(s, &format!("take.shapers.{k}"))?),
+        None => seen.map(|r| r.1).ok_or_else(|| {
+            bad(
+                "take.shapers.from",
+                "no time steps fall between from and to".into(),
+            )
+        }),
+    };
+    if at.is_empty() {
+        return Err(bad(
+            "take.shapers.from",
+            "no time steps fall between from and to".into(),
+        ));
+    }
+    let (k0, k1) = (
+        end(&x.from, "from", at.first())?,
+        end(&x.to, "to", at.last())?,
+    );
+    let n = k1 - k0 + 1;
+    if !(1..=MAX_STEPS).contains(&n) {
+        return Err(bad(
+            "take.shapers",
+            format!("{n} steps; the limit is {MAX_STEPS}: set from and to, or a longer bucket"),
+        ));
+    }
+    let labels = (k0..=k1)
+        .map(|k| period_label(b, k))
+        .collect::<Result<Vec<_>, _>>()?;
+    let mut voice_fields = BTreeMap::new();
+    for (f, (rows, _)) in x.fields.iter().zip(data) {
+        let stat = f
+            .stat
+            .ok_or_else(|| bad("take.shapers.fields", "a field has no stat".into()))?;
+        let least = f.min_count.unwrap_or(1) as usize;
+        let (mut vals, mut counts) = (Vec::new(), Vec::new());
+        for r in rows {
+            let mut got: Vec<Vec<f64>> = vec![Vec::new(); n as usize];
+            for (i, k) in &at {
+                if let Some(v) = r.get(*i).filter(|v| v.is_finite()) {
+                    got[(k - k0) as usize].push(*v);
+                }
+            }
+            vals.push(
+                got.iter()
+                    .map(|v| (!v.is_empty() && v.len() >= least).then(|| period_stat(stat, v)))
+                    .collect::<Vec<Option<f64>>>(),
+            );
+            counts.push(got.iter().map(|v| Some(v.len() as f64)).collect());
+        }
+        voice_fields.insert(f.id.clone(), vals);
+        voice_fields.insert(format!("{}_n", f.id), counts);
+    }
+    let noun = match b.by {
+        BucketBy::Day => "day",
+        BucketBy::Week => "week",
+        BucketBy::Month => "month",
+        BucketBy::Year => "year",
+    };
+    let stat = match x.fields.first().and_then(|f| f.stat) {
+        Some(BucketStat::Sum) => "sum",
+        Some(BucketStat::Lowest) => "lowest value",
+        Some(BucketStat::Highest) => "highest value",
+        Some(BucketStat::Last) => "last value",
+        Some(BucketStat::Median) => "median",
+        _ => "mean",
+    };
+    let mut piece = serde_json::Map::new();
+    piece.insert("bucket".into(), json!(noun));
+    if let Some(m) = b.year_start_month {
+        piece.insert("year_start_month".into(), json!(m));
+    }
+    Ok(Part {
+        id: x.id.clone(),
+        plan_kind: "time_series/1",
+        labels,
+        voices: inp
+            .sites
+            .iter()
+            .map(|s| VoiceInfo {
+                id: s.id.clone(),
+                name: s.name.clone(),
+                lon: s.lon,
+                lat: s.lat,
+                elevation_m: s.elevation_m,
+            })
+            .collect(),
+        voice_fields,
+        step_fields: BTreeMap::new(),
+        curves: BTreeMap::new(),
+        value_words: match shared_unit(data) {
+            Some(u) if !u.is_empty() => format!("{stat} of the {noun}, {u}"),
+            _ => format!("{stat} of the {noun}"),
         },
         summary_words: "the median site's value".into(),
         voice_noun: "site".into(),

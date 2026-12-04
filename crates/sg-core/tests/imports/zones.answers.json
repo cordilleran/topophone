@@ -1,0 +1,15 @@
+{
+ "id": "hourly",
+ "time": {
+  "column": "time",
+  "form": "year-first",
+  "zone": -480,
+  "stamp": "instant"
+ },
+ "values": [
+  {
+   "column": "v",
+   "name": "v"
+  }
+ ]
+}

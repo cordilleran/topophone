@@ -19,9 +19,10 @@ export function forget(pack) { try { for (const k of keys(pack)) localStorage.re
 export function keep(pack, d, slot) {
   try {
     const now = slot && parse(P(pack) + slot.id), id = now && now.v === slot.v ? slot.id : tag(), v = tag();
-    localStorage.setItem(P(pack) + id, JSON.stringify({ ...d, v }));
+    // Room first, then the write: near the storage quota, writing first dropped the newest edit.
     const old = drafts(pack).filter((x) => x.slot.id !== id).slice(MAX - 1);
     for (const x of old) localStorage.removeItem(P(pack) + x.slot.id);
+    localStorage.setItem(P(pack) + id, JSON.stringify({ ...d, v }));
     return { slot: { id, v }, dropped: old.length };
   } catch (_) { return null; } // private mode, or full
 }

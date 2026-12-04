@@ -1,4 +1,4 @@
-# The take format (`sg-take/2`)
+# The take format (`sg-take/3`)
 
 A take is a JSON document that says how data becomes sound. The types are in `crates/sg-core/src/take.rs`, and their doc comments are the full reference. This page gives the top level and the main parts. Every type refuses unknown fields, so a misspelt key is an error, not a silent default.
 
@@ -8,7 +8,7 @@ A take is a JSON document that says how data becomes sound. The types are in `cr
 
 | Field | Required | What it holds |
 |---|---|---|
-| `schema` | yes | `"sg-take/2"`. A newer number is refused with a message; see "Versions" below |
+| `schema` | yes | `"sg-take/3"`. A newer number is refused with a message; see "Versions" below |
 | `id` | yes | a short id: letters, digits, `_` and `-` |
 | `title` | no | the name the page shows |
 | `origin` | no | where the take came from: `pack`, `take` (the one it forked), `by` |
@@ -23,6 +23,7 @@ A take is a JSON document that says how data becomes sound. The types are in `cr
 | `exhibit` | no | fields shown in the piece block by key |
 | `words` | no | the words for each step |
 | `map` | no | the map layers: their order and style |
+| `sources` | no | the sources the take was saved on: each `{id, hash}`, the hash `m1:` and 16 hex digits over the values (read as f64, minus zero as zero, every gap alike) and what they mean (each variable's dims, units, calendar, statistic, direction, stamp and flags; each site's id and place). A take carrying it opens only on the same; licence and credit are not part of it. Written on Save take for your own data and in a pack; absent on a pack's own takes and on drafts |
 
 ## Shapers
 
@@ -31,6 +32,7 @@ A take is a JSON document that says how data becomes sound. The types are in `cr
 | `snow_course` | April 1 snow per course per spring year, from a CanSWE-style source | `apr1`, `apr1_shown`, the step field `pillow_apr1`, and other survey days |
 | `daily_series` | one water year of a daily series per gauge | `value`, `usual` |
 | `time_series` | a window of a time-stamped source on a fixed grid (`step_minutes`), labels with their offset from UTC; a missing stamp is a rest | one per `fields` entry, and the step fields `hour` and `elapsed_hours` |
+| `time_series` with a `bucket` | the same source by calendar period: `by` day, week (from Monday), month or year (`year_start_month`; a year that starts after January is named by the year it ends). Each field says its `stat` (mean, median, sum, lowest, highest, last); a period with fewer than `min_count` values is a rest, and a sum must say its `min_count`. `from` and `to` are dates and set the steps whatever the source covers, so tables join. No `step_minutes` | one per `fields` entry, and `<id>_n`, how many values the period had |
 
 ## Layers and transform steps
 
@@ -80,5 +82,7 @@ A drum track's `kit` is `drawn` (the default) or `sampled`. The drums `crash`, `
 ## Versions
 
 `sg-take/2` (0.2) adds a slice's `below`, a track's `sampler` and `octave`, a drum track's `kit` and the shaper `time_series`, all optional. A `sg-take/1` take opens unchanged.
+
+`sg-take/3` (0.3) adds the `bucket` of a `time_series` shaper, with its fields' `stat` and `min_count`, and lets a take have no tracks. A `sg-take/2` take opens unchanged.
 
 Before 1.0, the take format makes no stability promise. The number in `schema` goes up with any change to the format. Each new number comes with a step that carries older takes forward, so a newer Topophone opens an older take. An older Topophone refuses a newer take and says which version made it.

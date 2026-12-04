@@ -39,6 +39,9 @@ So this is a place to see and change every step between a measurement and a note
 - **Out of the page.** Save a take (JSON), what it sounds like (WAV), or a roll: one HTML file that plays the take from disk.
 - **Gaps stay gaps.** A missing day is a rest, never a filled value. A check on every build tests that fewer sites reporting does not sound like lower values.
 - **One engine.** The page, the `sg` command line and an agent (over MCP) run the same Rust code. Tests check that the page and the command line give the same score.
+- **Your own data.** Open your own source files, or import a CSV or TSV table: the pane shows the table beside its questions and asks only what the file cannot settle (the decimal mark, the date order, what a larger number means, each text in a value column). Columns of labels stay labels. The result is a private pack: one file with your sources, takes and import answers, which reopens to the same score. The browser can keep a copy too; it asks first.
+- **A data utility.** `sgu` (in `utility/`) checks source files as the studio opens them, reduces a netCDF or Zarr grid or a source file to steps, and reads tables with the studio's own reader.
+- **A skill for coding agents.** `skills/sonification-judgement/` is the judgement side of the work: mappings that do not mislead, form, words, and what checks cannot hear.
 - **Local only.** The page loads only its own files. It sends nothing anywhere.
 
 ## Known limits
@@ -48,6 +51,7 @@ So this is a place to see and change every step between a measurement and a note
 - The offline WAV render (engine A) needs a sampler that is not in this repository. It also does not yet play drum hits, breathing drones or the synth voices that the page plays.
 - Values hidden is for working by ear. The page shows no value, but the score it plays still holds them. While it is on, an agent joined to the page through the bench (the local server) is off: it can list its commands and stop the sound, nothing else. It does not stop an agent run on its own (`sg mcp` with no `--bench`), or one that can read your files. The bench holds one setting, so with two pages open the last change counts.
 - The snow pack downloads about 17 MB, because it reads netCDF through terrio. The other packs download about 2.5 MB, and about 1 MB more when a take uses the sampled drum kit.
+- Your own data has been tried by its author on a desktop. On a phone, Open your data and Import a table are in the pack menu but not yet polished. A table must be long (one row per time and place); wide tables come later. Categories are shown, not yet played.
 - No format is stable before 1.0. A newer version reads takes made by an older one, and an older version refuses newer takes with a message.
 
 ## How it was built

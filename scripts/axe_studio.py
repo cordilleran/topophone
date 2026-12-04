@@ -23,7 +23,10 @@ STATES = [("default", ""), ("dock-sound", "document.getElementById('dt-sound').c
           ("values-hidden", "document.getElementById('hide').click()"),
           ("guide", "document.getElementById('guidebtn').click()"),
           ("tab-map", "document.getElementById('tab-map').click()"), ("tab-sources", "document.getElementById('tab-sources')?.click()"),
-          ("tab-composer", "document.getElementById('tab-composer')?.click()")]
+          ("tab-composer", "document.getElementById('tab-composer')?.click()"),
+          ("keys", "document.getElementById('keysbtn').click()"),
+          # The import pane, open on an invented table with its questions showing.
+          ("import", f"(async () => {{ const I = {S}.imp(); I.show(); await I.add('invented.csv', 'date;level;rain\\n03/04/2020;1,500;T\\n05/06/2020;2,250;1\\n07/08/2020;3,000;T\\n'); }})()")]
 TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]
 axe = Axe(); out = {}
 with sync_playwright() as p:

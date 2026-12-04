@@ -1,0 +1,31 @@
+{
+ "id": "well",
+ "name": "well.csv",
+ "time": {
+  "column": "date",
+  "form": "year-first",
+  "stamp": "start"
+ },
+ "place": {
+  "sites": [
+   {
+    "id": "OW_A",
+    "name": "Invented well A",
+    "lat": 49.0,
+    "lon": -118.7
+   }
+  ]
+ },
+ "values": [
+  {
+   "column": "depth_m",
+   "name": "depth",
+   "long_name": "depth to water",
+   "units": "m",
+   "statistic": "mean",
+   "direction": "down"
+  }
+ ],
+ "licence": "Invented Licence 1.0",
+ "credit": "Invented Survey"
+}

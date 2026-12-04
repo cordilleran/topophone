@@ -45,7 +45,7 @@ try:
             break
         except OSError:
             time.sleep(0.2)
-    caps = {"capabilities": {"alwaysMatch": {"browserName": "firefox", "moz:firefoxOptions": {"args": ["-headless"], "prefs": {"media.autoplay.default": 0, "media.autoplay.blocking_policy": 0}}}}}
+    caps = {"capabilities": {"alwaysMatch": {"browserName": "firefox", "moz:firefoxOptions": {"args": ["-headless"], "prefs": {"media.volume_scale": "0.0", "media.autoplay.default": 0, "media.autoplay.blocking_policy": 0}}}}}
     sid = call("POST", "/session", caps)["sessionId"]
     call("POST", f"/session/{sid}/url", {"url": ROLL.as_uri()})
     time.sleep(1.0)
@@ -56,15 +56,15 @@ try:
     need(info and all(info["w0"] and isinstance(info["w0"], str) for _ in [0]), "words for the first step")
     # The axes, read back from what is drawn: a round tick's own words and place must agree with the
     # line's, so a wrong scale or a shifted date is seen. Sources and code are linked, https alone.
-    ax = js(sid, r'''const S = window.__roll.score, bv = S.bar_voices || [0, S.voices.length], out = [];
-      for (let r = 0; r < bv[1]; r++) { const g = document.getElementById("chart" + r), vals = S.bars.map((b) => b.values?.[bv[0] + r] ?? null); if (!g) { out.push({ none: vals.every((v) => v == null) }); continue; }
+    ax = js(sid, r'''const S = window.__roll.score, P = window.__roll.panels(), out = [];
+      for (let r = 0; r < P.length; r++) { const g = document.getElementById("chart" + r), vals = P[r].values; if (!g) { out.push({ none: vals.every((v) => v == null) }); continue; }
         const T = [...g.querySelectorAll("text")].filter((t) => t.textContent), yt = T.filter((t) => t.getAttribute("text-anchor") === "end" && !t.getAttribute("class")).map((t) => [Number(t.getAttribute("y")) - 4, Number(t.textContent)]);
         const xt = T.filter((t) => !t.getAttribute("text-anchor") && !t.getAttribute("class")).map((t) => [Number(t.getAttribute("x")) - 2, t.textContent, Number(t.getAttribute("y"))]);
         const d = [...g.querySelectorAll("path")].map((p) => p.getAttribute("d")).filter(Boolean).pop(), pts = [...d.matchAll(/[ML]([-\d.]+) ([-\d.]+)/g)].map((m) => [Number(m[1]), Number(m[2])]);
         const bb = T.filter((t) => !t.getAttribute("class")).map((t) => { const b = t.getBoundingClientRect(); return [b.left, b.right, b.top, b.bottom]; });
         let over = 0; for (let i = 0; i < bb.length; i++) for (let k = 0; k < i; k++) if (bb[i][0] < bb[k][1] - 1 && bb[k][0] < bb[i][1] - 1 && bb[i][2] < bb[k][3] - 6 && bb[k][2] < bb[i][3] - 6) over++;
         const R = g.getBoundingClientRect();
-        out.push({ vals, yt, xt, pts, over, outside: bb.filter((b) => b[1] > R.right + 1 || b[0] < R.left - 1).length, title: g.querySelector("text.title").textContent, label: g.getAttribute("aria-label"), fs: g.getBoundingClientRect().width / g.viewBox.baseVal.width }); }
+        out.push({ units: P[r].units, gaps: P[r].gaps, vals, yt, xt, pts, over, outside: bb.filter((b) => b[1] > R.right + 1 || b[0] < R.left - 1).length, title: g.querySelector("text.title").textContent, label: g.getAttribute("aria-label"), fs: g.getBoundingClientRect().width / g.viewBox.baseVal.width }); }
       return { panels: out, labels: S.bars.map((b) => b.label), units: String(S.value_words || "").split(", ").slice(1).join(", "), links: [...document.querySelectorAll("a")].map((a) => a.href), src: [...document.querySelectorAll("#sources li")].map((l) => l.textContent), want: (window.__roll.meta.sources || []).map((s) => s.parts.length || 1) };''')
     MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
     for r, p in enumerate(ax["panels"]):
@@ -74,7 +74,7 @@ try:
         got = [v for v in p["vals"] if v is not None]
         log = ", log scale" in p["title"]
         f = math.log10 if log else (lambda v: v)
-        need(len(p["yt"]) >= 3 and p["title"].startswith(ax["units"] or "value"), f"panel {r}: three or more value ticks, with the units ({p['title']})")
+        need(len(p["yt"]) >= 3 and p["title"].startswith(p["units"] or "value"), f"panel {r}: three or more value ticks, with the units ({p['title']})")
         if len(p["yt"]) < 2:
             continue
         (ya, va), (yb, vb) = p["yt"][0], p["yt"][-1]
@@ -95,8 +95,8 @@ try:
         need(all(w[-4:] == ax["labels"][i][:4] for i, w in under), f"panel {r}: the year under a tick is that step's")
         need(p["over"] == 0 and p["outside"] == 0, f"panel {r}: no axis label prints on another or past the edge ({p['over']}, {p['outside']})")
         need(abs(p["fs"] - 1) < 0.05, f"panel {r}: drawn at its own width, so text keeps its size ({p['fs']:.2f})")
-        gaps = len(p["vals"]) - len(got)
-        need((f"{gaps} of {len(p['vals'])} steps with no value" in p["label"]) == bool(gaps), f"panel {r}: its words count the gaps")
+        gaps = p["gaps"]
+        need((f"{gaps} of {len(p['vals'])} steps with no value" in p["label"]) == bool(gaps), f"panel {r}: its words count the steps with no value at any site")
     need(len(ax["src"]) == sum(ax["want"]) > 0, f"every source the take reads has its line ({len(ax['src'])})")
     need(not any("no licence recorded" in x for x in ax["src"]), f"and its licence ({ax['src']})")
     need(ax["links"] and all(x.startswith("https://") for x in ax["links"]) and any("github.com/" in x for x in ax["links"]), "the links are https")

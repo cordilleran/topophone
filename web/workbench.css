@@ -3,7 +3,7 @@
 * { box-sizing: border-box; }
 body { margin: 0 auto; max-width: 1180px; padding: 1.5rem; background: var(--ground); color: var(--ink2); font: 16px/1.5 "Noto Serif", Georgia, serif; }
 h1 { font-size: 2.6rem; margin: 0.1rem 0 0.4rem; color: var(--ink); font-weight: 600; }
-h2 { font: 600 0.85rem/1.2 "DejaVu Sans", sans-serif; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink2); margin: 1.6rem 0 0.6rem; }
+h2 { font: 600 0.85rem/1.2 "DejaVu Sans", sans-serif; color: var(--ink2); margin: 1.6rem 0 0.6rem; }
 .kicker { font: 0.78rem "DejaVu Sans Mono", monospace; letter-spacing: 0.1em; color: var(--amber); margin: 0; }
 .lede { max-width: 46rem; font-size: 1.1rem; color: var(--ink2); }
 #controls { display: flex; flex-wrap: wrap; gap: 0.8rem 1.2rem; align-items: center; padding: 0.8rem 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); font: 0.92rem "DejaVu Sans", sans-serif; }

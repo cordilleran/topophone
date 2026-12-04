@@ -1,0 +1,42 @@
+{
+ "time_units": "days since 2000-01-01",
+ "time": [
+  0,
+  366,
+  731
+ ],
+ "sites": [
+  {
+   "id": "storms",
+   "name": "storms"
+  }
+ ],
+ "arrays": {
+  "mean_i": [
+   5.0,
+   null,
+   2.0
+  ],
+  "peak_i": [
+   9.0,
+   null,
+   3.0
+  ],
+  "storms": [
+   3.0,
+   0.0,
+   2.0
+  ]
+ },
+ "attrs": {
+  "mean_i": {
+   "statistic": "mean"
+  },
+  "peak_i": {
+   "statistic": "maximum"
+  },
+  "storms": {
+   "statistic": "count"
+  }
+ }
+}

@@ -1,0 +1,43 @@
+{
+ "delimiter": ",",
+ "decimal": "point",
+ "header": [
+  "site",
+  "note",
+  "flow"
+ ],
+ "cells": [
+  [
+   {
+    "text": "A, upper"
+   },
+   {
+    "text": "said \"dry\""
+   },
+   12.5
+  ],
+  [
+   {
+    "text": "B"
+   },
+   {
+    "text": "two\nlines"
+   },
+   7.0
+  ],
+  [
+   {
+    "text": "C"
+   },
+   null,
+   null
+  ]
+ ],
+ "lines": [
+  2,
+  3,
+  5
+ ],
+ "notes": [],
+ "questions": []
+}

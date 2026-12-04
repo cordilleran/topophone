@@ -1,0 +1,57 @@
+{
+ "delimiter": "\t",
+ "decimal": "point",
+ "header": [
+  "agency",
+  "datetime",
+  "tz",
+  "q",
+  "q_cd"
+ ],
+ "cells": [
+  [
+   {
+    "text": "X"
+   },
+   {
+    "text": "2026-11-01 00:45"
+   },
+   {
+    "text": "PDT"
+   },
+   305.0,
+   {
+    "text": "P"
+   }
+  ],
+  [
+   {
+    "text": "X"
+   },
+   {
+    "text": "2026-11-01 01:00"
+   },
+   {
+    "text": "PST"
+   },
+   300.0,
+   {
+    "text": "A:e"
+   }
+  ]
+ ],
+ "lines": [
+  6,
+  7
+ ],
+ "notes": [
+  "3 comment lines at the top",
+  "Line 5 gives each column's width and type"
+ ],
+ "questions": [],
+ "date_forms": {
+  "datetime": [
+   "year-first"
+  ]
+ }
+}

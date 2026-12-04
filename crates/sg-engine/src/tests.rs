@@ -20,6 +20,7 @@ fn good(kind: Kind) -> Value {
         Kind::Enum { values } => json!(values[0]),
         Kind::Body => json!({}),
         Kind::List => json!([]),
+        Kind::Text => json!("a,b\n1,2\n"),
     }
 }
 fn base(c: &crate::registry::CommandSpec) -> serde_json::Map<String, Value> {
@@ -1250,7 +1251,21 @@ fn an_agent_edits_takes_only_and_undoes_only_its_own() {
         .run("take.op", &op(0, "/tracks/@flow/strip/level", json!(0.5)))
         .unwrap();
     assert_eq!(r["by"], "agent");
-    for path in ["/shapers/0/source", "/id", "/origin/by"] {
+    for path in [
+        "/shapers/0/source",
+        "/id",
+        "/origin/by",
+        "/sources",
+        "/schema",
+        "/title",
+        "/words",
+        "/map",
+        "/scenes",
+        "",
+        "/",
+        "//clock/step_seconds",
+        "clock/step_seconds",
+    ] {
         let e = m.run("take.op", &op(1, path, json!("x"))).unwrap_err();
         assert_eq!(
             (e.code, e.path.as_str()),
@@ -1411,7 +1426,7 @@ fn takes_carry_their_version_and_a_newer_take_is_refused_in_words() {
         let e = s
             .run("plan.set", &json!({"name": "t4", "plan": d}))
             .unwrap_err();
-        assert_eq!(e.message, "expected sg-take/2", "{bad}");
+        assert_eq!(e.message, "expected sg-take/3", "{bad}");
     }
 }
 
@@ -1466,4 +1481,463 @@ fn with_values_hidden_an_agent_gets_no_reply_from_any_command() {
     let mut w = m.into_caller(Caller::Web);
     w.set_disclosure(sg_core::score::Disclosure::Blind);
     assert!(!w.paused() && w.run("score.build", &json!({"plan": "t"})).is_ok());
+}
+
+#[test]
+fn sixteen_flag_meanings_are_read_and_a_seventeenth_refused() {
+    let n = 30;
+    let q = || ArrayData::F32(vec![1.0; 30]);
+    let flags = |k: usize| {
+        let codes: Vec<String> = (1..=k).map(|c| c.to_string()).collect();
+        let words: Vec<String> = (1..=k).map(|c| format!("code_{c}")).collect();
+        json!({"q_flag": {"dims": ["site", "time"], "dtype": "f32",
+            "attributes": {"flag_values": codes.join(" "), "flag_meanings": words.join(" ")}}})
+    };
+    let mut s = Session::new(Caller::Cli);
+    let f: Vec<f32> = (0..n).map(|i| (i % 17) as f32).collect();
+    one_gauge(
+        &mut s,
+        n,
+        "2024-01-01",
+        q(),
+        flags(16),
+        vec![("q_flag", ArrayData::F32(f))],
+    )
+    .unwrap();
+    let v = s
+        .run("eda.views", &json!({"source": "r", "variable": "q"}))
+        .unwrap();
+    assert!(
+        v.to_string().contains("code 16"),
+        "the sixteenth meaning is named"
+    );
+    let mut s = Session::new(Caller::Cli);
+    one_gauge(
+        &mut s,
+        n,
+        "2024-01-01",
+        q(),
+        flags(17),
+        vec![("q_flag", ArrayData::F32(vec![0.0; 30]))],
+    )
+    .unwrap();
+    let e = s
+        .run("eda.views", &json!({"source": "r", "variable": "q"}))
+        .unwrap_err();
+    assert!(e.to_string().contains("1 to 16"), "{e}");
+}
+
+#[test]
+fn agreed_attributes_are_checked_on_add() {
+    let n = 30;
+    for (attrs, key) in [
+        (json!({"statistic": "average"}), "statistic"),
+        (json!({"direction": "sideways"}), "direction"),
+        (json!({"stamp": "noon"}), "stamp"),
+        (json!({"address": "javascript:alert(1)"}), "address"),
+        (json!({"address": "http://example.org"}), "address"),
+        (json!({"licence": ""}), "licence"),
+        (json!({"credit": "a\u{7}b"}), "credit"),
+    ] {
+        let mut s = Session::new(Caller::Cli);
+        let e = one_gauge(
+            &mut s,
+            n,
+            "2024-01-01",
+            ArrayData::F32(vec![1.0; 30]),
+            json!({"q": {"dims": ["site", "time"], "dtype": "f32", "units": "m3/s", "attributes": attrs}}),
+            vec![],
+        )
+        .unwrap_err();
+        assert_eq!(e.path, format!("variables.q.attributes.{key}"), "{attrs}");
+    }
+    let mut s = Session::new(Caller::Cli);
+    one_gauge(
+        &mut s,
+        n,
+        "2024-01-01",
+        ArrayData::F32(vec![1.0; 30]),
+        json!({"q": {"dims": ["site", "time"], "dtype": "f32", "units": "m3/s", "attributes": {
+            "statistic": "mean", "direction": "down", "stamp": "end", "licence": "Open Government Licence - Canada",
+            "credit": "<b>not markup</b>", "address": "https://example.org/data"}}}),
+        vec![],
+    )
+    .unwrap();
+}
+
+#[test]
+fn a_blank_take_holds_every_field_and_no_song() {
+    // n daily values: a sum and a mean, and a flag that is not a field.
+    let open = |n: usize, every: f64| {
+        let mut s = Session::new(Caller::Web);
+        let mut vars = json!({"time": {"dims": ["time"], "dtype": "f64", "units": "days since 2001-01-01", "attributes": {"calendar": "standard"}},
+            "q": {"dims": ["site", "time"], "dtype": "f64", "units": "m3/s", "attributes": {"statistic": "mean"}},
+            "rain": {"dims": ["site", "time"], "dtype": "f64", "units": "mm", "attributes": {"statistic": "sum"}},
+            "rain_flag": {"dims": ["site", "time"], "dtype": "f32", "attributes": {"flag_values": "1", "flag_meanings": "trace"}}});
+        vars["q"]["attributes"]["long_name"] = json!("invented");
+        let desc = json!({"source": {"id": "own.0a1b2c3d.wells", "kind": "sg-source-json", "dims": {"site": 1, "time": n}, "variables": vars,
+            "site_dim": "site", "sites": [{"id": "W1", "name": "Well"}]}});
+        let arrays = BTreeMap::from([
+            (
+                "time".to_string(),
+                ArrayData::F64((0..n).map(|i| i as f64 * every).collect()),
+            ),
+            (
+                "q".to_string(),
+                ArrayData::F64((0..n).map(|i| (i % 9) as f64).collect()),
+            ),
+            (
+                "rain".to_string(),
+                ArrayData::F64((0..n).map(|i| (i % 4) as f64).collect()),
+            ),
+            ("rain_flag".to_string(), ArrayData::F32(vec![0.0; n])),
+        ]);
+        s.add_source(&desc, arrays).unwrap();
+        s
+    };
+    let blank = |s: &mut Session| {
+        s.run(
+            "take.blank",
+            &json!({"sources": [{"id": "own.0a1b2c3d.wells"}]}),
+        )
+    };
+    let mut s = open(500, 1.0);
+    let got = blank(&mut s).unwrap();
+    assert_eq!(got["steps"], 500);
+    assert_eq!(got["spacing_days"], 1.0);
+    assert_eq!(got["choices"], json!(["day", "week", "month", "year"]));
+    let t = got["take"].clone();
+    assert_eq!(t["tracks"], json!([]));
+    let sh = &t["shapers"][0];
+    assert_eq!(sh["id"], "wells");
+    assert_eq!(sh["bucket"]["by"], "day");
+    assert_eq!(
+        sh["fields"],
+        json!([{"id": "q", "variable": "q", "stat": "mean"}, {"id": "rain", "variable": "rain", "stat": "sum", "min_count": 1}])
+    );
+    // It is a take the engine stores and builds: silent, with every field listed.
+    let mut plan = t.clone();
+    plan["kind"] = json!("take/1");
+    s.run("plan.set", &json!({"name": "blank", "plan": plan}))
+        .unwrap();
+    let built = s.run("score.build", &json!({"plan": "blank"})).unwrap();
+    assert!(built["score"]["notes"].as_array().is_none_or(Vec::is_empty));
+    let f = s
+        .run("take.fields", &json!({"take": "blank"}))
+        .unwrap()
+        .to_string();
+    assert!(
+        f.contains("wells.q") && f.contains("wells.rain") && !f.contains("rain_flag"),
+        "{f}"
+    );
+    // Longer than 2,000 days: by week; a sum then needs all seven days.
+    let t = blank(&mut open(3042, 1.0)).unwrap()["take"].clone();
+    assert_eq!(t["shapers"][0]["bucket"]["by"], "week");
+    assert_eq!(t["shapers"][0]["fields"][1]["min_count"], 7);
+    // A monthly table is never a day grid of rests.
+    assert_eq!(
+        blank(&mut open(240, 30.4)).unwrap()["take"]["shapers"][0]["bucket"]["by"],
+        "month"
+    );
+    // With values hidden it still answers: it carries structure, no value.
+    let mut s = open(100, 1.0);
+    s.run("session.disclosure", &json!({"mode": "blind"}))
+        .unwrap();
+    blank(&mut s).unwrap();
+    // A step and a window asked for.
+    let ask = |s: &mut Session, extra: Value| {
+        let mut p = json!({"sources": [{"id": "own.0a1b2c3d.wells"}]});
+        for (k, v) in extra.as_object().unwrap() {
+            p[k] = v.clone();
+        }
+        s.run("take.blank", &p)
+    };
+    let mut s = open(3042, 1.0);
+    let m = ask(&mut s, json!({"by": "month"})).unwrap();
+    assert_eq!(m["take"]["shapers"][0]["bucket"]["by"], "month");
+    assert_eq!(m["take"]["shapers"][0]["fields"][1]["min_count"], 28);
+    let w = ask(
+        &mut s,
+        json!({"by": "day", "from": "2003-01-01", "to": "2003-12-31"}),
+    )
+    .unwrap();
+    assert_eq!(w["steps"], 365);
+    assert_eq!(w["take"]["shapers"][0]["from"], "2003-01-01");
+    let e = ask(&mut s, json!({"by": "day"})).unwrap_err();
+    assert!(
+        e.message.contains("3042 steps; the limit is 2000"),
+        "{}",
+        e.message
+    );
+    let e = ask(&mut s, json!({"from": "2003-02-30"})).unwrap_err();
+    assert_eq!(e.path, "from");
+    let e = ask(&mut s, json!({"from": "2004-01-01", "to": "2003-01-01"})).unwrap_err();
+    assert_eq!(e.path, "to");
+    let e = ask(&mut s, json!({"by": "fortnight"})).unwrap_err();
+    assert_eq!(e.path, "by");
+    let mut s = open(240, 30.4);
+    let e = ask(&mut s, json!({"by": "day"})).unwrap_err();
+    assert!(e.message.contains("mostly rests"), "{}", e.message);
+    assert_eq!(
+        ask(&mut s, json!({})).unwrap()["choices"],
+        json!(["month", "year"])
+    );
+    let mut s = open(100, 1.0);
+    // Refusals in words.
+    assert!(s.run("take.blank", &json!({"sources": []})).is_err());
+    assert!(
+        s.run("take.blank", &json!({"sources": [{"id": "nope"}]}))
+            .is_err()
+    );
+}
+
+#[test]
+fn a_blank_take_splits_a_wide_source_and_never_averages_a_bearing() {
+    // One place, n_fields daily fields (the first a compass bearing), and n_sites places.
+    let open = |n_fields: usize, n_sites: usize| {
+        let n = 60;
+        let mut s = Session::new(Caller::Web);
+        let mut vars = json!({"time": {"dims": ["time"], "dtype": "f64", "units": "days since 2001-01-01", "attributes": {"calendar": "standard"}}});
+        let mut arrays = BTreeMap::from([(
+            "time".to_string(),
+            ArrayData::F64((0..n).map(|i| i as f64).collect()),
+        )]);
+        for k in 0..n_fields {
+            let name = format!("v{k:02}");
+            let attrs = if k == 0 {
+                json!({"direction": "bearing"})
+            } else {
+                json!({"statistic": "mean"})
+            };
+            vars[&name] = json!({"dims": ["site", "time"], "dtype": "f64", "units": "1", "attributes": attrs});
+            arrays.insert(
+                name,
+                ArrayData::F64((0..n * n_sites).map(|i| (i % 7) as f64).collect()),
+            );
+        }
+        let sites: Vec<Value> = (0..n_sites)
+            .map(|i| json!({"id": format!("S{i}"), "name": format!("Site {i}")}))
+            .collect();
+        let desc = json!({"source": {"id": "own.0a1b2c3d.wide", "kind": "sg-source-json", "dims": {"site": n_sites, "time": n}, "variables": vars,
+            "site_dim": "site", "sites": sites}});
+        s.add_source(&desc, arrays).unwrap();
+        s
+    };
+    let blank = |s: &mut Session, by: Option<&str>| {
+        let mut p = json!({"sources": [{"id": "own.0a1b2c3d.wide"}]});
+        if let Some(b) = by {
+            p["by"] = json!(b);
+        }
+        s.run("take.blank", &p)
+    };
+    // 21 fields (as Godbout has): two shapers of 16 and 5, and the engine stores the take.
+    let mut s = open(21, 1);
+    let t = blank(&mut s, Some("week")).unwrap()["take"].clone();
+    let sh = t["shapers"].as_array().unwrap();
+    assert_eq!(sh.len(), 2);
+    assert_eq!(sh[0]["fields"].as_array().unwrap().len(), 16);
+    assert_eq!(sh[1]["fields"].as_array().unwrap().len(), 5);
+    assert_ne!(sh[0]["id"], sh[1]["id"]);
+    // A bearing is not averaged.
+    assert_eq!(sh[0]["fields"][0]["stat"], "last");
+    assert_eq!(sh[0]["fields"][1]["stat"], "mean");
+    let mut plan = t.clone();
+    plan["kind"] = json!("take/1");
+    s.run("plan.set", &json!({"name": "blank", "plan": plan}))
+        .unwrap();
+    // 20 places: two groups of places.
+    let t = blank(&mut open(2, 20), None).unwrap()["take"].clone();
+    assert_eq!(t["shapers"].as_array().unwrap().len(), 2);
+    assert_eq!(t["shapers"][1]["sites"].as_array().unwrap().len(), 4);
+    // Past 8 shapers: refused, with the numbers.
+    let e = blank(&mut open(40, 50), None).unwrap_err();
+    assert!(
+        e.message.contains("need 12 groups") && e.message.contains("a take holds 8"),
+        "{}",
+        e.message
+    );
+}
+
+#[test]
+fn an_imported_table_opens_on_the_blank_take_and_hides_its_values_when_asked() {
+    let text = "date,depth_m,rain\n2021-01-01,8.1,0\n2021-01-02,8.2,T\n2021-01-03,,1.5\n2021-01-04,8.4,T\n";
+    let mut s = Session::new(Caller::Web);
+    let seen = s.run("table.read", &json!({"text": text})).unwrap();
+    assert_eq!(seen["rows"], 4);
+    assert_eq!(seen["head"][1][2], "T", "the first rows, as read");
+    let answers = json!({"id": "imp", "name": "invented.csv", "time": {"column": "date", "form": "year-first"},
+        "values": [{"column": "depth_m", "name": "depth", "units": "m", "direction": "down"},
+                   {"column": "rain", "name": "rain", "units": "mm", "statistic": "sum", "texts": {"T": {"as": "flag", "meaning": "trace", "value": 0}}}],
+        "licence": "Invented Licence 1.0"});
+    let src = s
+        .run("table.source", &json!({"text": text, "answers": answers}))
+        .unwrap()["source"]
+        .clone();
+    // The engine opens what it made, as the page will.
+    let desc = src["descriptor"].clone();
+    let arrays: Arrays = src["arrays"]
+        .as_object()
+        .unwrap()
+        .iter()
+        .map(|(k, v)| {
+            let x: Vec<f64> = v
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|x| x.as_f64().unwrap_or(f64::NAN))
+                .collect();
+            let a = if desc["variables"][k]["dtype"] == "f32" {
+                ArrayData::F32(x.iter().map(|&y| y as f32).collect())
+            } else {
+                ArrayData::F64(x)
+            };
+            (k.clone(), a)
+        })
+        .collect();
+    s.add_source(&json!({"source": desc}), arrays).unwrap();
+    let b = s
+        .run("take.blank", &json!({"sources": [{"id": "imp"}]}))
+        .unwrap();
+    assert_eq!(b["take"]["shapers"][0]["bucket"]["by"], "day");
+    let fields: Vec<&str> = b["take"]["shapers"][0]["fields"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| f["variable"].as_str().unwrap())
+        .collect();
+    assert_eq!(fields, ["depth", "rain"], "the flag is not a field");
+    // An unnamed text refuses the table, with where.
+    let mut bad = answers.clone();
+    bad["values"][1]["texts"] = json!({});
+    let e = s
+        .run("table.source", &json!({"text": text, "answers": bad}))
+        .unwrap_err()
+        .to_string();
+    assert!(e.contains("\"T\" 2 times (first at row 2 (line 3)"), "{e}");
+    // Values hidden: counts and forms, never rows, numbers or ranges.
+    s.run("session.disclosure", &json!({"mode": "blind"}))
+        .unwrap();
+    let blind = s.run("table.read", &json!({"text": text})).unwrap();
+    assert!(blind.get("head").is_none() && blind.get("numbers").is_none());
+    assert!(
+        blind["columns"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|c| c["lowest"].is_null() && c["highest"].is_null())
+    );
+    assert_eq!(blind["columns"][1]["numbers"], 3, "the counts stay");
+}
+
+/// One change to an invented source: its descriptor, time and values.
+type Edit = dyn Fn(&mut Value, &mut Vec<f64>, &mut Vec<f64>);
+
+#[test]
+fn a_saved_take_opens_only_on_the_same_values_with_the_same_meaning() {
+    // An invented daily source; `edit` changes one thing about it.
+    let src = |edit: &Edit| {
+        let mut d = json!({"id": "inv", "kind": "fixture", "dims": {"site": 1, "time": 4}, "site_dim": "site",
+            "sites": [{"id": "a", "name": "Invented A", "lat": 49.0, "lon": -118.0}],
+            "variables": {"time": {"dims": ["time"], "dtype": "f64", "units": "days since 2020-01-01"},
+                          "v": {"dims": ["site", "time"], "dtype": "f64", "units": "m", "attributes": {"licence": "Invented Licence 1.0"}}}});
+        let (mut t, mut v) = (vec![0.0, 1.0, 2.0, 3.0], vec![1.0, 0.0, 2.5, f64::NAN]);
+        edit(&mut d, &mut t, &mut v);
+        let arrays: Arrays = BTreeMap::from([
+            ("time".into(), ArrayData::F64(t)),
+            ("v".into(), ArrayData::F64(v)),
+        ]);
+        (d, arrays)
+    };
+    let session_with = |d: &Value, a: &Arrays| {
+        let mut s = Session::new(Caller::Web);
+        s.add_source(&json!({"source": d}), a.clone()).unwrap();
+        let b = s
+            .run("take.blank", &json!({"sources": [{"id": "inv"}]}))
+            .unwrap();
+        let mut take = b["take"].clone();
+        take["kind"] = json!("take/1");
+        s.run("plan.set", &json!({"name": "t", "plan": take.clone()}))
+            .unwrap();
+        (s, take)
+    };
+    let (d0, a0) = src(&|_, _, _| {});
+    let (mut s0, mut take) = session_with(&d0, &a0);
+    let refs = s0.run("take.sources", &json!({"name": "t"})).unwrap();
+    take["sources"] = refs["sources"].clone();
+    assert!(
+        take["sources"][0]["hash"]
+            .as_str()
+            .unwrap()
+            .starts_with("m1:")
+    );
+    let opens_with = |take: &Value, edit: &Edit| {
+        let (d, a) = src(edit);
+        let mut s = Session::new(Caller::Web);
+        s.add_source(&json!({"source": d}), a).unwrap();
+        s.run("plan.set", &json!({"name": "t", "plan": take.clone()}))
+    };
+    let opens = |edit: &Edit| opens_with(&take, edit);
+    assert!(opens(&|_, _, _| {}).is_ok(), "the same data");
+    assert!(opens(&|_, _, v| v[1] = -0.0).is_ok(), "minus zero is zero");
+    assert!(
+        opens(&|d, _, _| d["variables"]["v"]["attributes"]["licence"] = json!("Another Licence"))
+            .is_ok(),
+        "provenance is not meaning"
+    );
+    for (what, e) in [
+        (
+            "other units",
+            opens(&|d, _, _| d["variables"]["v"]["units"] = json!("ft")),
+        ),
+        (
+            "other years",
+            opens(&|d, _, _| d["variables"]["time"]["units"] = json!("days since 2021-01-01")),
+        ),
+        ("other values", opens(&|_, _, v| v[2] = 2.6)),
+        (
+            "a direction",
+            opens(&|d, _, _| d["variables"]["v"]["attributes"]["direction"] = json!("down")),
+        ),
+        (
+            "another place",
+            opens(&|d, _, _| d["sites"][0]["lon"] = json!(-118.5)),
+        ),
+        (
+            "a fill value",
+            opens(&|d, _, _| d["variables"]["v"]["attributes"]["_FillValue"] = json!("2.5")),
+        ),
+    ] {
+        let e = e.expect_err(what);
+        assert!(
+            e.to_string().contains("saved on other data for inv"),
+            "{what}: {e}"
+        );
+    }
+    // A take with no sources list (a pack's own, a draft) opens as before.
+    let mut bare = take.clone();
+    bare.as_object_mut().unwrap().remove("sources");
+    assert!(opens_with(&bare, &|d, _, _| d["variables"]["v"]["units"] = json!("ft")).is_ok());
+}
+
+#[test]
+fn an_f32_file_and_its_f64_copy_have_one_meaning_hash() {
+    let desc = |dtype: &str| -> sg_core::source::SourceDescriptor {
+        serde_json::from_value(json!({"id": "inv", "kind": "fixture", "dims": {"time": 3},
+            "variables": {"time": {"dims": ["time"], "dtype": "f64", "units": "days since 2020-01-01"},
+                          "v": {"dims": ["time"], "dtype": dtype, "units": "m"}}}))
+        .unwrap()
+    };
+    let t = ArrayData::F64(vec![0.0, 1.0, 2.0]);
+    let a32: Arrays = BTreeMap::from([
+        ("time".into(), t.clone()),
+        ("v".into(), ArrayData::F32(vec![0.1, 2.7, -0.0])),
+    ]);
+    let a64: Arrays = BTreeMap::from([
+        ("time".into(), t),
+        ("v".into(), ArrayData::F64(vec![0.1, 2.7, 0.0])),
+    ]);
+    assert_eq!(
+        crate::store::meaning_hash(&desc("f32"), &a32),
+        crate::store::meaning_hash(&desc("f64"), &a64)
+    );
 }

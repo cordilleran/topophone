@@ -1,0 +1,34 @@
+{
+ "time_units": "days since 2000-01-01",
+ "time": [
+  0,
+  366,
+  731
+ ],
+ "sites": [
+  {
+   "id": "storms",
+   "name": "storms"
+  }
+ ],
+ "arrays": {
+  "frozen_0": [
+   2.0,
+   1.0,
+   0.0
+  ],
+  "frozen_1": [
+   1.0,
+   0.0,
+   2.0
+  ]
+ },
+ "attrs": {
+  "frozen_0": {
+   "statistic": "count"
+  },
+  "frozen_1": {
+   "statistic": "count"
+  }
+ }
+}
