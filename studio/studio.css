@@ -169,6 +169,7 @@ input[type=number] { width: 100%; background: var(--raise); border: 1px solid va
 .guide .gsay { margin: 4px 0 8px; color: var(--ink); font-size: 14px; max-width: 70ch; }
 .guide .grow-row { display: flex; gap: 8px; flex-wrap: wrap; }
 .guide .gtry { border-color: var(--amber); color: var(--amber); }
+.guide .gwhy { margin: 0 0 8px; color: var(--mute); font-size: 13px; max-width: 70ch; }
 .guide .gclose { margin-left: auto; }
 .gpoint { outline: 2px dashed var(--amber) !important; outline-offset: 3px; }
 

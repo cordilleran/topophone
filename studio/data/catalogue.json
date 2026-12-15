@@ -115,6 +115,37 @@
       "at": "eda"
      },
      {
+      "say": "Pace, at the foot of Transform (press 1), bends the calendar: 2 makes each step twice as long, 0.5 half as long. The pace line under the ruler and the words show where the take leaves the calendar. Try it draws a pace that keeps the calendar to 1990, then quickens toward the recent winters; Undo takes it back.",
+      "at": "pace",
+      "try": {
+       "label": "Draw a pace",
+       "ops": [
+        {
+         "op": "add",
+         "path": "/clock/pace",
+         "value": {
+          "drawn": {
+           "points": [
+            [
+             "1949",
+             1
+            ],
+            [
+             "1990",
+             1
+            ],
+            [
+             "2025",
+             0.5
+            ]
+           ]
+          }
+         }
+        }
+       ]
+      }
+     },
+     {
       "say": "Strike, Carry and Swell in Sound (press 2) set how each note starts. Carry holds a note while its pitch stays the same, so a steady stretch becomes one long tone; Swell lets each note rise.",
       "at": "sound"
      },
@@ -289,6 +320,37 @@
      {
       "say": "The harmony dial (press 3) sets the root on its outer ring and the mode on its inner ring for every pitched track at once; with Drones follow the root on, drones move to the new root.",
       "at": "harmony"
+     },
+     {
+      "say": "Pace, at the foot of Transform (press 1), bends the calendar: 2 makes each step twice as long, 0.5 half as long. The pace line under the ruler and the words show where the take leaves the calendar. Try it draws a pace that lingers in October, hurries through midwinter and is back on the calendar by April; Undo takes it back.",
+      "at": "pace",
+      "try": {
+       "label": "Draw a pace",
+       "ops": [
+        {
+         "op": "add",
+         "path": "/clock/pace",
+         "value": {
+          "drawn": {
+           "points": [
+            [
+             "2023-10-01",
+             2
+            ],
+            [
+             "2024-01-15",
+             0.5
+            ],
+            [
+             "2024-04-01",
+             1
+            ]
+           ]
+          }
+         }
+        }
+       ]
+      }
      },
      {
       "say": "Strike, Carry and Swell in Sound (press 2) set how each note starts. Carry holds a note while its pitch stays the same, so a steady stretch becomes one long tone; Swell lets each note rise.",
@@ -680,6 +742,37 @@
       "at": "map"
      },
      {
+      "say": "Pace, at the foot of Transform (press 1), bends the calendar: 2 makes each step twice as long, 0.5 half as long. The pace line under the ruler and the words show where the take leaves the calendar. Try it draws a pace that lingers in October, hurries through midwinter and is back on the calendar by April; Undo takes it back.",
+      "at": "pace",
+      "try": {
+       "label": "Draw a pace",
+       "ops": [
+        {
+         "op": "add",
+         "path": "/clock/pace",
+         "value": {
+          "drawn": {
+           "points": [
+            [
+             "2023-10-01",
+             2
+            ],
+            [
+             "2024-01-15",
+             0.5
+            ],
+            [
+             "2024-04-01",
+             1
+            ]
+           ]
+          }
+         }
+        }
+       ]
+      }
+     },
+     {
       "say": "Strike, Carry and Swell in Sound (press 2) set how each note starts. Carry holds a note while its pitch stays the same, so a steady stretch becomes one long tone; Swell lets each note rise.",
       "at": "sound"
      },
@@ -840,6 +933,37 @@
       "at": "map"
      },
      {
+      "say": "Pace, at the foot of Transform (press 1), bends the calendar: 2 makes each step twice as long, 0.5 half as long. The pace line under the ruler and the words show where the take leaves the calendar. Try it draws a pace that slows the freeze-up, moves on through deep winter and slows again for the break-up; Undo takes it back.",
+      "at": "pace",
+      "try": {
+       "label": "Draw a pace",
+       "ops": [
+        {
+         "op": "add",
+         "path": "/clock/pace",
+         "value": {
+          "drawn": {
+           "points": [
+            [
+             "2025-12-01",
+             2
+            ],
+            [
+             "2026-02-01",
+             0.75
+            ],
+            [
+             "2026-04-15",
+             1.5
+            ]
+           ]
+          }
+         }
+        }
+       ]
+      }
+     },
+     {
       "say": "Strike, Carry and Swell in Sound (press 2) set how each note starts. Carry holds a note while its pitch stays the same, so a steady stretch becomes one long tone; Swell lets each note rise.",
       "at": "sound"
      },
@@ -964,6 +1088,37 @@
      {
       "say": "The Map tab places the river gauge near Ferry, Washington, the Midway climate station and the well, all within about 3.5 km of each other across the border.",
       "at": "map"
+     },
+     {
+      "say": "Pace, at the foot of Transform (press 1), bends the calendar: 2 makes each step twice as long, 0.5 half as long. The pace line under the ruler and the words show where the take leaves the calendar. Try it draws a pace that keeps the calendar while the weather plays, then slows the last years, where only the river, the well and the drums are left; Undo takes it back.",
+      "at": "pace",
+      "try": {
+       "label": "Draw a pace",
+       "ops": [
+        {
+         "op": "add",
+         "path": "/clock/pace",
+         "value": {
+          "drawn": {
+           "points": [
+            [
+             "2018-04",
+             1
+            ],
+            [
+             "2023-06",
+             1
+            ],
+            [
+             "2024-06",
+             1.5
+            ]
+           ]
+          }
+         }
+        }
+       ]
+      }
      },
      {
       "say": "Strike, Carry and Swell in Sound (press 2) set how each note starts. Carry holds a note while its pitch stays the same, so a steady stretch becomes one long tone; Swell lets each note rise.",
@@ -1123,6 +1278,10 @@
      {
       "say": "The catalogue lists the forecast's other variables under its source: open the list and add one as a layer.",
       "at": "layers"
+     },
+     {
+      "say": "Pace, at the foot of Transform (press 1), bends the calendar: 2 makes each six-hour bar twice as long, 0.5 half as long. Bind it to a layer, or draw it point by point; the pace line under the ruler shows where the take leaves the clock.",
+      "at": "pace"
      },
      {
       "say": "Strike, Carry and Swell in Sound (press 2) set how each note starts. Carry holds a note while its pitch stays the same, so a steady stretch becomes one long tone; Swell lets each note rise.",

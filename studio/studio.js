@@ -399,9 +399,12 @@ window.__studio = {
   // The WAV, and how far its level is from one whole render in any 8 s (dB), and how far a sample lies outside its neighbours there (a start may round to the next sample).
   wav: async (sr = 48000) => {
     const w = await wavBytes(() => false, sr), h = new DataView(w.bytes.buffer), at = h.getUint32(16, true) === 16 && h.getUint8(36) === 76 ? 44 + h.getUint32(40, true) : 36, n = (w.bytes.length - at - 8) / 4;
-    const all = await renderOffline(S.SCORE, S.ASSETS, S.RENDER, sr, LEVEL.makeup), N = [0, 1].map((c) => all.getChannelData(c)); let off = 0, apart = 0, pk = 0; const where = [];
-    for (let a = 0; a < Math.floor(S.SCORE.duration * sr); a += 8 * sr) { let p = 0, q = 0; for (let i = a; i < Math.min(a + 8 * sr, S.SCORE.duration * sr); i++) for (const c of [0, 1]) { const x = h.getInt16(at + 8 + i * 4 + c * 2, true) / 32767, y = N[c][i]; p += x * x; q += y * y; const u = N[c][i - 1] ?? y, v = N[c][i + 1] ?? y, d = Math.max(0, Math.min(u, y, v) - x, x - Math.max(u, y, v)); if (d > 0.01 && where.length < 40) where.push([i / sr, x, y]); apart = Math.max(apart, d); pk = Math.max(pk, Math.abs(x)); } if (q > 1e-4) off = Math.max(off, Math.abs(10 * Math.log10(p / q))); }
-    return { name: w.name, seconds: n / sr, duration: S.SCORE.duration, off, apart, where, peak: pk, info: new TextDecoder().decode(w.bytes.subarray(0, at)) };
+    // A window is compared when the WAV or the page averages above -60 dBFS: in a near-silent one (a
+    // breathing bed at rest), 16-bit rounding alone moves the level by tenths of a dB. One silent side
+    // of a sounding window counts as 999 dB off.
+    const all = await renderOffline(S.SCORE, S.ASSETS, S.RENDER, sr, LEVEL.makeup), N = [0, 1].map((c) => all.getChannelData(c)); let off = 0, offAt = null, compared = 0, apart = 0, pk = 0; const where = [];
+    for (let a = 0; a < Math.floor(S.SCORE.duration * sr); a += 8 * sr) { let p = 0, q = 0, m = 0; for (let i = a; i < Math.min(a + 8 * sr, S.SCORE.duration * sr); i++) for (const c of [0, 1]) { const x = h.getInt16(at + 8 + i * 4 + c * 2, true) / 32767, y = N[c][i]; p += x * x; q += y * y; m++; const u = N[c][i - 1] ?? y, v = N[c][i + 1] ?? y, d = Math.max(0, Math.min(u, y, v) - x, x - Math.max(u, y, v)); if (d > 0.01 && where.length < 40) where.push([i / sr, x, y]); apart = Math.max(apart, d); pk = Math.max(pk, Math.abs(x)); } if (m && Math.max(p, q) / m > 1e-6) { compared++; const d = p > 0 && q > 0 ? Math.abs(10 * Math.log10(p / q)) : 999; if (d > off) { off = d; offAt = [a / sr, 10 * Math.log10(Math.max(p, q) / m)]; } } }
+    return { name: w.name, seconds: n / sr, duration: S.SCORE.duration, off, offAt, compared, apart, where, peak: pk, info: new TextDecoder().decode(w.bytes.subarray(0, at)) };
   },
   roll: () => rollHtml(), fileName: (d) => takeFileName(d ? new Date(d) : undefined),
   blind: (on) => { if (blind() !== on) $("hide").click(); return blind(); },

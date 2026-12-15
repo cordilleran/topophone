@@ -173,8 +173,12 @@ export class Deck {
 // is cached (drum, tuning to a quarter semitone, decay to a 24th of an octave; 256 at most, oldest
 // dropped). Noise is seeded from the hit's own key, so a buffer is the same every time it is made
 // and no random number is drawn at play time.
-const KIT_TRIM_DB = { kick: 0, snare: 1, hat: 13, block: 0, shaker: 3 };
+// The kick is a low sine that small speakers (a phone, earbuds, a car door) barely play, so at the
+// same RMS it sounded far under the rest: it is driven for harmonics above 100 Hz, has a
+// short beater click, and is trimmed 3 dB up, which brings it level with the snare above 120 Hz.
+const KIT_TRIM_DB = { kick: 3, snare: 1, hat: 13, block: 0, shaker: 3 };
 const KIT_CACHE = 256;
+const KICK_NORM = 1 / Math.tanh(2.5);
 function seeded(seed) { let s = seed >>> 0 || 1; return () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 function hashKey(s) { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193); return h >>> 0; }
 export function drumHit(kind, tune, decay, sr, r) {
@@ -186,7 +190,7 @@ export function drumHit(kind, tune, decay, sr, r) {
   for (let i = 0; i < len; i++) {
     const t = i / sr, atk = Math.min(1, t / (kind === "shaker" ? 0.015 : 0.001));
     let y;
-    if (kind === "kick") { ph += (2 * Math.PI * 52 * tune * (1 + 2.5 * Math.exp(-t / 0.03))) / sr; y = Math.sin(ph) * Math.exp(-t / decay); }
+    if (kind === "kick") { ph += (2 * Math.PI * 52 * tune * (1 + 2.5 * Math.exp(-t / 0.03))) / sr; y = Math.tanh(2.5 * Math.sin(ph) * Math.exp(-t / decay)) * KICK_NORM + (t < 0.06 ? 0.3 * hpA(noise()) * Math.exp(-t / 0.004) : 0); }
     else if (kind === "snare") y = 0.55 * Math.sin(2 * Math.PI * 190 * tune * t) * Math.exp(-t / Math.min(decay, 0.08)) + 0.8 * hpA(noise()) * Math.exp(-t / decay);
     else if (kind === "hat") y = hpB(hpA(noise())) * Math.exp(-t / (0.5 * decay));
     else if (kind === "block") { const e = Math.exp(-t / (0.4 * decay)); y = (Math.sin(2 * Math.PI * 820 * tune * t) + 0.45 * Math.sin(2 * Math.PI * 820 * 2.7 * tune * t)) * e; }

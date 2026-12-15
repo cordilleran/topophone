@@ -146,7 +146,7 @@ export async function holdTake(name) {
   if (S.ASSETS && S.PLAYER?.playing) measureLevel().catch((e) => diag.errors.push(`level: ${e.message}`));
 }
 
-export const GUIDE = new Guide({ box: $("guide"), say, take: () => S.TAKE, apply: (ops, label) => edit(ops, label),
+export const GUIDE = new Guide({ box: $("guide"), say, take: () => S.TAKE, apply: (ops, label) => edit(ops, label), label: (n) => [...$("take").options].find((o) => o.value === n)?.textContent,
   opened: (on, user) => { $("guidebtn").setAttribute("aria-expanded", String(on)); if (!on && user) $("guidebtn").focus(); } });
 // A take from outside (a file or a draft): checked, then set under `name` in the session.
 export async function checkPlan(plan, name) {
