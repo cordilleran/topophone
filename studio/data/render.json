@@ -254,6 +254,42 @@
     "gain": 0.8,
     "send": 0.3,
     "release": 0.4
+   },
+   "supersaw": {
+    "instrument": "synth:supersaw",
+    "gain": 0.35,
+    "send": 0.3,
+    "release": 0.25
+   },
+   "acid": {
+    "instrument": "synth:acid",
+    "gain": 0.4,
+    "send": 0.15,
+    "release": 0.08
+   },
+   "chip": {
+    "instrument": "synth:chip",
+    "gain": 0.35,
+    "send": 0.15,
+    "release": 0.04
+   },
+   "fmbass": {
+    "instrument": "synth:fmbass",
+    "gain": 0.45,
+    "send": 0.15,
+    "release": 0.1
+   },
+   "choir": {
+    "instrument": "synth:choir",
+    "gain": 0.4,
+    "send": 0.4,
+    "release": 0.45
+   },
+   "kalimba": {
+    "instrument": "synth:kalimba",
+    "gain": 0.55,
+    "send": 0.25,
+    "release": 0.1
    }
   },
   "reverb": {
