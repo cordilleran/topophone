@@ -31,7 +31,8 @@ TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]
 axe = Axe(); out = {}
 with sync_playwright() as p:
     for name in ("chromium", "firefox"):
-        br = getattr(p, name).launch(**({"executable_path": EXE[name]} if EXE[name] else {}))
+        br = getattr(p, name).launch(**({"executable_path": EXE[name]} if EXE[name] else {}),   # muted: checks never play aloud
+                                     **({"args": ["--mute-audio"]} if name == "chromium" else {"firefox_user_prefs": {"media.volume_scale": "0.0"}}))
         for pk in PACKS:
             for st, act in STATES:
                 if pk != "granby" and st not in ("default", "values-hidden"): continue
@@ -56,7 +57,7 @@ with sync_playwright() as p:
         br.close()
 srv.shutdown()
 Path(outp).parent.mkdir(parents=True, exist_ok=True)
-Path(outp).write_text(json.dumps(out, indent=1))
+Path(outp).write_text(json.dumps(out, indent=1), encoding="utf-8")
 bad = sum(len(v) for v in out.values())
 print(f"axe: {len(out)} runs, {sum(1 for v in out.values() if not v)} with no violation")
 sys.exit(1 if bad else 0)

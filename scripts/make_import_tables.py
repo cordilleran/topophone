@@ -17,9 +17,9 @@ LIC = "Invented Licence 1.0"
 
 
 def case(name, rows, answers, expect, sep=","):
-    (OUT / f"{name}.table").write_text("\n".join(sep.join(r) for r in rows) + "\n")
-    (OUT / f"{name}.answers.json").write_text(json.dumps(answers, indent=1) + "\n")
-    (OUT / f"{name}.expect.json").write_text(json.dumps(expect, indent=1) + "\n")
+    (OUT / f"{name}.table").write_text("\n".join(sep.join(r) for r in rows) + "\n", encoding="utf-8")
+    (OUT / f"{name}.answers.json").write_text(json.dumps(answers, indent=1) + "\n", encoding="utf-8")
+    (OUT / f"{name}.expect.json").write_text(json.dumps(expect, indent=1) + "\n", encoding="utf-8")
 
 
 def days(a, b):

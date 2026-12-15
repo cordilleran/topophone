@@ -12,6 +12,22 @@
     {
       "id": "daylight",
       "path": "../okanagan_daylength_2010_2024.json"
+    },
+    {
+      "id": "okanagan_pillows",
+      "path": "../okanagan_pillows_2010_2024.json"
+    },
+    {
+      "id": "okanagan_era5land_snow",
+      "path": "../okanagan_era5land_snow_2010_2024.json"
+    },
+    {
+      "id": "okanagan_wells",
+      "path": "../okanagan_wells_2010_2024.json"
+    },
+    {
+      "id": "okanagan_gpp",
+      "path": "../okanagan_gpp_2010_2024.json"
     }
   ],
   "commands": [

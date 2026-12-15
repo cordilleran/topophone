@@ -24,6 +24,7 @@ use sg_score::pieces::{daily_series, snow_course as sc};
 use sg_score::take::shape as take_shape;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
+use std::rc::Rc;
 
 /// What an agent is told while values are hidden.
 pub const PAUSED: &str =
@@ -47,7 +48,7 @@ pub struct Session {
     seq: u64,
     disclosure: Disclosure,
     /// Built scores by plan name, dropped on any change (scores are derived, never saved).
-    cache: RefCell<BTreeMap<String, Score>>,
+    cache: RefCell<BTreeMap<String, Rc<Score>>>,
 }
 
 /// The fill value of a variable, compared as the array holds it: an f32 variable's fill is read
@@ -605,6 +606,16 @@ impl Session {
             ));
         }
         let (new, inverse) = patch::apply(&doc, &ops)?;
+        // The parts 0.4 added inside open parts (a pace, a fade, brightness, a bass, a region's
+        // octave, events within a step, timing, a voice's own turn, where hits are read) stay closed to an agent until they are reviewed,
+        // whatever op reaches them.
+        if by == By::Agent && new_parts(&doc) != new_parts(&new) {
+            return Err(Error::new(
+                "denied",
+                "ops",
+                "an agent does not yet edit a pace, a fade, brightness, a bass, a region's octave, events within a step, timing (jitter), a voice's own turn or where hits are read",
+            ));
+        }
         self.put_take(name, new)?;
         let log = self.project.takes.entry(name.to_string()).or_default();
         log.rev += 1;
@@ -696,14 +707,27 @@ impl Session {
     /// the next change.
     pub fn score(&self, plan: &str) -> Result<Score, Error> {
         self.gate("score.build", &json!({ "plan": plan }))?;
-        self.score_cached(plan)
+        self.score_cached(plan).map(|s| Score::clone(&s))
     }
 
-    fn score_cached(&self, plan: &str) -> Result<Score, Error> {
+    /// A take's score with its made parts left out (Data only), for the page's transport to hold.
+    pub fn plain_score(&self, plan: &str) -> Result<Score, Error> {
+        self.gate("score.build", &json!({ "plan": plan, "plain": true }))?;
+        let Some(Plan::Take(t)) = self.project.plans.get(plan) else {
+            return Err(not_found("plan", &format!("take {plan}")));
+        };
+        let (t, _) = self.plain_take(t)?;
+        let sc = sg_score::take::compile(&t, self.take_parts(&t)?)?;
+        finite_score(&sc)?;
+        Ok(sc)
+    }
+
+    /// Shared, not copied: a roll asks for every bar's words, and a long take's score is large.
+    fn score_cached(&self, plan: &str) -> Result<Rc<Score>, Error> {
         if let Some(s) = self.cache.borrow().get(plan) {
             return Ok(s.clone());
         }
-        let s = self.build_score(plan)?;
+        let s = Rc::new(self.build_score(plan)?);
         finite_score(&s)?;
         self.cache.borrow_mut().insert(plan.into(), s.clone());
         Ok(s)
@@ -729,6 +753,24 @@ impl Session {
             ),
             Plan::Take(t) => sg_score::take::compile(t, self.take_parts(t)?),
         }
+    }
+
+    /// A take with its made parts left out (Data only), and the list of them.
+    fn plain_take(
+        &self,
+        t: &sg_core::take::Take,
+    ) -> Result<(sg_core::take::Take, Vec<Value>), Error> {
+        let made: std::collections::BTreeSet<String> = self
+            .project
+            .sources
+            .values()
+            .filter(|d| crate::made::is_made(d))
+            .map(|d| d.id.clone())
+            .collect();
+        let doc = serde_json::to_value(t).map_err(|e| Error::invalid("take", e.to_string()))?;
+        let (plain, parts) = crate::made::plain(&doc, &made)?;
+        let t = body("take", &plain)?;
+        Ok((t, parts))
     }
 
     /// A take's shaper parts, read from the attached sources.
@@ -1050,7 +1092,7 @@ impl Session {
 
     fn grid(&self, data: &DataRef) -> Result<Grid, Error> {
         match data {
-            DataRef::Score { plan } => Ok(Grid::from_score(&self.score_cached(plan)?)),
+            DataRef::Score { plan } => Ok(Grid::from_score(&*self.score_cached(plan)?)),
             DataRef::Source { source, variable } => Ok(self.profile_grid(source, variable)?.0),
         }
     }
@@ -1223,6 +1265,21 @@ impl Session {
                 };
                 ser(&json!({"mode": self.disclosure}))
             }
+            "source.make" => {
+                let recipe = params.get("recipe").cloned().unwrap_or(Value::Null);
+                let r: crate::made::Recipe = body("recipe", &recipe)?;
+                let (like, la) = self.arrays(&r.like)?;
+                if crate::made::is_made(like) {
+                    return Err(Error::invalid(
+                        "recipe.like",
+                        "a made series takes its time axis from a data source, not a made one",
+                    ));
+                }
+                let (desc, arrays) = crate::made::make(&r, &recipe, like, la)?;
+                let desc = serde_json::to_value(&desc)
+                    .map_err(|e| Error::invalid("recipe", e.to_string()))?;
+                self.add_source(&json!({ "source": desc }), arrays)
+            }
             "source.remove" => {
                 let sid = s(params, "id");
                 if !self.project.sources.contains_key(sid) {
@@ -1360,10 +1417,22 @@ impl Session {
                     .get(n)
                     .ok_or_else(|| not_found("name", &format!("plan {n}")))?)
             }
+            "score.build" if params.get("plain").and_then(Value::as_bool) == Some(true) => {
+                let sc = self.plain_score(s(params, "plan"))?;
+                Ok(json!({"score": ser(&sc)?, "plain": true}))
+            }
+            "take.made" => {
+                let name = s(params, "take");
+                let Some(Plan::Take(t)) = self.project.plans.get(name) else {
+                    return Err(not_found("take", &format!("take {name}")));
+                };
+                let (_, parts) = self.plain_take(t)?;
+                Ok(json!({"take": name, "made": parts}))
+            }
             "score.build" => {
                 let sc = self.score_cached(s(params, "plan"))?;
                 let cast = sg_score::cast::check(&sc);
-                let mut out = json!({"score": ser(&sc)?, "cast_check": ser(&cast)?});
+                let mut out = json!({"score": ser(&*sc)?, "cast_check": ser(&cast)?});
                 // A take with measures says where they fall: its steps in a measure, and how many
                 // of the table's steps come before the first one played.
                 if let Some(Plan::Take(t)) = self.project.plans.get(s(params, "plan")) {
@@ -1589,6 +1658,27 @@ impl Session {
                     json!({"take": name, "field": s(params, "field"), "labels": labels, "rows": rows}),
                 )
             }
+            "field.describe" => {
+                let name = s(params, "take");
+                let Some(Plan::Take(t)) = self.project.plans.get(name) else {
+                    return Err(not_found("take", &format!("take {name}")));
+                };
+                let doc =
+                    serde_json::to_value(t).map_err(|e| Error::invalid("take", e.to_string()))?;
+                let d = crate::describe::Describe {
+                    take: &doc,
+                    sources: &self.project.sources,
+                };
+                let shown = self.disclosure != Disclosure::Blind;
+                let fields: Vec<Value> = match params.get("fields").and_then(Value::as_array) {
+                    Some(list) => list
+                        .iter()
+                        .map(|f| d.all(f.get("field").and_then(Value::as_str).unwrap_or(""), shown))
+                        .collect(),
+                    None => vec![d.all(s(params, "field"), shown)],
+                };
+                Ok(json!({"take": name, "fields": fields}))
+            }
             "score.events" => {
                 let sc = self.score_cached(s(params, "plan"))?;
                 let (t0, t1) = (
@@ -1703,4 +1793,81 @@ fn coverage(d: &SourceDescriptor, a: &Arrays) -> Value {
         out.insert(name.clone(), val);
     }
     Value::Object(out)
+}
+
+/// The 0.4 parts inside a take's open parts, each with where it is and what it sits on (a
+/// track's kind of emitter, a region's span), gathered so an agent's edit can be checked to
+/// leave them as they were: a part moved to another track or span by a change of id or edges is
+/// a change. Only parts set to something other than their default count, so adding or moving a
+/// track that has none is not a change.
+fn new_parts(doc: &Value) -> Vec<(String, Value)> {
+    let mut out = Vec::new();
+    // Unset, false (a bass) and 0 (an octave) are the defaults; a bass offset of 0 is a choice.
+    let set = |v: Option<&Value>| -> Option<Value> {
+        v.filter(|v| !matches!(v, Value::Null | Value::Bool(false)))
+            .cloned()
+    };
+    if let Some(v) = set(doc.pointer("/clock/pace")) {
+        out.push(("pace".into(), v));
+    }
+    for (k, list) in ["/harmony/progression", "/harmony/changes/modes"]
+        .iter()
+        .enumerate()
+    {
+        for c in doc
+            .pointer(list)
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            if let Some(v) = set(c.get("bass_offset")) {
+                let at = json!([c.get("id"), c.get("from"), c.get("root_offset")]);
+                out.push((format!("{k}:bass:{at}"), v));
+            }
+        }
+    }
+    for tr in doc
+        .get("tracks")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
+        let id = tr.get("id").and_then(Value::as_str).unwrap_or("");
+        let kind = tr.pointer("/emitter/type").cloned().unwrap_or(Value::Null);
+        for q in [
+            "/strip/fade",
+            "/strip/bright",
+            "/emitter/bass",
+            "/emitter/within",
+            "/emitter/rotate_by",
+            "/emitter/hits_read",
+            "/sampler/by/spread/rotate_by",
+            "/sampler/by/spread/hits_read",
+            "/jitter",
+        ] {
+            // An empty turn list and reading hits at the measure are the defaults.
+            let v = set(tr.pointer(q)).filter(|v| {
+                !(v.as_object().is_some_and(|o| o.is_empty()) || v.as_str() == Some("measure"))
+            });
+            if let Some(v) = v {
+                out.push((format!("{id}{q}"), json!([kind, v])));
+            }
+        }
+        for r in tr
+            .get("regions")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            if let Some(v) = set(r.get("octave")).filter(|v| v.as_f64() != Some(0.0)) {
+                let rid = r.get("id").and_then(Value::as_str).unwrap_or("");
+                out.push((
+                    format!("{id}/{rid}/octave"),
+                    json!([kind, r.get("from"), r.get("to"), v]),
+                ));
+            }
+        }
+    }
+    out.sort_by(|a, b| a.0.cmp(&b.0));
+    out
 }

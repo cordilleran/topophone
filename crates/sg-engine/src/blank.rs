@@ -7,8 +7,7 @@ use sg_core::cftime::{CivilDate, TimeAxis};
 use sg_core::source::SourceDescriptor;
 use std::collections::BTreeSet;
 
-/// The engine's limit on a take's steps (`take/shape.rs`).
-pub const MAX_STEPS: i64 = 2000;
+use sg_core::take::MAX_STEPS;
 /// A shaper names at most 16 sites and 16 fields, and a take at most 8 shapers (`take.rs`).
 const MAX_PER_SHAPER: usize = 16;
 const MAX_SHAPERS: usize = 8;
@@ -162,15 +161,15 @@ pub fn blank(sources: &[Opened<'_>], ask: &Ask) -> Result<Value, Error> {
         if f.is_empty() || dates.is_empty() {
             continue;
         }
-        // The median spacing, in days.
-        let mut gaps: Vec<f64> =
+        // The median spacing, in days: of an even count, the mean of the two middle gaps (it took
+        // the upper one).
+        let gaps: Vec<f64> =
             o.t.windows(2)
                 .map(|w| (w[1] - w[0]) * axis.unit_seconds / 86_400.0)
                 // A repeated or backward time is not a spacing (a zero gap made min_count huge).
                 .filter(|g| g.is_finite() && *g > 0.0)
                 .collect();
-        gaps.sort_by(f64::total_cmp);
-        let gap = gaps.get(gaps.len() / 2).copied().unwrap_or(1.0);
+        let gap = sg_timeseries::median(&gaps).unwrap_or(1.0);
         let (first, last) = (
             dates.iter().min_by_key(|c| day_number(c)).copied(),
             dates.iter().max_by_key(|c| day_number(c)).copied(),
@@ -326,7 +325,7 @@ pub fn blank(sources: &[Opened<'_>], ask: &Ask) -> Result<Value, Error> {
         shapers[0]["id"].as_str().unwrap_or_default(),
         shapers[0]["fields"][0]["id"].as_str().unwrap_or_default()
     );
-    let take = json!({"schema": "sg-take/3", "id": "blank", "title": "Blank take", "shapers": shapers,
+    let take = json!({"schema": sg_core::take::SCHEMA, "id": "blank", "title": "Blank take", "shapers": shapers,
         "clock": {"step_seconds": 0.25, "lead_in_seconds": 1.0},
         "harmony": {"root_midi": 48, "scale": [0, 2, 4, 7, 9]},
         "derive": [], "tracks": [], "bars": {"values": lead, "coverage": lead}});

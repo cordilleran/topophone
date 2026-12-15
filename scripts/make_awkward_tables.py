@@ -16,7 +16,7 @@ T = lambda s: {"text": s}  # noqa: E731
 
 def case(name, data: bytes, expect):
     (OUT / f"{name}.table").write_bytes(data)
-    (OUT / f"{name}.truth.json").write_text(json.dumps(expect, indent=1, ensure_ascii=False) + "\n")
+    (OUT / f"{name}.truth.json").write_text(json.dumps(expect, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
 def plain(rows, sep=",", eol="\n"):
@@ -49,7 +49,7 @@ case("comma_ambiguous", plain([["year", "flow", "rain"], ["2024", "1,500", "2.5"
       "notes": [], "questions": ["decimal mark, or does it separate thousands"], "date_forms": {"year": ["year"]}})
 # 4b. The same file once the person says "point" (the comma separates thousands): 1,500 is 1500
 # (a whole group of three only). Before 0.3 these stayed text, so that answer led to a refusal.
-(OUT / "comma_ambiguous.point.json").write_text(json.dumps({"decimal": "point", "cells": [[2024.0, 1500.0, 2.5], [2025.0, 1250.0, 3.0]]}) + "\n")
+(OUT / "comma_ambiguous.point.json").write_text(json.dumps({"decimal": "point", "cells": [[2024.0, 1500.0, 2.5], [2025.0, 1250.0, 3.0]]}) + "\n", encoding="utf-8")
 
 # 4c. Only three digits after every comma and no point anywhere: still asked (1,500 may be 1.5 or 1500).
 case("thousands_only", plain([["station", "flow"], ["A", "1,500"], ["B", "2,250"], ["C", "7"]], sep=";").encode(),

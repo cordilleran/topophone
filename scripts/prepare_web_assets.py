@@ -50,7 +50,7 @@ FADE, LOOP_AT = 0.25, 1.5  # seconds of crossfade; the loop runs from LOOP_AT to
 
 def piano_midi(stem):
     # Upright Piano files are numbered; MappingChart.txt gives each number's key (000 = 21).
-    mp = dict(ln.strip().split("=") for ln in (VSCO / "Keys/Upright Piano/MappingChart.txt").read_text().splitlines() if re.fullmatch(r"\d{3}=\d+", ln.strip()))
+    mp = dict(ln.strip().split("=") for ln in (VSCO / "Keys/Upright Piano/MappingChart.txt").read_text(encoding="utf-8").splitlines() if re.fullmatch(r"\d{3}=\d+", ln.strip()))
     return int(mp[stem.rsplit("_", 1)[1]])
 
 
@@ -192,5 +192,5 @@ for drum, (folder, keep, takes, target) in kit.items():
 ir = make_ir(3.2, bright=0.5)
 sf.write(out / "hall_ir.wav", (ir / np.abs(ir).max()).astype(np.float32), SR, subtype="PCM_16")
 manifest["ir"] = {"url": "samples/hall_ir.wav", "peak_normalised": True}
-(out / "manifest.json").write_text(json.dumps(manifest, indent=1))
+(out / "manifest.json").write_text(json.dumps(manifest, indent=1), encoding="utf-8")
 print({k: len(v) for k, v in manifest.items() if isinstance(v, list)}, sum(f.stat().st_size for f in out.iterdir()) // 1024, "KB")

@@ -274,10 +274,15 @@ fn read_grid(
                     ));
                 }
                 let (w, e) = (norm_lon(*west), norm_lon(*east));
+                // A box at least a full turn wide (-180 to 180) holds every longitude; folded,
+                // its two edges would meet as one column.
+                let whole = east - west >= 360.0;
                 let mut c = Vec::new();
                 for (i, y) in lats.iter().enumerate() {
                     for (j, x) in lons.iter().enumerate() {
-                        let inside = if w <= e {
+                        let inside = if whole {
+                            true
+                        } else if w <= e {
                             *x >= w && *x <= e
                         } else {
                             *x >= w || *x <= e
@@ -297,7 +302,9 @@ fn read_grid(
                 );
                 cells.push((c, *min_coverage, words));
                 let clat = (south + north) / 2.0;
-                let clon = if w <= e {
+                let clon = if whole {
+                    0.0
+                } else if w <= e {
                     (w + e) / 2.0
                 } else {
                     norm_lon((w + e + 360.0) / 2.0)
@@ -352,11 +359,7 @@ fn read_grid(
     } else {
         24.0
     };
-    let step_words = if gap < 23.0 {
-        format!("{gap:.0}-hourly")
-    } else {
-        "daily".into()
-    };
+    let step_words = grid_step_words(gap);
     Ok(Series {
         days: days[i0..i1].to_vec(),
         sites,
@@ -369,6 +372,24 @@ fn read_grid(
         notes: cells.into_iter().map(|c| c.2).collect(),
         step_words,
     })
+}
+
+/// A grid's time spacing in words, from the mean gap in hours: hourly steps, daily, or the number
+/// of days (it said "daily" for any spacing of a day or more, a weekly or monthly grid too).
+pub(crate) fn grid_step_words(gap_hours: f64) -> String {
+    if gap_hours < 23.0 {
+        format!("{gap_hours:.0}-hourly")
+    } else if gap_hours <= 25.0 {
+        "daily".into()
+    } else {
+        let days = gap_hours / 24.0;
+        let whole = days.round();
+        if (days - whole).abs() < 0.05 {
+            format!("{whole:.0}-day")
+        } else {
+            format!("about {whole:.0}-day")
+        }
+    }
 }
 
 fn read_source(
@@ -438,6 +459,8 @@ fn read_source(
             .attributes
             .iter()
             .filter(|(k, _)| {
+                // What described the input values, not the reduced ones: a range, a fill value,
+                // a packing or a cell method no longer hold after a statistic.
                 ![
                     "statistic",
                     "stamp",
@@ -446,6 +469,15 @@ fn read_source(
                     "inputs",
                     "fit",
                     "sign",
+                    "valid_min",
+                    "valid_max",
+                    "valid_range",
+                    "actual_range",
+                    "_FillValue",
+                    "missing_value",
+                    "scale_factor",
+                    "add_offset",
+                    "cell_methods",
                 ]
                 .contains(&k.as_str())
             })
@@ -505,6 +537,26 @@ pub fn reduce(recipe_path: &str) -> Result<(PathBuf, Value), String> {
     }
     let from = r.from.as_deref().map(parse_date).transpose()?;
     let to = r.to.as_deref().map(parse_date).transpose()?;
+    // A recipe may read a grid from anywhere, but writes only beside itself: no absolute
+    // output path, no "..".
+    {
+        let (k, p) = ("output.path", &r.output.path);
+        let q = Path::new(p);
+        if q.is_absolute()
+            || q.components().any(|c| {
+                matches!(
+                    c,
+                    std::path::Component::ParentDir
+                        | std::path::Component::Prefix(_)
+                        | std::path::Component::RootDir
+                )
+            })
+        {
+            return Err(format!(
+                "{k} {p:?}: a path beside the recipe, with no '..' and not from the root"
+            ));
+        }
+    }
     let input_path = base.join(&r.input.path);
     let input_hash =
         check::fnv64_file(&input_path).map_err(|e| format!("{}: {e}", input_path.display()))?;
@@ -628,12 +680,27 @@ pub fn reduce(recipe_path: &str) -> Result<(PathBuf, Value), String> {
             } else {
                 units.clone()
             };
+            if variables.contains_key(&vname) {
+                return Err(format!(
+                    "{vname} would be made twice: rename an input variable"
+                ));
+            }
             variables.insert(
                 vname.clone(),
                 json!({"dims": ["site", "time"], "dtype": "f64", "units": vunits, "attributes": a}),
             );
             arrays.insert(vname, Value::Array(vals));
         }
+    }
+    // The studio makes a count `<name>_n` for each variable: an output named so would clash.
+    if let Some(k) = variables.keys().find(|k| {
+        k.strip_suffix("_n")
+            .is_some_and(|base| variables.contains_key(base))
+    }) {
+        return Err(format!(
+            "{k} would clash with the count the studio makes for {}: rename an input variable",
+            k.trim_end_matches("_n")
+        ));
     }
     let mut about = r
         .output

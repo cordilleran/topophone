@@ -144,6 +144,25 @@ pub static COMMANDS: &[CommandSpec] = &[
         mutates: true,
     },
     CommandSpec {
+        id: "source.make",
+        summary: "Make a series by hand (typed points, eased between) or by one of the Brewer's seeded models (uniform, normal, skewed, bimodal, random_walk, seasonal, trend, spikes; 0 to 1), on another source's time axis. It is added as a source of its own, marked made; no data source is changed.",
+        params: &[p(
+            "recipe",
+            BODY,
+            true,
+            "{id, name?, like, time?, points: [[time, value]], ease?} or {id, name?, like, time?, model, seed}",
+        )],
+        effects: &[MutateProject, ReadSource],
+        mutates: true,
+    },
+    CommandSpec {
+        id: "take.made",
+        summary: "Every made part of a take: drawn faders and pace, faders bound to made series, made series and what reads them. Data only (score.build with plain) leaves these out.",
+        params: &[p("take", ID, true, "the take's plan name")],
+        effects: &[ReadProject],
+        mutates: false,
+    },
+    CommandSpec {
         id: "source.remove",
         summary: "Remove a source no plan or chart uses.",
         params: &[p("id", ID, true, "source id")],
@@ -315,6 +334,27 @@ pub static COMMANDS: &[CommandSpec] = &[
         mutates: false,
     },
     CommandSpec {
+        id: "field.describe",
+        summary: "What a field of a take means: its units, what a larger number means, how it was made and the statistic it holds, from the take's layers, derive steps and shapers and the sources' own descriptors. Allowed while values are hidden (the fit is then left out).",
+        params: &[
+            p("take", ID, true, "the take's plan name"),
+            p(
+                "field",
+                ID,
+                false,
+                "one field: a layer id, a derive id or <shaper>.<field>",
+            ),
+            p(
+                "fields",
+                Kind::List,
+                false,
+                "several fields at once, each {field}, in place of field",
+            ),
+        ],
+        effects: &[ReadProject, ReadSource],
+        mutates: false,
+    },
+    CommandSpec {
         id: "plan.lift",
         summary: "Write a piece plan as a take (take/1) under a new name; the piece plan stays.",
         params: &[
@@ -326,8 +366,16 @@ pub static COMMANDS: &[CommandSpec] = &[
     },
     CommandSpec {
         id: "score.build",
-        summary: "Build the plan's score (sg-score/3, or sg-score/5 for a take) and its cast check.",
-        params: &[p("plan", ID, true, "plan name")],
+        summary: "Build the plan's score (sg-score/3, or sg-score/5 for a take) and its cast check; with plain, a take's Data only score (its made parts left out, see take.made).",
+        params: &[
+            p("plan", ID, true, "plan name"),
+            p(
+                "plain",
+                Kind::Bool,
+                false,
+                "a take with its made parts left out (Data only)",
+            ),
+        ],
         effects: &[ReadProject, ReadSource],
         mutates: false,
     },

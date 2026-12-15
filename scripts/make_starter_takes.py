@@ -14,7 +14,7 @@ STRIP = {"level": 1.0, "mute": False, "solo": False}
 
 
 def load(name):
-    return json.loads((WEB / name).read_text())
+    return json.loads((WEB / name).read_text(encoding="utf-8"))
 
 
 def bind(field, rng, domain=(0.0, 1.0), flip=False, rnd=False):
@@ -179,7 +179,7 @@ def superior():
 def godbout():
     # A six-hour forecast step is one bar of 16 slots at 126 beats a minute. The counts (congas, log
     # drums, glockenspiel, pizzicato) are the song's own rules, from take_godbout_counts.json.
-    c = json.loads((DATA / "take_godbout_counts.json").read_text())
+    c = json.loads((DATA / "take_godbout_counts.json").read_text(encoding="utf-8"))
     keep = {"congas": "wind", "logs": "rain", "glock": "snow", "pizz": "wind_up"}
     tracks = []
     for t in c["tracks"]:
@@ -216,5 +216,5 @@ for name, t in [("godbout", godbout()), ("snow", snow()), ("granby", granby()), 
     body = json.dumps(t, indent=1, ensure_ascii=False) + "\n"
     fn = f"take_{name}.json" if name == "granby_drums" else f"take_{name}_starter.json"
     for d in (WEB, DATA):
-        (d / fn).write_text(body)
+        (d / fn).write_text(body, encoding="utf-8")
     print(f"{fn}: {len(t.get('layers', []))} layers, {len(t['tracks'])} tracks")

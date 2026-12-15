@@ -11,8 +11,8 @@ from datetime import date
 from pathlib import Path
 
 out, daily_p, regions_p = Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3])
-d = json.loads(daily_p.read_text())
-regions = json.loads(regions_p.read_text())
+d = json.loads(daily_p.read_text(encoding="utf-8"))
+regions = json.loads(regions_p.read_text(encoding="utf-8"))
 dates = d["dates"]
 n = len(dates)
 if n == 0 or not regions or len({r["id"] for r in regions}) != len(regions) or any(r["id"] == "lake" for r in regions):
@@ -51,7 +51,7 @@ src = {
     },
     "arrays": {"time": list(range(n)), **{k: [x for s in sites for x in col(s["id"], k)] for k in VARS}},
 }
-out.write_text(json.dumps(src, separators=(",", ":"), allow_nan=False))  # NaN or Infinity refused
+out.write_text(json.dumps(src, separators=(",", ":"), allow_nan=False), encoding="utf-8")  # NaN or Infinity refused
 for k in VARS:
     print(k, "non-null per site:", [sum(x is not None for x in col(s["id"], k)) for s in sites])
 print(f"wrote {out} ({n} days, {out.stat().st_size // 1024} KB)")

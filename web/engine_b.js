@@ -6,6 +6,7 @@
 // kind, plus engine B's declared differences. Unknown keys are refused, so a spec this engine
 // cannot honour never plays silently. Engine B stays an uncalibrated preview of engine A.
 import { DECK, Deck, Kit } from "./synth.js";
+import { pick, schedule } from "./loop_queue.js";
 
 const KIND_KEYS = new Set(["instrument", "gain", "send", "octave_offset", "lp", "release", "band_hz"]);
 // The drum bus: optional, 0.5 and dry when absent (the Brewer mixes drums dry, centred).
@@ -38,10 +39,30 @@ export function checkRender(r) {
 }
 
 export async function loadAssets(ctx, base = "", onFile = null) {
-  const get = async (url) => { const r = await fetch(base + url); if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`); return r; };
+  const get = async (url, init) => { const r = await fetch(base + url, init); if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`); return r; };
   const man = await (await get("samples/manifest.json")).json();
   let done = 0, total = 1; // the reverb, read last
-  const dec = async (url, n = 1) => { total += n; const b = await ctx.decodeAudioData(await (await get(url)).arrayBuffer()); onFile?.(++done, total); return b; };
+  // A sample that will not decode is fetched once more past the cache (a stored copy may be bad),
+  // and a second failure names the file and the context's rate, so a report says which decode failed.
+  // At most four decodes run at once: Firefox on Android refuses good files as "invalid content"
+  // when many decode together, so a failed one also waits and tries again on its own.
+  let busy = 0; const queue = [];
+  const slot = async (f) => {
+    if (busy >= 4) await new Promise((go) => queue.push(go));
+    busy++;
+    try { return await f(); } finally { busy--; queue.shift()?.(); }
+  };
+  const once = (url, init) => slot(async () => ctx.decodeAudioData(await (await get(url, init)).arrayBuffer()));
+  const dec = async (url, n = 1) => {
+    total += n;
+    let b;
+    try { b = await once(url); } catch (_) {
+      await new Promise((go) => setTimeout(go, 250));
+      try { b = await once(url, { cache: "reload" }); } catch (e) { throw new Error(`${url} at ${ctx.sampleRate} Hz: ${e?.message || e}`); }
+    }
+    onFile?.(++done, total);
+    return b;
+  };
   const zones = {}, loading = new Map();
   // The manifest's core kinds load now; any other sampled kind loads the first time a score
   // uses it (ensure), so the boot carries only what every take may need.
@@ -460,13 +481,15 @@ export function droneRuns(score) {
 // the new plan in the Session first): notes already scheduled ring on (at most the 0.3 s
 // look-ahead), held layers fade and restart from the new score. `setLoop(a, b)` plays the span
 // [a, b) in song seconds over and over; the wrap is scheduled ahead like any event, and the clock
-// (`now()`) follows it only when the audio reaches it.
+// (`now()`) follows it only when the audio reaches it. `queueLoop(Q)` plays Q after the loop
+// playing ends (loop_queue.js says when, and why not); `onLoop(N)` is called when a queued loop is heard.
 export class Player {
   constructor(graph, score, transport) {
     this.g = graph; this.tr = transport;
     this.load(score);
     this.playing = false; this.offset = 0; this.t0 = 0; this.timer = null; this.onEnd = null;
-    this.loop = null; this.clock = []; // pending clock changes: {at (audio s), t0}
+    this.loop = null; this.next = null; this.heard = null; this.onLoop = null;
+    this.clock = []; // pending clock changes: {at (audio s), t0, loop}
   }
   load(score) {
     // A note kind the render spec gives no voice is refused, never played as another kind.
@@ -478,7 +501,10 @@ export class Player {
   }
   t0Now() {
     const t = this.g.ctx.currentTime;
-    while (this.clock.length && this.clock[0].at <= t) { this.t0c = this.clock.shift().t0; this.wrapped = true; }
+    while (this.clock.length && this.clock[0].at <= t) {
+      const c = this.clock.shift(); this.t0c = c.t0; this.wrapped = true;
+      if (c.loop !== this.heard) { this.heard = c.loop; this.onLoop?.(c.loop); } // a queued loop is heard now
+    }
     return this.t0c;
   }
   // During the 80 ms pre-roll the clock would read before `from`; hold it at `from` instead.
@@ -504,25 +530,15 @@ export class Player {
     if (this.playing) this.stop();
     const ctx = this.g.ctx;
     if (this.loop && (from < this.loop.a || from >= this.loop.b)) from = this.loop.a;
-    this.offset = from; this.started = from; this.t0 = ctx.currentTime + 0.08 - from; this.t0c = this.t0; this.clock = []; this.wrapped = false;
+    this.offset = from; this.started = from; this.t0 = ctx.currentTime + 0.08 - from; this.t0c = this.t0; this.clock = []; this.wrapped = false; this.heard = this.loop;
     this.playing = true;
     this.resume(from);
     this.h = from;
+    // The look-ahead and the wrap are loop_queue.js's `schedule`, on this Player's t0, h, loop and next.
+    const hooks = { window: (a, b) => this.window(a, b), resume: (a) => this.resume(a),
+      wrap: (at, L, N) => { this.g.fadeHeld(at); this.clock.push({ at, t0: this.t0, loop: N }); } };
     const tick = () => {
-      let horizon = ctx.currentTime - this.t0 + 0.3;
-      while (horizon > this.h) {
-        const L = this.loop;
-        if (L && this.h < L.b && horizon >= L.b) {
-          this.window(this.h, L.b);
-          const at = this.t0 + L.b; // the audio time of the wrap
-          this.g.fadeHeld(at);
-          this.t0 += L.b - L.a; this.clock.push({ at, t0: this.t0 });
-          this.resume(L.a); this.h = L.a;
-          horizon = ctx.currentTime - this.t0 + 0.3;
-          continue;
-        }
-        this.window(this.h, horizon); this.h = horizon;
-      }
+      schedule(this, ctx.currentTime, hooks);
       if (!this.loop && ctx.currentTime - this.t0 > this.score.duration) { this.stop(0); this.onEnd?.(); }
     };
     this.tick = tick;
@@ -534,7 +550,13 @@ export class Player {
     if (!this.playing) return this.offset;
     // A loop shorter than the look-ahead has several wraps queued, each with its own held layers:
     // restart rather than fade only the last.
-    if (this.clock.length > 1) { this.start(this.now()); return this.offset; }
+    // The loop heard is the one to restart in; a queued loop already fixed at a pending wrap goes
+    // back in the queue (a newer pick, if any, stands).
+    if (this.clock.length > 1) {
+      const t = this.now(), fixed = this.clock.map((c) => c.loop).find((l) => l !== this.heard);
+      this.loop = this.heard; if (fixed && !this.next) this.next = { ...fixed, skip: 0 };
+      this.start(t); return this.offset;
+    }
     const ctx = this.g.ctx, cut = ctx.currentTime + 0.05;
     // With a loop wrap already scheduled, the new frame starts at the wrap, not before it; in the
     // pre-roll it starts where play started.
@@ -549,8 +571,17 @@ export class Player {
     while (this.ri < this.runs.length && this.runs[this.ri].t < this.h) { const r = this.runs[this.ri++]; this.g.droneRun(r, this.t0 + r.t); }
     return from;
   }
+  // A queued loop `Q` ({a, b} and anything the caller keeps on it) starts at the first wrap not yet
+  // scheduled. Returns loop_queue.js's `pick`: the caller cuts over itself on `set`, and words it.
+  queueLoop(Q) {
+    const now = this.now(); // first: it lets go of the wraps the audio has reached
+    const r = pick({ heard: this.playing ? this.heard : null, next: this.next, pending: this.playing ? this.clock.length : 0 }, Q, now);
+    if (r.kind !== "set" && r.kind !== "short") this.next = r.next;
+    return r;
+  }
+  // Cuts over now, and empties the queue.
   setLoop(a, b) {
-    this.loop = a != null && b > a ? { a, b } : null;
+    this.loop = a != null && b > a ? { a, b } : null; this.next = null; this.heard = this.loop;
     if (this.playing && this.loop) { const t = this.now(); if (t < this.loop.a || t >= this.loop.b || this.h >= this.loop.b || this.clock.length) this.start(Math.max(this.loop.a, Math.min(t, this.loop.b - 0.01))); }
   }
   stop(at = this.now()) { clearInterval(this.timer); this.timer = null; this.g.stopAll(); this.offset = at; this.playing = false; this.clock = []; }
@@ -634,6 +665,11 @@ export async function levelFrom(dry, render, hz, early = null) {
     const loud = rms.filter((x) => x > 1e-5).sort((x, y) => x - y);
     return { peak, r95: loud.length ? loud[Math.floor(0.95 * (loud.length - 1))] : 0 };
   };
+  return settleLevel(one, early);
+}
+// From a measure `one(makeup)` ({peak, r95} at that gain) to the make-up: the first answer, then
+// the checks at the output. The full and the sampled measure share it.
+async function settleLevel(one, early) {
   const m = await one(1);
   let makeup = m.r95 > 0 ? Math.max(0.05, Math.min(12, Math.min(0.2 / m.r95, 0.9 / Math.max(m.peak, 1e-6)))) : 1, passes = 1;
   early?.(makeup);
@@ -645,6 +681,90 @@ export async function levelFrom(dry, render, hz, early = null) {
     makeup = Math.max(0.05, (makeup * 0.9) / p);
   }
   return { makeup, rms95: m.r95, peak: m.peak, passes };
+}
+
+// A take longer than this has its level estimated from a sample of it; a shorter one is rendered whole.
+export const SAMPLED_OVER = 240;
+const SEG = 8, PRE = 4, LOUD = 6, SPREAD = 10, WIN = 0.4;
+// What a score is likely to sound like in each 0.4 s: the square root of the summed squared
+// strengths of what sounds then (a note for as long as it rings, up to 1.5 s, a drone run at its
+// level, a hit for 0.15 s). It ranks stretches of a take against each other; it is not a level.
+export function loudLook(score) {
+  const n = Math.ceil((score.duration + RING) / WIN), e = new Float64Array(n);
+  const add = (t0, t1, v) => { for (let k = Math.max(0, Math.floor(t0 / WIN)); k <= Math.min(n - 1, Math.floor(t1 / WIN)); k++) { const o = Math.min(t1, (k + 1) * WIN) - Math.max(t0, k * WIN); if (o > 0) e[k] += (v * o) / WIN; } };
+  for (const x of score.notes) { const a = x.vel * (x.gain ?? 1); add(x.t, x.t + Math.min(Math.max(x.dur, 0.15), 1.5), a * a); }
+  for (const r of droneRuns(score)) for (const p of r.path) add(p.t, p.t + p.dur, p.level * p.level);
+  for (const h of score.hits || []) add(h.t, h.t + 0.15, h.amp * h.amp);
+  return Array.from(e, Math.sqrt);
+}
+// The stretches (SEG s each) a sampled measure renders: the loudest-looking ones, then others at
+// ranks that crowd toward the loud end, each with how many stretches it stands for.
+export function levelStretches(score, loud = LOUD, spread = SPREAD) {
+  const look = loudLook(score), per = Math.round(SEG / WIN), n = Math.ceil(score.duration / SEG), energy = [];
+  for (let k = 0; k < n; k++) { let e = 0; for (let i = k * per; i < (k + 1) * per; i++) e += (look[i] || 0) ** 2; energy.push(e / per); }
+  const rank = energy.map((e, k) => [e, k]).sort((x, y) => y[0] - x[0]).map((x) => x[1]).filter((k) => energy[k] > 0);
+  if (rank.length <= loud + spread) return rank.map((k) => ({ a: k * SEG, w: 1 })).sort((x, y) => x.a - y.a);
+  const at = new Set([...Array(loud).keys()]);
+  // The spread picks: ranks after the loud ones at squared steps, so the dense end is sampled more.
+  for (let j = 1; j <= spread; j++) at.add(Math.min(rank.length - 1, loud + Math.round((rank.length - loud) * ((j - 0.5) / spread) ** 2)));
+  const picks = [...at].sort((x, y) => x - y), w = picks.map(() => 0);
+  // Each stretch stands in for its own rank's nearest pick.
+  for (let r = 0; r < rank.length; r++) { let b = 0; for (let j = 1; j < picks.length; j++) if (Math.abs(picks[j] - r) < Math.abs(picks[b] - r)) b = j; w[b]++; }
+  return picks.map((r, j) => ({ a: rank[r] * SEG, w: w[j] })).sort((x, y) => x.a - y.a);
+}
+// A piece of a score: what sounds from `a0` to `b`, moved to start at 0. A note held from before
+// starts at 0 with what is left of it.
+function scoreSlice(score, a0, b) {
+  const tail = 2, cut = (x, ring) => {
+    if (x.t >= b || x.t + x.dur + ring <= a0) return null;
+    const t = Math.max(x.t, a0); return { ...x, t: t - a0, dur: Math.max(0.01, Math.min(x.t + x.dur, b) - t) };
+  };
+  const pick = (v, ring) => (v || []).map((x) => cut(x, ring)).filter(Boolean);
+  return {
+    ...score, duration: b - a0, bars: [], notes: pick(score.notes, tail), drone: pick(score.drone, 0), texture: pick(score.texture, 0),
+    hits: (score.hits || []).filter((h) => h.t < b && h.t + 1 > a0).map((h) => ({ ...h, t: Math.max(0, h.t - a0) })),
+  };
+}
+// The take's level from a sample of it, as levelFrom gives it from the whole: each chosen stretch is
+// rendered with PRE s before it (so what rings into it is there), the stretches are laid end to end
+// and put through the compressor once, and the 95th percentile of 0.4 s is taken over the stretches
+// alone, each counted for the stretches it stands in for. The peak is the highest in the sample.
+export async function levelSampled(score, assets, render, hz, early = null, stop = null, onPart = null) {
+  const st = levelStretches(score);
+  if (!st.length) return { makeup: 1, rms95: 0, peak: 0, passes: 1, sampled: 0 };
+  const per = Math.round(WIN * hz), pieces = st.map((s) => ({ ...s, a0: Math.max(0, s.a - PRE) }));
+  const total = pieces.reduce((t, p) => t + Math.round((Math.min(score.duration, p.a + SEG) - p.a0) * hz), 0), dry = [new Float32Array(total), new Float32Array(total)], ranges = [];
+  let off = 0;
+  for (let i = 0; i < pieces.length; i++) {
+    if (stop?.()) return null;
+    const p = pieces[i], b = Math.min(score.duration, p.a + SEG), d = await renderDry(scoreSlice(score, p.a0, b), assets, render, hz, null, stop, SEG + PRE);
+    if (!d) return null;
+    const len = Math.round((b - p.a0) * hz), lead = Math.round((p.a - p.a0) * hz);
+    for (let c = 0; c < 2; c++) dry[c].set(d[c].subarray(0, len), off);
+    ranges.push({ from: off + lead, to: off + len, w: p.w });
+    off += len; onPart?.(i + 1, pieces.length);
+  }
+  const one = async (makeup) => {
+    const buf = await compressDry(dry, render, hz, makeup), ch = [buf.getChannelData(0), buf.getChannelData(1)], rms = [];
+    let peak = 0;
+    for (const r of ranges) for (let a = r.from; a + per <= r.to; a += per) {
+      let e = 0; for (const d of ch) for (let i = a; i < a + per; i++) { e += d[i] * d[i]; const x = Math.abs(d[i]); if (x > peak) peak = x; }
+      const v = Math.sqrt(e / (per * 2)); if (v > 1e-5) rms.push([v, r.w]);
+    }
+    rms.sort((x, y) => x[0] - y[0]);
+    // The weighted 95th percentile: with every weight 1 it is levelFrom's.
+    const all = rms.reduce((t, x) => t + x[1], 0), at = 0.95 * (all - 1);
+    let cum = 0, r95 = 0; for (const [v, w] of rms) { cum += w; r95 = v; if (cum > at) break; }
+    return { peak, r95 };
+  };
+  const m = await settleLevel(one, early);
+  return { ...m, sampled: st.length };
+}
+// The take's level, from the whole take when it is short and from a sample when it is long.
+export async function levelOfScore(score, assets, render, hz, early = null, stop = null, onPart = null) {
+  if (score.duration > SAMPLED_OVER) return levelSampled(score, assets, render, hz, early, stop, onPart);
+  const dry = await renderDry(score, assets, render, hz, onPart, stop);
+  return dry ? levelFrom(dry, render, hz, early) : null;
 }
 
 // The take as heard, as channels at `sampleRate`: the dry mix in parts, then the compressor and the

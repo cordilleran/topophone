@@ -287,3 +287,71 @@ fn a_folder_input_hashes_and_a_changed_byte_changes_it() {
         16
     );
 }
+
+#[test]
+fn reduce_drops_input_only_attributes_keeps_a_full_turn_box_whole_and_writes_beside_itself() {
+    // Attributes that described the input values do not follow a statistic.
+    let d = scratch("attrs");
+    let mut src: Value =
+        serde_json::from_str(&std::fs::read_to_string(fixtures().join("daily.src.json")).unwrap())
+            .unwrap();
+    let a = &mut src["descriptor"]["variables"]["level"]["attributes"];
+    a["valid_max"] = json!("9.0");
+    a["cell_methods"] = json!("time: mean");
+    a["_FillValue"] = json!("-999");
+    std::fs::write(d.join("in.json"), src.to_string()).unwrap();
+    let recipe = |out: &str, vars: Value| {
+        json!({"schema": "sg-recipe/1", "id": "attrs", "input": {"path": "in.json", "variables": vars}, "by": "week",
+               "stats": ["mean"], "output": {"id": "attrs", "path": out}})
+    };
+    let p = d.join("recipe.json");
+    std::fs::write(&p, recipe("out.json", json!(["level"])).to_string()).unwrap();
+    let (out, _) = reduce::reduce(&p.to_string_lossy()).unwrap();
+    let o: Value = serde_json::from_str(&std::fs::read_to_string(out).unwrap()).unwrap();
+    let v = &o["descriptor"]["variables"]["level_mean"]["attributes"];
+    for k in ["valid_max", "cell_methods", "_FillValue"] {
+        assert!(v.get(k).is_none(), "{k} kept: {v}");
+    }
+    assert!(v["long_name"].as_str().unwrap().contains("invented level"));
+    // A variable named twice would be made twice: refused.
+    std::fs::write(
+        &p,
+        recipe("out2.json", json!(["level", "level"])).to_string(),
+    )
+    .unwrap();
+    assert!(
+        reduce::reduce(&p.to_string_lossy())
+            .unwrap_err()
+            .contains("made twice")
+    );
+    // The output is written beside the recipe only.
+    for bad in ["../out.json", "/tmp/sgu-out.json"] {
+        std::fs::write(&p, recipe(bad, json!(["level"])).to_string()).unwrap();
+        let e = reduce::reduce(&p.to_string_lossy()).unwrap_err();
+        assert!(e.contains("beside the recipe"), "{bad}: {e}");
+    }
+    // A box from -180 to 180 holds every cell, as a box just inside the turn does.
+    let cells = |west: f64, east: f64| {
+        let (o, _) = run(
+            "turn",
+            json!({"id": "turn", "input": {"path": "grid.nc", "variable": "tas"}, "by": "day", "stats": ["mean"],
+                   "places": [{"kind": "box", "id": "b", "name": "B", "south": -90.0, "north": 90.0, "west": west, "east": east}],
+                   "output": {"id": "turn", "path": "out.json", "licence": OPEN, "credit": "Invented Survey"}}),
+        )
+        .unwrap();
+        o["about"].as_str().unwrap().to_string()
+    };
+    let whole = cells(-180.0, 180.0);
+    assert_eq!(whole, cells(-179.99, 179.99));
+    // The fixture grid is 9 by 9.
+    assert!(whole.contains("mean of 81 cells"), "{whole}");
+}
+
+#[test]
+fn a_grids_step_words_follow_its_real_spacing() {
+    use crate::reduce::grid_step_words as w;
+    assert_eq!(w(6.0), "6-hourly");
+    assert_eq!(w(24.0), "daily");
+    assert_eq!(w(24.0 * 7.0), "7-day");
+    assert_eq!(w(24.0 * 30.4), "about 30-day");
+}

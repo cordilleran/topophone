@@ -1,7 +1,7 @@
 {
  "schema": "sg-sources-index/1",
  "file": "sg-sources.gpkg",
- "built": "2026-11-30T04:42:43Z",
+ "built": "2026-12-04T13:32:46Z",
  "sources": [
   {
    "id": "canswe",
@@ -308,9 +308,9 @@
      "variable": "discharge_flag",
      "units": "1",
      "long_name": "discharge_flag",
-     "n_values": 10958,
-     "n_gaps": 0,
-     "min": 0.0,
+     "n_values": 3239,
+     "n_gaps": 7719,
+     "min": 1.0,
      "max": 3.0
     },
     {
@@ -429,9 +429,9 @@
      "variable": "discharge_flag",
      "units": "1",
      "long_name": "discharge_flag",
-     "n_values": 16437,
-     "n_gaps": 0,
-     "min": 0.0,
+     "n_values": 206,
+     "n_gaps": 16231,
+     "min": 1.0,
      "max": 3.0
     },
     {
@@ -735,6 +735,931 @@
    ]
   },
   {
+   "id": "okanagan_pillows",
+   "title": "Okanagan plateau snow pillows, daily",
+   "kind": "snow pillows (measured)",
+   "provider": "BC Ministry of Environment automated snow pillows (Aquarius export SW.Daily)",
+   "licence": "Open Government Licence - British Columbia",
+   "citation": "BC Ministry of Environment and Parks, automated snow weather stations, daily snow water equivalent",
+   "about": "BC Ministry of Environment automated snow pillows, daily snow water equivalent, 2010-01-01 to 2024-12-31, from the BC ENV Aquarius data export (SW.Daily); Open Government Licence - British Columbia. Measured on the plateau above the valley. swe_flag 1 marks working data not yet approved. A day with no reading is a gap. Converted by scripts/covariates_to_source.py.",
+   "first_date": "2010-01-01",
+   "last_date": "2024-12-31",
+   "used_by": [
+    "okanagan"
+   ],
+   "page": {
+    "id": "okanagan_pillows",
+    "format": "sg-source-json/1",
+    "url": "data/okanagan_pillows_2010_2024.json"
+   },
+   "variables": [
+    {
+     "variable": "swe",
+     "units": "mm",
+     "long_name": "snow water equivalent on the pillow",
+     "n_values": 17884,
+     "n_gaps": 14990,
+     "min": -1.0,
+     "max": 834.0
+    },
+    {
+     "variable": "swe_flag",
+     "units": "1",
+     "long_name": "swe_flag",
+     "n_values": 15605,
+     "n_gaps": 17269,
+     "min": 1.0,
+     "max": 1.0
+    }
+   ],
+   "stations": [
+    {
+     "id": "2F05P",
+     "name": "Mission Creek pillow, 1780 m",
+     "lat": 49.94467004,
+     "lon": -118.9497,
+     "elevation_m": null,
+     "first_date": "2010-01-01",
+     "last_date": "2024-12-31",
+     "n_values": 9952,
+     "variables": [
+      "swe",
+      "swe_flag"
+     ]
+    },
+    {
+     "id": "2F18P",
+     "name": "Brenda Mine pillow, 1460 m",
+     "lat": 49.86236114,
+     "lon": -119.9821111,
+     "elevation_m": null,
+     "first_date": "2010-01-01",
+     "last_date": "2024-12-31",
+     "n_values": 8678,
+     "variables": [
+      "swe",
+      "swe_flag"
+     ]
+    },
+    {
+     "id": "2F08P",
+     "name": "Greyback Reservoir pillow, 1550 m",
+     "lat": 49.61634404,
+     "lon": -119.422678,
+     "elevation_m": null,
+     "first_date": "2016-08-19",
+     "last_date": "2024-12-31",
+     "n_values": 5530,
+     "variables": [
+      "swe",
+      "swe_flag"
+     ]
+    },
+    {
+     "id": "2F01AP",
+     "name": "Trout Creek West pillow, 1420 m",
+     "lat": 49.74017004,
+     "lon": -120.1891,
+     "elevation_m": null,
+     "first_date": "2017-10-10",
+     "last_date": "2024-12-31",
+     "n_values": 4818,
+     "variables": [
+      "swe",
+      "swe_flag"
+     ]
+    },
+    {
+     "id": "2F19P",
+     "name": "Oyama Lake pillow, 1360 m",
+     "lat": 50.11633004,
+     "lon": -119.279,
+     "elevation_m": null,
+     "first_date": "2020-08-27",
+     "last_date": "2024-12-31",
+     "n_values": 3176,
+     "variables": [
+      "swe",
+      "swe_flag"
+     ]
+    },
+    {
+     "id": "2F09P",
+     "name": "Whiterocks Mountain pillow, 1800 m",
+     "lat": 50.01669004,
+     "lon": -119.7461,
+     "elevation_m": null,
+     "first_date": "2022-07-14",
+     "last_date": "2024-12-31",
+     "n_values": 1335,
+     "variables": [
+      "swe",
+      "swe_flag"
+     ]
+    }
+   ],
+   "weave": [
+    {
+     "when": {
+      "clock": "daily_series"
+     },
+     "action": "add_shaper",
+     "shaper": {
+      "kind": "daily_series",
+      "source": "okanagan_pillows",
+      "time_variable": "time",
+      "min_valid": null,
+      "derive": []
+     },
+     "clock_keys": [
+      "year",
+      "start_month"
+     ],
+     "pick": {
+      "variable": "variable",
+      "stations": "gauges",
+      "usual": "usual"
+     },
+     "usual": [
+      [
+       "record_day",
+       "Usual: same day over the record",
+       "The median of each calendar day over the record's complete years"
+      ],
+      [
+       "year",
+       "Usual: this year's median",
+       "The median over the take's year"
+      ]
+     ],
+     "skip_variables_matching": "_flag$",
+     "lay": "value",
+     "label": "Add {variable} as a layer",
+     "why": "{variable} ({units}) for {a} to {b}, the take's year, one voice per station.",
+     "none": "No station has {variable} in this take's year ({a} to {b})."
+    }
+   ]
+  },
+  {
+   "id": "granby_pillow",
+   "title": "Grano Creek snow pillow, daily",
+   "kind": "snow pillow (measured)",
+   "provider": "BC Ministry of Environment automated snow pillows (Aquarius export SW.Daily)",
+   "licence": "Open Government Licence - British Columbia",
+   "citation": "BC Ministry of Environment and Parks, automated snow weather stations, daily snow water equivalent",
+   "about": "BC Ministry of Environment automated snow pillows, daily snow water equivalent, 2010-01-01 to 2024-12-31, from the BC ENV Aquarius data export (SW.Daily); Open Government Licence - British Columbia. Measured on the plateau above the valley. swe_flag 1 marks working data not yet approved. A day with no reading is a gap. Converted by scripts/covariates_to_source.py.",
+   "first_date": "2010-01-01",
+   "last_date": "2024-12-31",
+   "used_by": [
+    "granby",
+    "granby-snow"
+   ],
+   "page": {
+    "id": "granby_pillow",
+    "format": "sg-source-json/1",
+    "url": "data/granby_pillow_2010_2024.json"
+   },
+   "variables": [
+    {
+     "variable": "swe",
+     "units": "mm",
+     "long_name": "snow water equivalent on the pillow",
+     "n_values": 5478,
+     "n_gaps": 1,
+     "min": -1.0,
+     "max": 884.0
+    },
+    {
+     "variable": "swe_flag",
+     "units": "1",
+     "long_name": "swe_flag",
+     "n_values": 5021,
+     "n_gaps": 458,
+     "min": 1.0,
+     "max": 1.0
+    }
+   ],
+   "stations": [
+    {
+     "id": "2E07P",
+     "name": "Grano Creek pillow, 1870 m",
+     "lat": 49.55197004,
+     "lon": -118.6773,
+     "elevation_m": null,
+     "first_date": "2010-01-01",
+     "last_date": "2024-12-31",
+     "n_values": 10499,
+     "variables": [
+      "swe",
+      "swe_flag"
+     ]
+    }
+   ],
+   "weave": [
+    {
+     "when": {
+      "clock": "daily_series"
+     },
+     "action": "add_shaper",
+     "shaper": {
+      "kind": "daily_series",
+      "source": "granby_pillow",
+      "time_variable": "time",
+      "min_valid": null,
+      "derive": []
+     },
+     "clock_keys": [
+      "year",
+      "start_month"
+     ],
+     "pick": {
+      "variable": "variable",
+      "stations": "gauges",
+      "usual": "usual"
+     },
+     "usual": [
+      [
+       "record_day",
+       "Usual: same day over the record",
+       "The median of each calendar day over the record's complete years"
+      ],
+      [
+       "year",
+       "Usual: this year's median",
+       "The median over the take's year"
+      ]
+     ],
+     "skip_variables_matching": "_flag$",
+     "lay": "value",
+     "label": "Add {variable} as a layer",
+     "why": "{variable} ({units}) for {a} to {b}, the take's year, one voice per station.",
+     "none": "No station has {variable} in this take's year ({a} to {b})."
+    }
+   ]
+  },
+  {
+   "id": "okanagan_era5land_snow",
+   "title": "Snow depth over the Okanagan plateau pillows, ERA5-Land, modelled",
+   "kind": "modelled snow depth (reanalysis, not measured)",
+   "provider": "ERA5-Land via the Open-Meteo archive API",
+   "licence": "CC BY 4.0 (Copernicus Climate Change Service)",
+   "citation": "Munoz-Sabater, J. et al. (2021) ERA5-Land. ESSD 13, 4349-4383",
+   "about": "ERA5-Land reanalysis daily mean snow depth, 2010-01-01 to 2024-12-31, at the ERA5-Land cell over each plateau snow pillow, via the Open-Meteo archive API (Munoz-Sabater et al. 2021, ESSD 13, 4349-4383). Modelled, not measured: a land-model cell about 9 km across, not the pillow. Contains modified Copernicus Climate Change Service information; CC BY 4.0. Days the archive has not yet filled are gaps. Converted by scripts/covariates_to_source.py.",
+   "first_date": "2010-01-01",
+   "last_date": "2024-12-31",
+   "used_by": [
+    "okanagan"
+   ],
+   "page": {
+    "id": "okanagan_era5land_snow",
+    "format": "sg-source-json/1",
+    "url": "data/okanagan_era5land_snow_2010_2024.json"
+   },
+   "variables": [
+    {
+     "variable": "snow_depth",
+     "units": "m",
+     "long_name": "daily mean snow depth, ERA5-Land (modelled)",
+     "n_values": 32874,
+     "n_gaps": 0,
+     "min": 0.0,
+     "max": 1.51
+    }
+   ],
+   "stations": [
+    {
+     "id": "2F05P",
+     "name": "ERA5-Land cell at Mission Creek (49.90 N, 118.90 W)",
+     "lat": 49.90001,
+     "lon": -118.899994,
+     "elevation_m": null,
+     "first_date": "2010-01-01",
+     "last_date": "2024-12-31",
+     "n_values": 5479,
+     "variables": [
+      "snow_depth"
+     ]
+    },
+    {
+     "id": "2F18P",
+     "name": "ERA5-Land cell at Brenda Mine (49.90 N, 120.00 W)",
+     "lat": 49.90001,
+     "lon": -120.0,
+     "elevation_m": null,
+     "first_date": "2010-01-01",
+     "last_date": "2024-12-31",
+     "n_values": 5479,
+     "variables": [
+      "snow_depth"
+     ]
+    },
+    {
+     "id": "2F08P",
+     "name": "ERA5-Land cell at Greyback Reservoir (49.60 N, 119.40 W)",
+     "lat": 49.600006,
+     "lon": -119.399994,
+     "elevation_m": null,
+     "first_date": "2010-01-01",
+     "last_date": "2024-12-31",
+     "n_values": 5479,
+     "variables": [
+      "snow_depth"
+     ]
+    },
+    {
+     "id": "2F01AP",
+     "name": "ERA5-Land cell at Trout Creek West (49.70 N, 120.20 W)",
+     "lat": 49.699997,
+     "lon": -120.2,
+     "elevation_m": null,
+     "first_date": "2010-01-01",
+     "last_date": "2024-12-31",
+     "n_values": 5479,
+     "variables": [
+      "snow_depth"
+     ]
+    },
+    {
+     "id": "2F19P",
+     "name": "ERA5-Land cell at Oyama Lake (50.10 N, 119.30 W)",
+     "lat": 50.100006,
+     "lon": -119.3,
+     "elevation_m": null,
+     "first_date": "2010-01-01",
+     "last_date": "2024-12-31",
+     "n_values": 5479,
+     "variables": [
+      "snow_depth"
+     ]
+    },
+    {
+     "id": "2F09P",
+     "name": "ERA5-Land cell at Whiterocks Mountain (50.00 N, 119.80 W)",
+     "lat": 50.0,
+     "lon": -119.8,
+     "elevation_m": null,
+     "first_date": "2010-01-01",
+     "last_date": "2024-12-31",
+     "n_values": 5479,
+     "variables": [
+      "snow_depth"
+     ]
+    }
+   ],
+   "weave": [
+    {
+     "when": {
+      "clock": "daily_series"
+     },
+     "action": "add_shaper",
+     "shaper": {
+      "kind": "daily_series",
+      "source": "okanagan_era5land_snow",
+      "time_variable": "time",
+      "min_valid": null,
+      "derive": []
+     },
+     "clock_keys": [
+      "year",
+      "start_month"
+     ],
+     "pick": {
+      "variable": "variable",
+      "stations": "gauges",
+      "usual": "usual"
+     },
+     "usual": [
+      [
+       "record_day",
+       "Usual: same day over the record",
+       "The median of each calendar day over the record's complete years"
+      ],
+      [
+       "year",
+       "Usual: this year's median",
+       "The median over the take's year"
+      ]
+     ],
+     "skip_variables_matching": "_flag$",
+     "lay": "value",
+     "label": "Add {variable} as a layer",
+     "why": "{variable} ({units}) for {a} to {b}, the take's year, one voice per station.",
+     "none": "No station has {variable} in this take's year ({a} to {b})."
+    }
+   ]
+  },
+  {
+   "id": "granby_era5land_snow",
+   "title": "Snow depth over the Grano Creek pillow, ERA5-Land, modelled",
+   "kind": "modelled snow depth (reanalysis, not measured)",
+   "provider": "ERA5-Land via the Open-Meteo archive API",
+   "licence": "CC BY 4.0 (Copernicus Climate Change Service)",
+   "citation": "Munoz-Sabater, J. et al. (2021) ERA5-Land. ESSD 13, 4349-4383",
+   "about": "ERA5-Land reanalysis daily mean snow depth, 2010-01-01 to 2024-12-31, at the ERA5-Land cell over each plateau snow pillow, via the Open-Meteo archive API (Munoz-Sabater et al. 2021, ESSD 13, 4349-4383). Modelled, not measured: a land-model cell about 9 km across, not the pillow. Contains modified Copernicus Climate Change Service information; CC BY 4.0. Days the archive has not yet filled are gaps. Converted by scripts/covariates_to_source.py.",
+   "first_date": "2010-01-01",
+   "last_date": "2024-12-31",
+   "used_by": [
+    "granby",
+    "granby-snow"
+   ],
+   "page": {
+    "id": "granby_era5land_snow",
+    "format": "sg-source-json/1",
+    "url": "data/granby_era5land_snow_2010_2024.json"
+   },
+   "variables": [
+    {
+     "variable": "snow_depth",
+     "units": "m",
+     "long_name": "daily mean snow depth, ERA5-Land (modelled)",
+     "n_values": 5479,
+     "n_gaps": 0,
+     "min": 0.0,
+     "max": 1.65
+    }
+   ],
+   "stations": [
+    {
+     "id": "2E07P",
+     "name": "ERA5-Land cell at Grano Creek (49.60 N, 118.70 W)",
+     "lat": 49.600006,
+     "lon": -118.7,
+     "elevation_m": null,
+     "first_date": "2010-01-01",
+     "last_date": "2024-12-31",
+     "n_values": 5479,
+     "variables": [
+      "snow_depth"
+     ]
+    }
+   ],
+   "weave": [
+    {
+     "when": {
+      "clock": "daily_series"
+     },
+     "action": "add_shaper",
+     "shaper": {
+      "kind": "daily_series",
+      "source": "granby_era5land_snow",
+      "time_variable": "time",
+      "min_valid": null,
+      "derive": []
+     },
+     "clock_keys": [
+      "year",
+      "start_month"
+     ],
+     "pick": {
+      "variable": "variable",
+      "stations": "gauges",
+      "usual": "usual"
+     },
+     "usual": [
+      [
+       "record_day",
+       "Usual: same day over the record",
+       "The median of each calendar day over the record's complete years"
+      ],
+      [
+       "year",
+       "Usual: this year's median",
+       "The median over the take's year"
+      ]
+     ],
+     "skip_variables_matching": "_flag$",
+     "lay": "value",
+     "label": "Add {variable} as a layer",
+     "why": "{variable} ({units}) for {a} to {b}, the take's year, one voice per station.",
+     "none": "No station has {variable} in this take's year ({a} to {b})."
+    }
+   ]
+  },
+  {
+   "id": "okanagan_wells",
+   "title": "Okanagan valley observation wells, daily",
+   "kind": "observation wells (depth to water)",
+   "provider": "BC Provincial Groundwater Observation Well Network (observation well portal; DataBC well layer)",
+   "licence": "Open Government Licence - British Columbia",
+   "citation": "BC Ministry of Water, Land and Resource Stewardship, Provincial Groundwater Observation Well Network",
+   "about": "BC Provincial Groundwater Observation Well Network, daily mean depth to water below the ground, 2010-01-01 to 2024-12-31, from the provincial observation well portal; locations from the DataBC well layer, rounded to 0.001 degree. Open Government Licence - British Columbia. A larger depth is a lower water table. A day with no reading is a gap. Converted by scripts/covariates_to_source.py.",
+   "first_date": "2010-01-01",
+   "last_date": "2024-12-31",
+   "used_by": [
+    "okanagan"
+   ],
+   "page": {
+    "id": "okanagan_wells",
+    "format": "sg-source-json/1",
+    "url": "data/okanagan_wells_2010_2024.json"
+   },
+   "variables": [
+    {
+     "variable": "depth",
+     "units": "m",
+     "long_name": "depth to water below the ground",
+     "n_values": 25141,
+     "n_gaps": 2254,
+     "min": 0.681003648004765,
+     "max": 58.5341889692586
+    }
+   ],
+   "stations": [
+    {
+     "id": "OW236",
+     "name": "Kelowna (Rutland) well (OW236, aquifer 464)",
+     "lat": 49.879,
+     "lon": -119.4,
+     "elevation_m": null,
+     "first_date": "2010-01-01",
+     "last_date": "2024-12-31",
+     "n_values": 5332,
+     "variables": [
+      "depth"
+     ]
+    },
+    {
+     "id": "OW262",
+     "name": "East Kelowna well (OW262, aquifer 464)",
+     "lat": 49.86,
+     "lon": -119.421,
+     "elevation_m": null,
+     "first_date": "2010-01-01",
+     "last_date": "2024-12-31",
+     "n_values": 5217,
+     "variables": [
+      "depth"
+     ]
+    },
+    {
+     "id": "OW154",
+     "name": "Summerland well (OW154, aquifer 297)",
+     "lat": 49.578,
+     "lon": -119.635,
+     "elevation_m": null,
+     "first_date": "2010-01-01",
+     "last_date": "2024-10-10",
+     "n_values": 4991,
+     "variables": [
+      "depth"
+     ]
+    },
+    {
+     "id": "OW282",
+     "name": "Willowbrook well (OW282, aquifer 257)",
+     "lat": 49.263,
+     "lon": -119.592,
+     "elevation_m": null,
+     "first_date": "2010-01-01",
+     "last_date": "2024-12-31",
+     "n_values": 5293,
+     "variables": [
+      "depth"
+     ]
+    },
+    {
+     "id": "OW332",
+     "name": "Oliver well (OW332, aquifer 254)",
+     "lat": 49.138,
+     "lon": -119.569,
+     "elevation_m": null,
+     "first_date": "2010-01-01",
+     "last_date": "2024-12-31",
+     "n_values": 4308,
+     "variables": [
+      "depth"
+     ]
+    }
+   ],
+   "weave": [
+    {
+     "when": {
+      "clock": "daily_series"
+     },
+     "action": "add_shaper",
+     "shaper": {
+      "kind": "daily_series",
+      "source": "okanagan_wells",
+      "time_variable": "time",
+      "min_valid": null,
+      "derive": []
+     },
+     "clock_keys": [
+      "year",
+      "start_month"
+     ],
+     "pick": {
+      "variable": "variable",
+      "stations": "gauges",
+      "usual": "usual"
+     },
+     "usual": [
+      [
+       "record_day",
+       "Usual: same day over the record",
+       "The median of each calendar day over the record's complete years"
+      ],
+      [
+       "year",
+       "Usual: this year's median",
+       "The median over the take's year"
+      ]
+     ],
+     "skip_variables_matching": "_flag$",
+     "lay": "value",
+     "label": "Add {variable} as a layer",
+     "why": "{variable} ({units}) for {a} to {b}, the take's year, one voice per station.",
+     "none": "No station has {variable} in this take's year ({a} to {b})."
+    }
+   ]
+  },
+  {
+   "id": "granby_wells",
+   "title": "Grand Forks observation well, daily",
+   "kind": "observation well (depth to water)",
+   "provider": "BC Provincial Groundwater Observation Well Network (observation well portal; DataBC well layer)",
+   "licence": "Open Government Licence - British Columbia",
+   "citation": "BC Ministry of Water, Land and Resource Stewardship, Provincial Groundwater Observation Well Network",
+   "about": "BC Provincial Groundwater Observation Well Network, daily mean depth to water below the ground, 2010-01-01 to 2024-12-31, from the provincial observation well portal; locations from the DataBC well layer, rounded to 0.001 degree. Open Government Licence - British Columbia. A larger depth is a lower water table. A day with no reading is a gap. Converted by scripts/covariates_to_source.py.",
+   "first_date": "2010-01-01",
+   "last_date": "2024-12-31",
+   "used_by": [
+    "granby",
+    "granby-snow"
+   ],
+   "page": {
+    "id": "granby_wells",
+    "format": "sg-source-json/1",
+    "url": "data/granby_wells_2010_2024.json"
+   },
+   "variables": [
+    {
+     "variable": "depth",
+     "units": "m",
+     "long_name": "depth to water below the ground",
+     "n_values": 5097,
+     "n_gaps": 382,
+     "min": 0.0751209117938551,
+     "max": 3.564
+    }
+   ],
+   "stations": [
+    {
+     "id": "OW217",
+     "name": "Grand Forks well (OW217, aquifer 158)",
+     "lat": 49.023,
+     "lon": -118.434,
+     "elevation_m": null,
+     "first_date": "2010-01-01",
+     "last_date": "2024-12-31",
+     "n_values": 5097,
+     "variables": [
+      "depth"
+     ]
+    }
+   ],
+   "weave": [
+    {
+     "when": {
+      "clock": "daily_series"
+     },
+     "action": "add_shaper",
+     "shaper": {
+      "kind": "daily_series",
+      "source": "granby_wells",
+      "time_variable": "time",
+      "min_valid": null,
+      "derive": []
+     },
+     "clock_keys": [
+      "year",
+      "start_month"
+     ],
+     "pick": {
+      "variable": "variable",
+      "stations": "gauges",
+      "usual": "usual"
+     },
+     "usual": [
+      [
+       "record_day",
+       "Usual: same day over the record",
+       "The median of each calendar day over the record's complete years"
+      ],
+      [
+       "year",
+       "Usual: this year's median",
+       "The median over the take's year"
+      ]
+     ],
+     "skip_variables_matching": "_flag$",
+     "lay": "value",
+     "label": "Add {variable} as a layer",
+     "why": "{variable} ({units}) for {a} to {b}, the take's year, one voice per station.",
+     "none": "No station has {variable} in this take's year ({a} to {b})."
+    }
+   ]
+  },
+  {
+   "id": "okanagan_gpp",
+   "title": "Productivity on the Okanagan plateau, MODIS, 8-day",
+   "kind": "satellite-modelled productivity (8-day totals, held)",
+   "provider": "MODIS/Terra MOD17A2HGF v061 through the ORNL DAAC TESViS web service",
+   "licence": "NASA EOSDIS open data (no restriction on use; citation asked)",
+   "citation": "Running, S. and Zhao, M. (2021) MOD17A2HGF v061, NASA LP DAAC, doi:10.5067/MODIS/MOD17A2HGF.061",
+   "about": "MODIS/Terra gross primary productivity (MOD17A2HGF, version 061, 500 m), 2010-01-01 to 2024-12-31, at the 500 m cell around each site, through the ORNL DAAC TESViS web service. Satellite-modelled, not measured on the ground. Each value is an 8-day total, held on each day of its own 8 days (the last of a year runs to 31 December). Running, S. and Zhao, M. (2021), doi:10.5067/MODIS/MOD17A2HGF.061; NASA EOSDIS data, used without restriction. Converted by scripts/covariates_to_source.py.",
+   "first_date": "2010-01-01",
+   "last_date": "2024-12-31",
+   "used_by": [
+    "okanagan"
+   ],
+   "page": {
+    "id": "okanagan_gpp",
+    "format": "sg-source-json/1",
+    "url": "data/okanagan_gpp_2010_2024.json"
+   },
+   "variables": [
+    {
+     "variable": "gpp",
+     "units": "kg m-2",
+     "long_name": "gross primary productivity, carbon, 8-day total held over its 8 days",
+     "n_values": 16437,
+     "n_gaps": 0,
+     "min": 0.0,
+     "max": 0.0792
+    }
+   ],
+   "stations": [
+    {
+     "id": "2F05P",
+     "name": "500 m cell at Mission Creek",
+     "lat": 49.94467,
+     "lon": -118.9497,
+     "elevation_m": null,
+     "first_date": "2010-01-01",
+     "last_date": "2024-12-31",
+     "n_values": 5479,
+     "variables": [
+      "gpp"
+     ]
+    },
+    {
+     "id": "2F18P",
+     "name": "500 m cell at Brenda Mine",
+     "lat": 49.8623611,
+     "lon": -119.9821111,
+     "elevation_m": null,
+     "first_date": "2010-01-01",
+     "last_date": "2024-12-31",
+     "n_values": 5479,
+     "variables": [
+      "gpp"
+     ]
+    },
+    {
+     "id": "2F08P",
+     "name": "500 m cell at Greyback Reservoir",
+     "lat": 49.616344,
+     "lon": -119.422678,
+     "elevation_m": null,
+     "first_date": "2010-01-01",
+     "last_date": "2024-12-31",
+     "n_values": 5479,
+     "variables": [
+      "gpp"
+     ]
+    }
+   ],
+   "weave": [
+    {
+     "when": {
+      "clock": "daily_series"
+     },
+     "action": "add_shaper",
+     "shaper": {
+      "kind": "daily_series",
+      "source": "okanagan_gpp",
+      "time_variable": "time",
+      "min_valid": null,
+      "derive": []
+     },
+     "clock_keys": [
+      "year",
+      "start_month"
+     ],
+     "pick": {
+      "variable": "variable",
+      "stations": "gauges",
+      "usual": "usual"
+     },
+     "usual": [
+      [
+       "record_day",
+       "Usual: same day over the record",
+       "The median of each calendar day over the record's complete years"
+      ],
+      [
+       "year",
+       "Usual: this year's median",
+       "The median over the take's year"
+      ]
+     ],
+     "skip_variables_matching": "_flag$",
+     "lay": "value",
+     "label": "Add {variable} as a layer",
+     "why": "{variable} ({units}) for {a} to {b}, the take's year, one voice per station.",
+     "none": "No station has {variable} in this take's year ({a} to {b})."
+    }
+   ]
+  },
+  {
+   "id": "granby_gpp",
+   "title": "Productivity at Grano Creek, MODIS, 8-day",
+   "kind": "satellite-modelled productivity (8-day totals, held)",
+   "provider": "MODIS/Terra MOD17A2HGF v061 through the ORNL DAAC TESViS web service",
+   "licence": "NASA EOSDIS open data (no restriction on use; citation asked)",
+   "citation": "Running, S. and Zhao, M. (2021) MOD17A2HGF v061, NASA LP DAAC, doi:10.5067/MODIS/MOD17A2HGF.061",
+   "about": "MODIS/Terra gross primary productivity (MOD17A2HGF, version 061, 500 m), 2010-01-01 to 2024-12-31, at the 500 m cell around each site, through the ORNL DAAC TESViS web service. Satellite-modelled, not measured on the ground. Each value is an 8-day total, held on each day of its own 8 days (the last of a year runs to 31 December). Running, S. and Zhao, M. (2021), doi:10.5067/MODIS/MOD17A2HGF.061; NASA EOSDIS data, used without restriction. Converted by scripts/covariates_to_source.py.",
+   "first_date": "2010-01-01",
+   "last_date": "2024-12-31",
+   "used_by": [
+    "granby",
+    "granby-snow"
+   ],
+   "page": {
+    "id": "granby_gpp",
+    "format": "sg-source-json/1",
+    "url": "data/granby_gpp_2010_2024.json"
+   },
+   "variables": [
+    {
+     "variable": "gpp",
+     "units": "kg m-2",
+     "long_name": "gross primary productivity, carbon, 8-day total held over its 8 days",
+     "n_values": 5479,
+     "n_gaps": 0,
+     "min": 0.0,
+     "max": 0.0776
+    }
+   ],
+   "stations": [
+    {
+     "id": "2E07P",
+     "name": "500 m cell at Grano Creek",
+     "lat": 49.55197,
+     "lon": -118.6773,
+     "elevation_m": null,
+     "first_date": "2010-01-01",
+     "last_date": "2024-12-31",
+     "n_values": 5479,
+     "variables": [
+      "gpp"
+     ]
+    }
+   ],
+   "weave": [
+    {
+     "when": {
+      "clock": "daily_series"
+     },
+     "action": "add_shaper",
+     "shaper": {
+      "kind": "daily_series",
+      "source": "granby_gpp",
+      "time_variable": "time",
+      "min_valid": null,
+      "derive": []
+     },
+     "clock_keys": [
+      "year",
+      "start_month"
+     ],
+     "pick": {
+      "variable": "variable",
+      "stations": "gauges",
+      "usual": "usual"
+     },
+     "usual": [
+      [
+       "record_day",
+       "Usual: same day over the record",
+       "The median of each calendar day over the record's complete years"
+      ],
+      [
+       "year",
+       "Usual: this year's median",
+       "The median over the take's year"
+      ]
+     ],
+     "skip_variables_matching": "_flag$",
+     "lay": "value",
+     "label": "Add {variable} as a layer",
+     "why": "{variable} ({units}) for {a} to {b}, the take's year, one voice per station.",
+     "none": "No station has {variable} in this take's year ({a} to {b})."
+    }
+   ]
+  },
+  {
    "id": "superior",
    "title": "Lake Superior ice year 2025/26, by region",
    "kind": "lake regions",
@@ -999,6 +1924,6 @@
    ]
   }
  ],
- "observations": 131412,
- "sha256": "2730f5b50aa78228751d766ab13fd4d8c634d72adbc17a6e304bff9a840dabe6"
+ "observations": 265907,
+ "sha256": "87c081825a18695097acf2c5cdbbcf90333f9327f51c2a7003354f6f860aa69b"
 }

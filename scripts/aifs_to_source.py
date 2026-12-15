@@ -12,7 +12,7 @@ from pathlib import Path
 if len(sys.argv) != 6:
     sys.exit(__doc__)
 src_path, out, sid, site, name = sys.argv[1:]
-d = json.loads(Path(src_path).read_text())
+d = json.loads(Path(src_path).read_text(encoding="utf-8"))
 S = d["series"]
 m = re.search(r"run (\d{8}) (\d{2})z", d["source"])
 if not m or not d["tz"].startswith("UTC-5 fixed"):
@@ -64,5 +64,5 @@ doc = {"schema": "sg-source-json/1",
        "about": f"Every value is a model forecast from one frozen run, not a measurement: ECMWF AIFS Single open data, run {run:%Y-%m-%d %H} UTC, steps 0 to {hours[-1]} h, bilinear on the 0.25 degree grid to {p['lat']} N {p['lon']} E. Not for route, marine or avalanche decisions. Converted by scripts/aifs_to_source.py.",
        "descriptor": {"id": sid, "kind": "sg-source-json", "dims": {"point": 1, "time": len(hours)}, "variables": var, "site_dim": "point",
                       "sites": [{"id": site, "name": name, "lat": p["lat"], "lon": p["lon"]}]}, "arrays": arr}
-Path(out).write_text(json.dumps(doc, separators=(",", ":"), allow_nan=False))
+Path(out).write_text(json.dumps(doc, separators=(",", ":"), allow_nan=False), encoding="utf-8")
 print(f"wrote {out}: {len(hours)} steps, {len(var) - 1} variables")

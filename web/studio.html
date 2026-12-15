@@ -46,12 +46,12 @@
 <main class="panels">
 <div id="panel-studio" role="tabpanel" aria-labelledby="tab-studio" class="studio">
   <aside class="left" aria-label="Catalogue and layers">
-    <section aria-labelledby="cat-h">
+    <section aria-labelledby="cat-h" data-fold="catalogue">
       <h2 id="cat-h">Catalogue</h2>
       <div id="steps" class="stepbox" hidden></div>
       <div id="catalogue"></div>
     </section>
-    <section aria-labelledby="lay-h">
+    <section aria-labelledby="lay-h" data-fold="layers">
       <h2 id="lay-h">Layers <span id="laycount" class="mute"></span></h2>
       <div id="layers"></div>
     </section>
@@ -74,6 +74,7 @@
       <label>Loop from <input id="loopa" type="range" min="0" max="0" value="0"> <output id="loopaout" class="mono" aria-live="off"></output></label>
       <label>to <input id="loopb" type="range" min="0" max="0" value="0"> <output id="loopbout" class="mono" aria-live="off"></output></label>
       <button id="window" type="button" aria-pressed="false" title="Keep the loop's span as the take's own window, saved with it">Keep as window</button>
+      <div id="loopcards" class="loopcards" role="group" aria-label="Loop cards"></div>
     </div>
     <div id="panetabs" role="tablist" aria-label="Bottom pane" class="docktabs panetabs">
       <button role="tab" id="pt-eda" aria-controls="eda" aria-selected="true" title="4 · The selected track's data">EDA</button>
@@ -96,17 +97,18 @@
     </div>
     <p id="dockname" class="dockname"></p>
     <div id="docktabs" role="tablist" aria-label="Styling section" class="docktabs">
-      <button role="tab" id="dt-transform" aria-controls="ds-transform" aria-selected="true" title="1 · Transform: what the layer's steps do to its field">Transform</button>
+      <button role="tab" id="dt-transform" aria-controls="ds-transform" aria-selected="true" title="1 · Transform: what the layer's steps do to its field, and the take's pace, opening and ending">Transform</button>
       <button role="tab" id="dt-sound" aria-controls="ds-sound" aria-selected="false" tabindex="-1" title="2 · Sound: the selected track's voice and channels">Sound</button>
       <button role="tab" id="dt-harmony" aria-controls="ds-harmony" aria-selected="false" tabindex="-1" title="3 · Harmony: the take's key, mode and drone bed">Harmony</button>
     </div>
     <section id="ds-transform" role="tabpanel" aria-labelledby="dt-transform" class="dsec">
-      <div class="row"><button id="tfprev" type="button" aria-label="Previous transform">&lt;</button><button id="tfnext" type="button" aria-label="Next transform">&gt;</button><span class="mute small">heard live while looping</span></div>
+      <div class="card" data-fold="presets"><h3>Transforms</h3>
+      <div class="row"><button id="tfprev" type="button" aria-label="Previous transform">&lt;</button><button id="tfnext" type="button" aria-label="Next transform">&gt;</button><span class="mute small xo">heard live while looping</span></div>
       <div id="presets" class="presets"></div>
       <div id="measuregap"></div>
-      <div id="percentiles"></div>
-      <p id="chain" class="mute small"></p>
-      <div id="levelbars"></div>
+      <p id="chain" class="mute small xo"></p></div>
+      <div id="percentiles" class="card" data-fold="percentiles"></div>
+      <div id="levelbars" class="card" data-fold="levels"></div>
     </section>
     <section id="ds-sound" role="tabpanel" aria-labelledby="dt-sound" class="dsec" hidden>
       <div id="sound" class="sound"></div>
@@ -121,11 +123,11 @@
   <aside class="left" aria-label="Map layers">
     <h2>Map layers</h2>
     <div id="maplayers"></div>
-    <p class="mute small">The top layer draws on top. Drag a grip, or use Alt+Up and Alt+Down, to change the order. A site lights when its track sounds there.</p>
+    <p class="mute small xo">The top layer draws on top. Drag a grip, or use Alt+Up and Alt+Down, to change the order. A site lights when its track sounds there.</p>
   </aside>
   <section class="centre" aria-labelledby="map-h" tabindex="0">
     <h2 id="map-h">Map</h2>
-    <figure class="mapfig"><svg id="mapsvg" role="img"></svg><figcaption id="mapcap" class="mute small"></figcaption></figure>
+    <figure class="mapfig"><svg id="mapsvg" role="img"></svg><figcaption id="mapcap" class="mute small xo"></figcaption></figure>
   </section>
   <aside class="right" aria-label="Map styling">
     <h2>Map styling</h2>
@@ -163,7 +165,7 @@
     <label class="check small" id="awakebox" hidden><input id="awake" type="checkbox"> Keep the screen on while playing</label>
     <div class="row" id="rollbox"><button id="exportroll" type="button" title="One HTML file that plays this take from disk, with nothing fetched: the score, the samples, the words for every step and a chart">Save roll (HTML)</button></div>
   </aside>
-  <section class="centre"><p class="mute">Preview of the published page: the blocks reflow by width, and the take plays as a player piano.</p><div id="preview" class="preview"></div></section>
+  <section class="centre"><p class="mute xo">Preview of the published page: the blocks reflow by width, and the take plays as a player piano.</p><div id="preview" class="preview"></div></section>
 </div>
 </main>
 <footer class="status">
@@ -176,7 +178,7 @@
 <div id="listenbar" class="listenbar" role="region" aria-label="Listen" hidden><span id="listenname"></span><span id="listenold" class="small" hidden>from before your last edit</span><audio id="listenau" controls preload="auto"></audio><button id="listenloop" type="button" aria-pressed="false" title="Play it again when it ends">Repeat</button><button id="listenclose" type="button" title="Close the Listen bar and forget this sound">Close</button></div>
 <nav id="phnav" class="phnav" aria-label="Panels" hidden><button type="button" data-ph="data">Data</button><button type="button" data-ph="tracks">Tracks</button><button type="button" data-ph="sound">Sound</button><button type="button" data-ph="more">More</button></nav>
 <section id="log" class="log" aria-label="Log" hidden><ol id="logl"></ol></section>
-<section id="keys" class="log keys" aria-label="Keys" tabindex="-1" hidden><table><caption class="sr">Keys</caption><thead><tr><th scope="col">Key</th><th scope="col">What it does</th></tr></thead><tbody id="keysl"></tbody></table></section>
+<section id="keys" class="log keys" aria-label="Keys" tabindex="0" hidden><table><caption class="sr">Keys</caption><thead><tr><th scope="col">Key</th><th scope="col">What it does</th></tr></thead><tbody id="keysl"></tbody></table></section>
 <dialog id="import" class="import" aria-labelledby="imp-h">
   <div class="imp-top"><h2 id="imp-h">Import a table</h2><div id="imp-tabs" class="imp-tabs" role="group" aria-label="Tables"></div><button id="imp-add" type="button">Add tables</button><input id="imp-file" type="file" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain" multiple hidden></div>
   <div id="imp-body" class="imp-body"></div>

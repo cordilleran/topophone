@@ -3,7 +3,7 @@
 // licence. The engine converts (table.source); the page asks and shows. Nothing is guessed: a
 // choice the file cannot settle starts unanswered, and Accept lists what still needs an answer.
 // Nothing is sent: the text goes from the file picker to the engine in this page.
-import { el } from "./studio_ui.js";
+import { el, extent } from "./studio_ui.js";
 
 const ROLES = [["value", "a value (an amount)"], ["categories", "categories (labels, not amounts)"], ["time", "time"], ["zone", "the time zone of each row"], ["place", "place"], ["codes", "codes for a value"], ["ignore", "left out"]];
 // Zone names as North American and UTC exports write them (USGS tz_cd), in minutes east of UTC.
@@ -152,7 +152,7 @@ export function importPane(deps) {
   }
   function strip(vals, label) {
     const NS = "http://www.w3.org/2000/svg", W = 320, H = 36, got = vals.filter((v) => v != null);
-    const lo = Math.min(...got), hi = Math.max(...got), step = Math.max(1, Math.floor(vals.length / W));
+    const [lo, hi] = extent(got), step = Math.max(1, Math.floor(vals.length / W));
     const pts = [];
     for (let i = 0; i < vals.length; i += step) if (vals[i] != null) pts.push(`${((i / Math.max(1, vals.length - 1)) * W).toFixed(1)},${(H - 2 - ((vals[i] - lo) / (hi - lo || 1)) * (H - 4)).toFixed(1)}`);
     const svg = document.createElementNS(NS, "svg"); svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.setAttribute("class", "imp-strip"); svg.setAttribute("role", "img"); svg.setAttribute("aria-label", label);
@@ -268,7 +268,7 @@ export function importPane(deps) {
     const o = ctx.createOscillator(); o.type = "sine"; o.connect(g); let t0 = ctx.currentTime + 0.1;
     const said = [];
     for (const [c, j] of cols) {
-      const v = t.read.numbers[j], got = v.filter((x) => x != null), lo = Math.min(...got), hi = Math.max(...got), n = Math.min(v.length, 200), dt = 8 / n;
+      const v = t.read.numbers[j], got = v.filter((x) => x != null), [lo, hi] = extent(got), n = Math.min(v.length, 200), dt = 8 / n;
       const flip = c.way === "down" ? -1 : 1;
       for (let k = 0; k < n; k++) {
         const x = v[Math.floor((k / n) * v.length)], at = t0 + k * dt;

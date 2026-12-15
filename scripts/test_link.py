@@ -228,6 +228,6 @@ try:
     call("DELETE", f"/session/{sid}")
 finally:
     gd.terminate(); bench.terminate()
-(OUT / "link_results.json").write_text(json.dumps({"checks": res, "fails": fails}, indent=1))
+(OUT / "link_results.json").write_text(json.dumps({"checks": res, "fails": fails}, indent=1), encoding="utf-8")
 print(json.dumps({"checks": len(res), "fails": fails}, indent=1))
 sys.exit(1 if fails else 0)

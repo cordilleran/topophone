@@ -1426,7 +1426,7 @@ fn takes_carry_their_version_and_a_newer_take_is_refused_in_words() {
         let e = s
             .run("plan.set", &json!({"name": "t4", "plan": d}))
             .unwrap_err();
-        assert_eq!(e.message, "expected sg-take/3", "{bad}");
+        assert_eq!(e.message, "expected sg-take/4", "{bad}");
     }
 }
 
@@ -1630,8 +1630,8 @@ fn a_blank_take_holds_every_field_and_no_song() {
         f.contains("wells.q") && f.contains("wells.rain") && !f.contains("rain_flag"),
         "{f}"
     );
-    // Longer than 2,000 days: by week; a sum then needs all seven days.
-    let t = blank(&mut open(3042, 1.0)).unwrap()["take"].clone();
+    // Longer than 8,192 days: by week; a sum then needs all seven days.
+    let t = blank(&mut open(9000, 1.0)).unwrap()["take"].clone();
     assert_eq!(t["shapers"][0]["bucket"]["by"], "week");
     assert_eq!(t["shapers"][0]["fields"][1]["min_count"], 7);
     // A monthly table is never a day grid of rests.
@@ -1652,7 +1652,7 @@ fn a_blank_take_holds_every_field_and_no_song() {
         }
         s.run("take.blank", &p)
     };
-    let mut s = open(3042, 1.0);
+    let mut s = open(9000, 1.0);
     let m = ask(&mut s, json!({"by": "month"})).unwrap();
     assert_eq!(m["take"]["shapers"][0]["bucket"]["by"], "month");
     assert_eq!(m["take"]["shapers"][0]["fields"][1]["min_count"], 28);
@@ -1665,7 +1665,7 @@ fn a_blank_take_holds_every_field_and_no_song() {
     assert_eq!(w["take"]["shapers"][0]["from"], "2003-01-01");
     let e = ask(&mut s, json!({"by": "day"})).unwrap_err();
     assert!(
-        e.message.contains("3042 steps; the limit is 2000"),
+        e.message.contains("9000 steps; the limit is 8192"),
         "{}",
         e.message
     );
@@ -1689,6 +1689,35 @@ fn a_blank_take_holds_every_field_and_no_song() {
         s.run("take.blank", &json!({"sources": [{"id": "nope"}]}))
             .is_err()
     );
+}
+
+#[test]
+fn a_blank_takes_spacing_of_an_even_count_is_the_mean_of_the_middle_two() {
+    // Five invented times, 0, 1, 2, 4 and 6 days: gaps 1, 1, 2, 2, so the median spacing is 1.5
+    // days (the upper middle gave 2).
+    let mut s = Session::new(Caller::Web);
+    let desc = json!({"source": {"id": "own.0a1b2c3d.even", "kind": "sg-source-json", "dims": {"site": 1, "time": 5},
+        "variables": {"time": {"dims": ["time"], "dtype": "f64", "units": "days since 2001-01-01", "attributes": {"calendar": "standard"}},
+            "q": {"dims": ["site", "time"], "dtype": "f64", "units": "m", "attributes": {"statistic": "mean"}}},
+        "site_dim": "site", "sites": [{"id": "W1", "name": "Well"}]}});
+    let arrays = BTreeMap::from([
+        (
+            "time".to_string(),
+            ArrayData::F64(vec![0.0, 1.0, 2.0, 4.0, 6.0]),
+        ),
+        (
+            "q".to_string(),
+            ArrayData::F64(vec![1.0, 2.0, 3.0, 4.0, 5.0]),
+        ),
+    ]);
+    s.add_source(&desc, arrays).unwrap();
+    let got = s
+        .run(
+            "take.blank",
+            &json!({"sources": [{"id": "own.0a1b2c3d.even"}]}),
+        )
+        .unwrap();
+    assert_eq!(got["spacing_days"], 1.5);
 }
 
 #[test]
@@ -1940,4 +1969,231 @@ fn an_f32_file_and_its_f64_copy_have_one_meaning_hash() {
         crate::store::meaning_hash(&desc("f32"), &a32),
         crate::store::meaning_hash(&desc("f64"), &a64)
     );
+}
+
+#[test]
+fn the_0_4_parts_stay_closed_to_an_agent_whatever_op_reaches_them() {
+    let s = lifted_river();
+    let mut m = s.into_caller(Caller::Mcp);
+    let one = |rev: u64, op: &str, path: &str, value: Value| json!({"take": "t", "rev": rev, "ops": [{"op": op, "path": path, "value": value}]});
+    let pace = json!({"drawn": {"points": [[ "2023-10-01", 2.0 ]]}});
+    let fade = json!({"drawn": {"points": [[ "2023-10-01", 0.5 ]]}});
+    let doc = m.run("plan.get", &json!({"name": "t"})).unwrap();
+    let mut clock = doc["clock"].clone();
+    clock["pace"] = pace.clone();
+    // A spread whose voices turn on their own, and one read at each slot: whole-track replaces.
+    let flow = doc["tracks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["id"] == "flow")
+        .unwrap()
+        .clone();
+    let mut spread_turn = flow.clone();
+    spread_turn["sampler"] =
+        json!({"by": {"spread": {"hits": {"fixed": 3}, "grid": 8, "rotate_by": {"a": 1}}}});
+    let mut spread_read = flow.clone();
+    spread_read["sampler"] =
+        json!({"by": {"spread": {"hits": {"fixed": 3}, "grid": 8, "hits_read": "slot"}}});
+    for (op, path, v) in [
+        ("add", "/clock/pace", pace.clone()),
+        ("replace", "/clock", clock),
+        ("add", "/tracks/@flow/strip/fade", fade.clone()),
+        ("add", "/tracks/@flow/strip/bright", fade.clone()),
+        (
+            "add",
+            "/loops",
+            json!([{"id": "l1", "from": "2023-10-01", "to": "2023-10-02"}]),
+        ),
+        (
+            "add",
+            "/tracks/@flow/jitter",
+            json!({"seconds": {"fixed": 0.02}}),
+        ),
+        ("replace", "/tracks/@flow", spread_turn.clone()),
+        ("replace", "/tracks/@flow", spread_read.clone()),
+    ] {
+        let e = m.run("take.op", &one(0, op, path, v)).unwrap_err();
+        assert_eq!(e.code, "denied", "{path}");
+    }
+    // An open part is still open: the agent's level edit goes through.
+    m.run(
+        "take.op",
+        &one(0, "replace", "/tracks/@flow/strip/level", json!(0.5)),
+    )
+    .unwrap();
+    // The person may set a pace.
+    let mut p = m.into_caller(Caller::Cli);
+    p.run("take.op", &one(1, "add", "/clock/pace", pace))
+        .unwrap();
+}
+
+#[test]
+fn an_agent_cannot_move_a_0_4_part_by_a_change_of_id_and_may_add_defaults() {
+    let s = lifted_river();
+    let mut p = s.into_caller(Caller::Cli);
+    let doc = p.run("plan.get", &json!({"name": "t"})).unwrap();
+    let first = doc["tracks"][0]["id"].as_str().unwrap().to_string();
+    // The person gives the first track a fade.
+    let label = {
+        let sc = p.run("score.build", &json!({"plan": "t"})).unwrap();
+        sc["score"]["bars"][0]["label"]
+            .as_str()
+            .unwrap()
+            .to_string()
+    };
+    let f = json!({"drawn": {"points": [[label, 0.5]]}});
+    p.run("take.op", &json!({"take": "t", "rev": 0, "ops": [{"op": "add", "path": format!("/tracks/@{first}/strip/fade"), "value": f}]}))
+        .unwrap();
+    let mut m = p.into_caller(Caller::Mcp);
+    // Renaming the track (so its fade sits under a new id) is a change to a 0.4 part.
+    let e = m
+        .run("take.op", &json!({"take": "t", "rev": 1, "ops": [{"op": "replace", "path": format!("/tracks/@{first}/id"), "value": "renamed"}]}))
+        .unwrap_err();
+    assert_eq!(e.code, "denied");
+    // Setting a default (no bass) is not.
+    let doc = m.run("plan.get", &json!({"name": "t"})).unwrap();
+    let held = doc["tracks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .position(|t| t["emitter"]["type"] == "hold");
+    if let Some(i) = held {
+        m.run("take.op", &json!({"take": "t", "rev": 1, "ops": [{"op": "add", "path": format!("/tracks/{i}/emitter/bass"), "value": false}]}))
+            .unwrap();
+    }
+}
+
+#[test]
+fn data_only_leaves_out_every_made_part_and_equals_the_take_without_them() {
+    let mut s = lifted_river();
+    let base = s.run("score.build", &json!({"plan": "t"})).unwrap()["score"].clone();
+    // A made series on the river's time axis, read by a shaper of its own.
+    let m = s
+        .run("source.make", &json!({"recipe": {"id": "hand", "name": "Hand", "like": "river", "model": "trend", "seed": 3}}))
+        .unwrap();
+    assert_eq!(m["id"], "hand");
+    let doc = s.run("plan.get", &json!({"name": "t"})).unwrap();
+    let mut sh = doc["shapers"][0].clone();
+    sh["id"] = json!("m");
+    sh["source"] = json!("hand");
+    sh["variable"] = json!("value");
+    sh["gauges"] = json!(["made"]);
+    let first = doc["tracks"][0]["id"].as_str().unwrap().to_string();
+    let label = base["bars"][0]["label"].as_str().unwrap().to_string();
+    let ops = json!([
+        {"op": "add", "path": "/shapers/-", "value": sh},
+        {"op": "add", "path": "/clock/pace", "value": {"drawn": {"points": [[label, 1.5]]}}},
+        {"op": "add", "path": format!("/tracks/@{first}/strip/fade"), "value": {"drawn": {"points": [[label, 0.5]]}}},
+        {"op": "add", "path": "/opening", "value": {"seconds": 4.0}},
+        {"op": "add", "path": "/ending", "value": {"seconds": 6.0, "chord": [0, 7, 12]}}
+    ]);
+    s.run("take.op", &json!({"take": "t", "rev": 0, "ops": ops}))
+        .unwrap();
+    let fields = s.run("take.fields", &json!({"take": "t"})).unwrap();
+    let mf = fields["fields"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find_map(|f| f["name"].as_str().filter(|n| n.starts_with("m.")))
+        .unwrap()
+        .to_string();
+    // A second fader, bound to the made series.
+    let bound = json!({"bind": {"field": mf, "range": [0.5, 1.0]}});
+    s.run("take.op", &json!({"take": "t", "rev": 1, "ops": [{"op": "add", "path": format!("/tracks/@{first}/strip/bright"), "value": bound}]}))
+        .unwrap();
+    let with = s.run("score.build", &json!({"plan": "t"})).unwrap()["score"].clone();
+    assert_ne!(with["bars"], base["bars"], "the pace bends the steps");
+    let plain = s
+        .run("score.build", &json!({"plan": "t", "plain": true}))
+        .unwrap()["score"]
+        .clone();
+    assert_eq!(
+        plain, base,
+        "Data only equals the take with the made parts removed"
+    );
+    let made = s.run("take.made", &json!({"take": "t"})).unwrap()["made"].clone();
+    let parts: Vec<String> = made
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| {
+            format!(
+                "{} {} {}",
+                p["part"].as_str().unwrap(),
+                p["at"].as_str().unwrap(),
+                p["how"].as_str().unwrap()
+            )
+        })
+        .collect();
+    assert!(
+        parts.contains(&"series m reads a made source".to_string()),
+        "{parts:?}"
+    );
+    assert!(parts.contains(&"pace clock drawn".to_string()), "{parts:?}");
+    for k in ["opening", "ending"] {
+        assert!(
+            parts.contains(&format!("{k} take made from the harmony")),
+            "{parts:?}"
+        );
+    }
+    assert!(parts.contains(&format!("fade {first} drawn")), "{parts:?}");
+    assert!(
+        parts.contains(&format!("bright {first} bound to a made series")),
+        "{parts:?}"
+    );
+    // A harmony that follows the made series has no Data only form, and says so.
+    let ch = json!({"field": mf, "edges": [0.5], "modes": [
+        {"id": "low", "scale": [0, 2, 4, 5, 7, 9, 11]}, {"id": "high", "root_offset": 7, "scale": [0, 2, 4, 5, 7, 9, 11]}]});
+    s.run("take.op", &json!({"take": "t", "rev": 2, "ops": [{"op": "add", "path": "/harmony/changes", "value": ch}]}))
+        .unwrap();
+    let e = s
+        .run("score.build", &json!({"plan": "t", "plain": true}))
+        .unwrap_err();
+    assert!(
+        e.path == "harmony.changes" && e.message.contains("follows a made series"),
+        "{e:?}"
+    );
+    // The made source is marked made; a made series cannot borrow a made one's axis.
+    let e = s
+        .run(
+            "source.make",
+            &json!({"recipe": {"id": "hand2", "like": "hand", "model": "uniform", "seed": 1}}),
+        )
+        .unwrap_err();
+    assert!(e.message.contains("from a data source"), "{}", e.message);
+}
+
+#[test]
+fn a_blank_take_from_48_ice_years_of_weeks_builds_2496_steps() {
+    // The shape of the Thinning Line's weekly extent: 48 ice years of 52 weekly values, invented
+    // here. Past 2,000 steps the blank take once fell back to months; it keeps the weeks.
+    let n = 48 * 52;
+    let mut s = Session::new(Caller::Web);
+    let vars = json!({"time": {"dims": ["time"], "dtype": "f64", "units": "days since 1978-10-01", "attributes": {"calendar": "standard"}},
+        "extent": {"dims": ["site", "time"], "dtype": "f64", "units": "1", "attributes": {"statistic": "mean", "long_name": "invented weekly extent"}}});
+    let desc = json!({"source": {"id": "own.0a1b2c3d.weekly", "kind": "sg-source-json", "dims": {"site": 1, "time": n}, "variables": vars,
+        "site_dim": "site", "sites": [{"id": "arctic", "name": "Arctic"}]}});
+    let arrays = BTreeMap::from([
+        (
+            "time".to_string(),
+            ArrayData::F64((0..n).map(|i| i as f64 * 7.0).collect()),
+        ),
+        (
+            "extent".to_string(),
+            ArrayData::F64((0..n).map(|i| 5.0 + (i % 52) as f64 / 10.0).collect()),
+        ),
+    ]);
+    s.add_source(&desc, arrays).unwrap();
+    let got = s
+        .run(
+            "take.blank",
+            &json!({"sources": [{"id": "own.0a1b2c3d.weekly"}]}),
+        )
+        .unwrap();
+    assert_eq!(got["steps"], 2496);
+    assert_eq!(got["take"]["shapers"][0]["bucket"]["by"], "week");
+    assert_eq!(got["choices"], json!(["week", "month", "year"]));
+    // The same limit as a take's own time-stamped shaper: one constant.
+    assert_eq!(sg_core::take::MAX_STEPS, 8192);
 }

@@ -6,7 +6,7 @@ import { fromSourceJson } from "./sources.js";
 
 export const OWN = "own.";
 export const isOwn = (id) => typeof id === "string" && id.startsWith(OWN);
-const MAX_FILES = 8;
+export const MAX_FILES = 8;
 
 // FNV-1a 32: an id for the content, not a security check (crypto.subtle is missing on plain http).
 export function fnv(text) {
@@ -30,13 +30,14 @@ export function linksOf(reads) {
   });
 }
 
-// Files ({name, text}) to a pack entry with its reads and a blank take. Refuses in words.
+// Files ({name, text}, and json when the caller parsed text already) to a pack entry with its
+// reads and a blank take. Refuses in words.
 export function ownEntry(files) {
   if (!files.length) throw new Error("no file");
   if (files.length > MAX_FILES) throw new Error(`at most ${MAX_FILES} files at once`);
   const reads = [], docs = [], seen = new Set();
   for (const f of files) {
-    let j; try { j = JSON.parse(f.text); } catch (e) { throw new Error(`${f.name}: not a JSON file (${String(e.message).slice(0, 80)})`); }
+    let j; try { j = f.json && typeof f.json === "object" ? f.json : JSON.parse(f.text); } catch (e) { throw new Error(`${f.name}: not a JSON file (${String(e.message).slice(0, 80)})`); }
     let r; try { r = fromSourceJson(j); } catch (e) { throw new Error(`${f.name}: ${e.message}`); }
     // A file opened from disk gets an id from its content; a pack's source keeps the "own." id it
     // was opened under (pack.js checks the prefix), so the pack's takes still name it.

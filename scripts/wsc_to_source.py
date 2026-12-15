@@ -13,7 +13,7 @@ out, sid, paths = Path(sys.argv[1]), sys.argv[2], sys.argv[3:]
 CODES = {"Ice Conditions": 1, "Estimated": 2, "Partial Day": 3}
 stations, by = [], []
 for p in paths:
-    feats = json.loads(Path(p).read_text())
+    feats = json.loads(Path(p).read_text(encoding="utf-8"))
     if not isinstance(feats, list) or not feats:
         sys.exit(f"{p}: expected a list of GeoJSON features")
     pr = feats[0]["properties"]
@@ -55,7 +55,7 @@ src = {
     },
     "arrays": {"time": list(range(n)), "discharge": rows(0), "discharge_flag": rows(1), "level": rows(2)},
 }
-out.write_text(json.dumps(src, separators=(",", ":")))
+out.write_text(json.dumps(src, separators=(",", ":")), encoding="utf-8")
 for s, d in zip(stations, by):
     fl = [v[1] for v in d.values()]
     print(f"{s['id']} {s['name']}: {len(d)} days, discharge null {sum(v[0] is None for v in d.values())}, ice {fl.count(1)}, estimated {fl.count(2)}, partial {fl.count(3)}, level null {sum(v[2] is None for v in d.values())}")

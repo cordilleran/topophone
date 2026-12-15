@@ -16,8 +16,9 @@ Topophone turns geographic time series (snow courses, rivers, lake ice, weather)
 | `crates/sg-engine` | The Session: command registry, policy (who may run what), undo, the source store | no |
 | `crates/sg-cli` | The `sg` binary: batch runs, `sg shape`, the MCP server on stdio | yes |
 | `crates/sg-web` | The Session for the page, as WebAssembly | yes (arrays handed in) |
-| `web/studio.*`, `web/studio_ui.js` | The studio page | browser only |
+| `web/studio.*`, `web/studio_*.js` | The studio page: `studio.js` is the entry point (wiring, values hidden, the guide, the test hooks); `studio_state.js` holds the shared state `S` and the helpers; the other `studio_*.js` modules hold one or two sections each; `studio_ui.js` the controls | browser only |
 | `web/engine_b.js`, `web/synth.js` | Engine B: plays a score with Web Audio | browser only |
+| `web/loop_queue.js` | The player's look-ahead and loop wrap, and the loop queue: pure, so a test drives it on a clock it moves | no |
 | `web/link.js` | The bench's live link, as both pages speak to it; tells the bench when values are hidden | browser only |
 | `web/progress.js` | What the page is waiting for, as a percentage in the status bar | browser only |
 | `web/sources.js`, `web/geo.js` | Read a pack's sources; project site points | browser only |
@@ -26,6 +27,7 @@ Topophone turns geographic time series (snow courses, rivers, lake ice, weather)
 | `web/pack.js` | A pack of your own (`sg-pack/1`): one file with the sources, takes and import answers, and the browser's copy (IndexedDB) | browser only |
 | `web/app.js`, `web/index.html` | The workbench page (EDA and parity) | browser only |
 | `web/line_chart.js` | The line chart and its axes; the studio draws with it, and every roll carries it | browser only |
+| `web/voices.js` | The voices as played: per track, the notes that sound (onset, duration, pitch, level after faders and gates), `build`, `at`, `table`; pure, and every roll carries it | no |
 | `web/roll.js`, `web/roll_template.html`, `scripts/roll.py` | The roll: a take exported as one HTML file | — |
 | `data/` | Batch files, starter takes, the render spec, the kit, voices, fixtures | — |
 | `web/data/catalogue.json` | The packs the page offers | — |
@@ -35,7 +37,7 @@ Topophone turns geographic time series (snow courses, rivers, lake ice, weather)
 | `utility/` | The data utility, `sgu` (its own Cargo workspace): `sgu check` says whether the studio will open source files and how; `sgu reduce` makes points, box means and calendar statistics from a grid or a source file, each made field saying how it was made | yes |
 | `skills/sonification-judgement/` | The judgement side of the work for coding agents: mappings, form, words, and checking what you cannot hear. Read it before choosing a mapping or calling a piece done | — |
 
-**Big files: search them, do not read them whole.** `web/studio.js` is about 2,900 lines. Its sections start with `// ---- ` (State, Fields, Edits, Rendering, Harmony, Regions, Sound, Map tab, Sources tab, Playback, Wiring, Test hooks). `crates/sg-core/src/take.rs` (about 2,300 lines) holds every take type. `crates/sg-core/src/table.rs` is the CSV and TSV reader; its awkward tables are made by `scripts/make_awkward_tables.py`, never edited by hand. `crates/sg-score/src/take/mod.rs` (about 2,300 lines) is the compiler.
+**Big files: search them, do not read them whole.** The studio's script is split into ES modules of at most 800 lines, each section starting with `// ---- `: `studio_state.js` (State, Fields, and `S`, the page's mutable state: write `S.DOC`, never a module-level `let`), `studio_edits.js` (Edits), `studio_render.js` (Rendering), `studio_pane.js` (the bottom pane), `studio_fader.js` (fades, brightness and pace), `studio_harmony.js` (Harmony, Regions, Chord lane), `studio_transform.js` (Transform), `studio_sound.js` and `studio_tracks.js` (Sound), `studio_map.js` (Map tab), `studio_sources.js` (Sources and Composer tabs), `studio_playback.js` (Playback, Opening a pack, checking a take), `studio_keep.js` (packs kept in the browser), `studio_level.js` (the level and the meter), `studio_fold.js` (folds: a card marked `data-fold` where it is made folds to a bar coloured by family; the console when the dock is wide; it watches the left column and the dock, so renderers do not call it), and `studio.js` (Wiring, Values hidden, Guide, Test hooks). No module imports `studio.js`. Five modules wire a listener to the page as they load (`studio_state.js`, `studio_render.js`, `studio_pane.js`, `studio_harmony.js`, `studio_playback.js`); `studio.js` runs the rest at load, after every import. `crates/sg-core/src/take.rs` (about 2,300 lines) holds every take type. `crates/sg-core/src/table.rs` is the CSV and TSV reader; its awkward tables are made by `scripts/make_awkward_tables.py`, never edited by hand. `crates/sg-score/src/take/mod.rs` (about 2,300 lines) is the compiler.
 
 ## Commands
 
@@ -43,6 +45,7 @@ Run from the repo root. `docs/dev/BUILDING.md` gives the tool versions.
 
 | What | Command | Last line when it passes |
 |---|---|---|
+| All the Rust gates and the page build | `bash scripts/gate.sh` (or `RB_BOX=<box> RB_RUN=<its run script> bash scripts/gate.sh` in a build container) | `GATE GREEN ...` |
 | Format | `cargo fmt --all --check` | (no output) |
 | Lint | `cargo clippy --offline --locked --all-targets -- -D warnings` | `Finished ...` |
 | Rust tests | `cargo test --offline --locked` | `test result: ok.` on every crate |
@@ -94,7 +97,7 @@ From a clean clone, run `cargo fetch --locked` once first: the commands above ru
 1. Add the variant to `enum Step` in `crates/sg-core/src/take.rs` (the layer steps: Fit, Rank, Slice, Usual, Smooth, Diff and the rest), with its validation.
 2. Lower it to a `Derive` step in the same file (search `Step::Rank { over } =>`), and compute that `Derive` in `crates/sg-score/src/take/mod.rs` (search `Derive::Rank { id, of, over } =>`).
 3. Add a test in `crates/sg-score/src/take/tests.rs`. A gap in must stay a gap out.
-4. Offer it in the studio's Transform section (`web/studio.js`, search `---- Transform`). Use no piece names.
+4. Offer it in the studio's Transform section (the `PRESETS` list in `web/studio_state.js`; the section itself in `web/studio_transform.js`, search `---- Transform`). Use no piece names.
 5. Add a row to the take reference and a changelog line.
 
 **Add a starter pack:**

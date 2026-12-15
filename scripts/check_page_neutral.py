@@ -1,5 +1,5 @@
 """The page's code names no piece, source, variable or plan,
-and holds no piece's words. Reads the workbench and studio pages (app.js, studio.js, sources.js, engine_b.js, their HTML and
+and holds no piece's words. Reads the workbench and studio pages (app.js, studio.js and its studio_*.js modules, sources.js, engine_b.js, their HTML and
 CSS; synth.js is the synth deck's voice table, whose
 voice names (pluck, bell) are instrument names the render spec picks, so these are left out). The names to refuse are taken from the catalogue, so a new entry extends the gate.
 Exits 1 on any hit. --selftest plants a word and checks that the gate fails.
@@ -8,7 +8,7 @@ import json, re, sys
 from pathlib import Path
 
 WEB = Path(__file__).resolve().parent.parent / "web"
-FILES = ["app.js", "engine_b.js", "index.html", "workbench.css", "studio.js", "studio.html", "studio.css", "sources.js", "guide.js", "roll.js", "studio_ui.js", "line_chart.js", "roll_template.html", "phone.js", "phone_query.js", "background.js", "draft.js", "phone.css", "geo.js", "progress.js", "link.js", "own.js", "import.js", "pack.js"]
+FILES = ["app.js", "engine_b.js", "index.html", "workbench.css", "studio.js", "studio.html", "studio.css", "sources.js", "guide.js", "roll.js", "studio_ui.js", "line_chart.js", "voices.js", "roll_template.html", "phone.js", "phone_query.js", "background.js", "draft.js", "phone.css", "geo.js", "progress.js", "link.js", "own.js", "import.js", "pack.js", "studio_state.js", "studio_edits.js", "studio_render.js", "studio_pane.js", "studio_harmony.js", "studio_transform.js", "studio_sound.js", "studio_tracks.js", "studio_map.js", "studio_sources.js", "studio_playback.js", "studio_keep.js", "studio_level.js", "loop_queue.js", "studio_fader.js", "studio_fold.js"]
 # Piece words: Snow Course and the river pieces. Whole words, any case.
 WORDS = ["winter", "winters", "course", "courses", "april", "pillow", "swe", "snow", "snowpack",
          "gauge", "gauges", "flow", "river", "ice", "freshet", "harp", "cello", "pluck", "breath", "bare"]
@@ -17,7 +17,7 @@ STRUCT = [r"plan_kind", r"\.piece\b", r"\[[\"']piece[\"']\]", r"snow_course", r"
 
 
 def names_from_catalogue():
-    cat = json.loads((WEB / "data/catalogue.json").read_text())
+    cat = json.loads((WEB / "data/catalogue.json").read_text(encoding="utf-8"))
     out = set()
     for e in cat["entries"]:
         out.update([e["id"], e["source"]["id"], e["variable"]])
@@ -51,7 +51,7 @@ def scan(texts):
     return hits
 
 
-texts = {f: (WEB / f).read_text() for f in FILES}
+texts = {f: (WEB / f).read_text(encoding="utf-8") for f in FILES}
 if "--selftest" in sys.argv:
     planted = dict(texts)
     planted["app.js"] = planted["app.js"] + "\nconst x = 'the winter';\n"

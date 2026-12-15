@@ -23,7 +23,7 @@ VARS = {"tmean": ("MEAN_TEMPERATURE", "degC", "daily mean air temperature"),
         "precip": ("TOTAL_PRECIPITATION", "mm", "daily total precipitation")}
 stations, by = [], []
 for p in paths:
-    feats = json.loads(Path(p).read_text())
+    feats = json.loads(Path(p).read_text(encoding="utf-8"))
     if not isinstance(feats, list) or not feats:
         sys.exit(f"{p}: expected a list of GeoJSON features")
     pr = feats[0]["properties"]
@@ -59,7 +59,7 @@ src = {
     },
     "arrays": {"time": list(range(n)), **{k: rows(k) for k in VARS}},
 }
-out.write_text(json.dumps(src, separators=(",", ":"), allow_nan=False))  # NaN or Infinity refused
+out.write_text(json.dumps(src, separators=(",", ":"), allow_nan=False), encoding="utf-8")  # NaN or Infinity refused
 for s, d in zip(stations, by):
     print(f"{s['id']} {s['name']}: {len(d)} days, " + ", ".join(f"{k} null {sum(v[k] is None for v in d.values())}" for k in VARS))
 print(f"wrote {out} ({n} days, {out.stat().st_size // 1024} KB)")

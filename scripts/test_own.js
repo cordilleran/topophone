@@ -26,9 +26,9 @@ const done = arguments[arguments.length - 1];
   const blankOf = (e) => { const s = new WasmSession(); try { e.reads.forEach((r) => stage(s, r)); return JSON.parse(s.run("take.blank", JSON.stringify({ sources: e.reads.map((r) => ({ id: r.descriptor.id })) }))).take; } finally { s.free(); } };
   const by = (e) => blankOf(e).shapers[0].bucket.by;
 
-  // The bucket: the shortest that fits 2000 steps and is no finer than the source's own spacing.
+  // The bucket: the shortest that fits 8192 steps and is no finer than the source's own spacing.
   need(by(entry({ n: 500 })) === "day", "500 days: by day");
-  need(by(entry({ n: 3042 })) === "week", "3,042 days: by week (2,000 steps at most)");
+  need(by(entry({ n: 9000 })) === "week", "9,000 days: by week (8,192 steps at most)");
   need(by(entry({ n: 360, every: 30.4 })) === "month", "a monthly table: by month, never a day grid of rests");
   need(by(entry({ n: 120, every: 365.25 })) === "year", "a yearly table: by year");
   need(by(entry({ n: 24 * 40, every: 1 / 24, units: "hours" })) === "day", "40 days of hours: by day");
@@ -37,7 +37,7 @@ const done = arguments[arguments.length - 1];
   need(blank.tracks.length === 0 && !blank.layers, "the blank take has no tracks and no layers");
   need(JSON.stringify(blank.shapers[0].fields.map((f) => [f.id, f.stat])) === JSON.stringify([["level", "mean"], ["rain", "sum"]]), `fields from the file's own statistic, flags not fields: ${JSON.stringify(blank.shapers[0].fields)}`);
   need(blank.shapers[0].fields[1].min_count === 1, "a daily sum by day needs its one day");
-  need(blankOf(entry({ n: 3042 })).shapers[0].fields[1].min_count === 7, "a daily sum by week needs all seven days");
+  need(blankOf(entry({ n: 9000 })).shapers[0].fields[1].min_count === 7, "a daily sum by week needs all seven days");
 
   // Ids: own. and a hash of the file, so no opened source is ever a starter pack's.
   const g = entry({ id: "granby", attrs: { licence: "Invented Licence 1.0", credit: "Invented Survey", address: "https://example.org/invented" } });
@@ -50,6 +50,14 @@ const done = arguments[arguments.length - 1];
   throws(() => O.ownEntry([{ name: "x.json", text: "{not json" }]), /not a JSON file/, "not JSON");
   throws(() => blankOf(entry({ n: 0 })), /no variable|empty|time/, "no steps");
 
+  // A median of an even count is the mean of the two middle values, as the engine's (the page
+  // took the upper one): the EDA row and stats, the histogram's rule and the preset thumbnails.
+  {
+    const St = await import("./studio_state.js"), U = await import("./studio_ui.js");
+    need(U.midOf([1, 2, 4, 10]) === 3 && U.midOf([1, 2, 4]) === 2 && U.midOf([]) === null, `the median of an even count: ${U.midOf([1, 2, 4, 10])}`);
+    need(St.medianRow({ labels: ["a"], rows: [1, 2, 4, 10].map((x) => ({ values: [x] })) })[0] === 3, "the median row of four voices");
+    need(St.preview([{ op: "usual" }], [1, 2, 4, 10])[3] === 10 / 3, `a thumbnail's usual: ${St.preview([{ op: "usual" }], [1, 2, 4, 10])[3]}`);
+  }
   // In the page: the opened file's own licence, its own drafts, its places, nothing sent. The
   // resource list holds 250 entries by default, and then stops recording: raised, and checked
   // again at the end, after the pack and import paths.
@@ -137,6 +145,18 @@ const done = arguments[arguments.length - 1];
     need(!(await S.openOwn([{ name: "claim2.sgpack.json", text: JSON.stringify({ ...doc, id: "granby" }) }])) && /no id of your own/.test(S.log()[0]), `a pack claiming a starter pack's id is refused: ${S.log()[0]}`);
     const notPrivate = { ...doc, private: false };
     need(!(await S.openOwn([{ name: "open.sgpack.json", text: JSON.stringify(notPrivate) }])), "a pack not marked private is refused");
+    // A null take is refused in words that name its place (it gave a raw error); the pack open stays.
+    const n1 = doc.takes.length + 1;
+    need(!(await S.openOwn([{ name: "null.sgpack.json", text: JSON.stringify({ ...doc, takes: [...doc.takes, { label: "Invented", take: null }] }) }])) && new RegExp(`null\\.sgpack\\.json: take ${n1} of ${n1} is not a take`).test(S.log()[0]) && S.state().entry === id, `a null take is refused in words: ${S.log()[0]}`);
+    need(!(await S.openOwn([{ name: "null2.sgpack.json", text: JSON.stringify({ ...doc, takes: [null] }) }])) && /take 1 of 1 is not a take/.test(S.log()[0]), `a null entry in takes is refused in words: ${S.log()[0]}`);
+    // A pack is known by its parsed schema, wherever the key falls (it was looked for in the first
+    // 400 characters), and the size limit holds for each source in it, as for a single file.
+    const late = JSON.stringify({ note: "x".repeat(500), ...doc });
+    need(late.indexOf('"schema"') > 400 && (await S.openOwn([{ name: "late.sgpack.json", text: late }])) && S.state().entry === id, `a pack with its schema late in the file opens: ${S.log()[0]}`);
+    const one = JSON.stringify(doc.sources[0].source).length, whole = JSON.stringify(doc).length;
+    need(whole > one + 1 && (await S.openOwn([{ name: "limit.sgpack.json", text: JSON.stringify(doc) }], one + 1)) && S.state().entry === id, `a pack larger than the limit opens when each source is within it: ${S.log()[0]}`);
+    need(!(await S.openOwn([{ name: "limit2.sgpack.json", text: JSON.stringify(doc) }], one - 1)) && /limit2\.sgpack\.json: source 1 \(.*\) is .* MB; a source file is at most/.test(S.log()[0]), `a source over the limit is refused, by its place: ${S.log()[0]}`);
+    need(!(await S.openOwn([{ name: "big.json", text: JSON.stringify(doc.sources[0].source) }], one - 1)) && /big\.json is .* MB; a source file is at most/.test(S.log()[0]), `a single file over the limit is refused: ${S.log()[0]}`);
     // The pack menu ends with the two actions, so a phone can open data too.
     const opts = S.entryOptions().map(([v]) => v);
     need(opts.slice(-2).join() === "do.open,do.import" && opts.indexOf(id) < opts.indexOf("do.open"), `the menu ends with the actions: ${opts}`);
@@ -144,6 +164,33 @@ const done = arguments[arguments.length - 1];
     await sleep(100);
     need(document.querySelector("#import").open && sel.value === id, "Import a table… in the pack menu opens the pane and keeps the pack");
     document.querySelector("#imp-cancel").click();
+  }
+  // Save pack… is in the pack menu whenever a pack of your own is open, even when the Steps box
+  // (where it was) hides for a take with no stepped shaper; a starter pack has none.
+  {
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    need(await S.openOwn([file({ id: "nosteps", n: 30 })]), "a file to save opens");
+    const nid = S.state().entry;
+    S.op([{ op: "remove", path: `/shapers/@${S.plan().shapers[0].id}/to` }], "no window end");
+    need(document.querySelector("#steps").hidden && !S.plan().shapers[0].to, `the Steps box hides for a take with no stepped shaper: ${S.log()[0]}`);
+    const o = S.entryOptions().map(([v]) => v);
+    need(o.slice(-3).join() === "do.save,do.open,do.import", `Save pack… beside Open your data…: ${o}`);
+    const stop = (e) => { if (e.target?.download) e.preventDefault(); }; // no file written by the test
+    document.addEventListener("click", stop, true);
+    const sel = document.querySelector("#entry"); sel.value = "do.save"; sel.dispatchEvent(new Event("change"));
+    await sleep(100);
+    document.removeEventListener("click", stop, true);
+    need(/^Saved .*\.sgpack\.json: 1 source and 1 take\./.test(S.log()[0]) && sel.value === nid, `Save pack… in the menu saves and keeps the pack: ${S.log()[0]} · ${sel.value}`);
+    // A draft opened from the menu is saved into the pack (it was left out): reopening the file opens
+    // its newest draft, and the pack then holds the draft's edit as well as the fresh take.
+    S.add(S.fields().find((f) => /level$/.test(f)), "notes");
+    await sleep(900);
+    need(await S.openOwn([file({ id: "nosteps", n: 30 })]), "the same file again");
+    need(S.state().take === "draft_1" && S.state().tracks.length === 1, `its draft opened: ${JSON.stringify(S.state())}`);
+    const takes = S.packDoc().takes;
+    need(takes.length === 2 && takes.some((t) => t.take.tracks?.length === 1 && !t.take.shapers[0].to), `the opened draft is saved into the pack: ${takes.map((t) => `${t.label} (${t.take.tracks?.length} tracks)`).join(", ")}`);
+    await S.deletePack();
+    need(!S.entryOptions().some(([v]) => v === "do.save"), "a starter pack has no Save pack…");
   }
   // Import a table: the pane asks, the engine converts, the file opens.
   {

@@ -4,6 +4,22 @@
     {
       "id": "granby",
       "path": "../granby_2010_2024.json"
+    },
+    {
+      "id": "granby_pillow",
+      "path": "../granby_pillow_2010_2024.json"
+    },
+    {
+      "id": "granby_era5land_snow",
+      "path": "../granby_era5land_snow_2010_2024.json"
+    },
+    {
+      "id": "granby_wells",
+      "path": "../granby_wells_2010_2024.json"
+    },
+    {
+      "id": "granby_gpp",
+      "path": "../granby_gpp_2010_2024.json"
     }
   ],
   "commands": [

@@ -2,7 +2,7 @@
 
 **Turn geographic time series into music you can play, take apart and learn from, in the browser.**
 
-> **Status: 0.3 preview.** It works for its author in Firefox and Edge on a desktop. Formats will change before 1.0. One maintainer, in spare time. See [Known limits](#known-limits).
+> **Status: 0.4 preview.** It works for its author in Firefox and Edge on a desktop. Formats will change before 1.0. One maintainer, in spare time. See [Known limits](#known-limits).
 
 [Start](#start) · [Roadmap](ROADMAP.md) · [For developers and agents](AGENTS.md)
 
@@ -26,7 +26,7 @@ So this is a place to see and change every step between a measurement and a note
 
 ## Start
 
-1. Download `topophone-0.3.0.zip` from [Releases](https://github.com/cordilleran/topophone/releases), unzip it and follow `START.md`: it is already built, and needs Python 3 and a desktop browser. Or build the page and serve it yourself ([docs/dev/BUILDING.md](docs/dev/BUILDING.md)). There is no hosted demo yet.
+1. Download `topophone-0.4.0.zip` from [Releases](https://github.com/cordilleran/topophone/releases), unzip it and follow `START.md`: it is already built, and needs Python 3 and a desktop browser. Or build the page and serve it yourself ([docs/dev/BUILDING.md](docs/dev/BUILDING.md)). There is no hosted demo yet.
 2. Pick a pack from the list at the top. Press Space to play.
 3. Press the Guide button and follow the tutorial. Each "Try it" step is one edit, and Undo takes it back.
 4. Turn on **Values hidden** (H) to work by ear: the page shows no number, line or field.
@@ -36,6 +36,7 @@ So this is a place to see and change every step between a measurement and a note
 ## What it does
 
 - **Takes.** A take is a JSON document that says how data becomes sound: its sources, transforms, tracks (notes, drones, textures, drums) and harmony. Every edit in the studio is an edit to the take, and can be undone.
+- **Arrangement.** A track can fade in and out with a field (or a drawn line), open only above a level, and grow brighter as it grows louder; the take's pace can slow over a season. A take can open on its first chord and slow into its last, keep loops as cards, and play Data only: the take without the parts made by hand, so you can hear what the data does alone.
 - **Out of the page.** Save a take (JSON), what it sounds like (WAV), or a roll: one HTML file that plays the take from disk.
 - **Gaps stay gaps.** A missing day is a rest, never a filled value. A check on every build tests that fewer sites reporting does not sound like lower values.
 - **One engine.** The page, the `sg` command line and an agent (over MCP) run the same Rust code. Tests check that the page and the command line give the same score.
@@ -69,4 +70,4 @@ Checks measure sound; they do not hear it. A person listens as the work goes, an
 
 ## Credits
 
-The data comes from the Water Survey of Canada, Environment and Climate Change Canada, the CanSWE snow dataset, the BC Freshwater Atlas, NOAA GLERL, ECMWF (an AIFS forecast, CC BY 4.0), and ERA5 through Open-Meteo.com (see [DATA-LICENSES.md](DATA-LICENSES.md)). The samples are from VSCO 2 Community Edition, the Versilian Community Sample Library, and Karoryfer Samples (Bear Sax, Big Rusty Drums, Growlybass and War Tuba). The charts use Vega-Lite, and netCDF and Zarr are read with terrio. Thanks to the researchers and friends whose early encouragement kept this going.
+The data comes from the Water Survey of Canada, Environment and Climate Change Canada, the CanSWE snow dataset, the BC Freshwater Atlas, NOAA GLERL, ECMWF (an AIFS forecast, CC BY 4.0), ERA5 and ERA5-Land through Open-Meteo.com, the BC Ministry of Environment's snow pillows and observation wells (Open Government Licence – British Columbia), and NASA's MODIS productivity through the ORNL DAAC (see [DATA-LICENSES.md](DATA-LICENSES.md)). The samples are from VSCO 2 Community Edition, the Versilian Community Sample Library, and Karoryfer Samples (Bear Sax, Big Rusty Drums, Growlybass and War Tuba). The charts use Vega-Lite, and netCDF and Zarr are read with terrio. Thanks to the researchers and friends whose early encouragement kept this going.

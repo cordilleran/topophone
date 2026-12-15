@@ -39,5 +39,5 @@ take = {
     "bars": {"values": "fc.temp", "coverage": "fc.temp"},
 }
 out = ROOT / "data/take_godbout_counts.json"
-out.write_text(json.dumps(take, indent=1) + "\n")
+out.write_text(json.dumps(take, indent=1) + "\n", encoding="utf-8")
 print(f"wrote {out}")

@@ -41,6 +41,30 @@ SOURCES = {
                        licence="Environment and Climate Change Canada Data Services End-use Licence 2.1.1", citation="Environment and Climate Change Canada, daily climate data, station 112G8L1", kind="climate station", file="summerland_climate_2010_2024.json"),
     "daylight": dict(title="Day length at 49.6 N, modelled", provider="Modelled, not measured: computed by this project", licence="CC BY 4.0 (this project)",
                      citation="Declination after Cooper, P. I. (1969) The absorption of radiation in solar stills. Solar Energy 12(3), 333-346", kind="modelled day length (computed, not measured)", file="okanagan_daylength_2010_2024.json"),
+    "okanagan_pillows": dict(title="Okanagan plateau snow pillows, daily", provider="BC Ministry of Environment automated snow pillows (Aquarius export SW.Daily)",
+                             licence="Open Government Licence - British Columbia", citation="BC Ministry of Environment and Parks, automated snow weather stations, daily snow water equivalent",
+                             kind="snow pillows (measured)", file="okanagan_pillows_2010_2024.json"),
+    "granby_pillow": dict(title="Grano Creek snow pillow, daily", provider="BC Ministry of Environment automated snow pillows (Aquarius export SW.Daily)",
+                          licence="Open Government Licence - British Columbia", citation="BC Ministry of Environment and Parks, automated snow weather stations, daily snow water equivalent",
+                          kind="snow pillow (measured)", file="granby_pillow_2010_2024.json"),
+    "okanagan_era5land_snow": dict(title="Snow depth over the Okanagan plateau pillows, ERA5-Land, modelled", provider="ERA5-Land via the Open-Meteo archive API",
+                                   licence="CC BY 4.0 (Copernicus Climate Change Service)", citation="Munoz-Sabater, J. et al. (2021) ERA5-Land. ESSD 13, 4349-4383",
+                                   kind="modelled snow depth (reanalysis, not measured)", file="okanagan_era5land_snow_2010_2024.json"),
+    "granby_era5land_snow": dict(title="Snow depth over the Grano Creek pillow, ERA5-Land, modelled", provider="ERA5-Land via the Open-Meteo archive API",
+                                 licence="CC BY 4.0 (Copernicus Climate Change Service)", citation="Munoz-Sabater, J. et al. (2021) ERA5-Land. ESSD 13, 4349-4383",
+                                 kind="modelled snow depth (reanalysis, not measured)", file="granby_era5land_snow_2010_2024.json"),
+    "okanagan_wells": dict(title="Okanagan valley observation wells, daily", provider="BC Provincial Groundwater Observation Well Network (observation well portal; DataBC well layer)",
+                           licence="Open Government Licence - British Columbia", citation="BC Ministry of Water, Land and Resource Stewardship, Provincial Groundwater Observation Well Network",
+                           kind="observation wells (depth to water)", file="okanagan_wells_2010_2024.json"),
+    "granby_wells": dict(title="Grand Forks observation well, daily", provider="BC Provincial Groundwater Observation Well Network (observation well portal; DataBC well layer)",
+                         licence="Open Government Licence - British Columbia", citation="BC Ministry of Water, Land and Resource Stewardship, Provincial Groundwater Observation Well Network",
+                         kind="observation well (depth to water)", file="granby_wells_2010_2024.json"),
+    "okanagan_gpp": dict(title="Productivity on the Okanagan plateau, MODIS, 8-day", provider="MODIS/Terra MOD17A2HGF v061 through the ORNL DAAC TESViS web service",
+                         licence="NASA EOSDIS open data (no restriction on use; citation asked)", citation="Running, S. and Zhao, M. (2021) MOD17A2HGF v061, NASA LP DAAC, doi:10.5067/MODIS/MOD17A2HGF.061",
+                         kind="satellite-modelled productivity (8-day totals, held)", file="okanagan_gpp_2010_2024.json"),
+    "granby_gpp": dict(title="Productivity at Grano Creek, MODIS, 8-day", provider="MODIS/Terra MOD17A2HGF v061 through the ORNL DAAC TESViS web service",
+                       licence="NASA EOSDIS open data (no restriction on use; citation asked)", citation="Running, S. and Zhao, M. (2021) MOD17A2HGF v061, NASA LP DAAC, doi:10.5067/MODIS/MOD17A2HGF.061",
+                       kind="satellite-modelled productivity (8-day totals, held)", file="granby_gpp_2010_2024.json"),
     "superior": dict(title="Lake Superior ice year 2025/26, by region", provider="NOAA GLERL and CoastWatch Great Lakes Node (GLSEA ice and surface temperature; lake-average ice); ERA5 via Open-Meteo (weather)",
                      licence="US public domain (NOAA); CC BY 4.0 (ERA5, Copernicus Climate Change Service)", citation="NOAA GLERL GLSEA; Hersbach et al. (2020) ERA5, QJRMS 146, 1999-2049", kind="lake regions", file="superior_2025_26.json"),
 }
@@ -49,7 +73,7 @@ SOURCES = {
 def packs_using():
     """Which packs read each source, and the catalogue's own reading of it (the page reads a
     source exactly as the catalogue says, so the index repeats that object, not a new one)."""
-    cat = json.loads((WEB / "data/catalogue.json").read_text())
+    cat = json.loads((WEB / "data/catalogue.json").read_text(encoding="utf-8"))
     use, page = {}, {}
     for e in cat["entries"]:
         for s in [e["source"], *e.get("also", [])]:
@@ -92,7 +116,7 @@ def snow_templates():
     into another take from this, so the page never names a station."""
     out = {}
     for f in sorted(DATA.glob("take_*starter.json")):
-        for sh in json.loads(f.read_text()).get("shapers", []):
+        for sh in json.loads(f.read_text(encoding="utf-8")).get("shapers", []):
             if sh.get("kind") == "snow_course" and sh["source"] not in out:
                 out[sh["source"]] = {k: sh[k] for k in ("variable", "time_variable", "voices", "texture_station", "window_days", "record_first_year", "record_last_year") if k in sh}
     return out
@@ -112,7 +136,7 @@ def decode_time(units, offsets):
 
 
 def read_json_source(sid, file):
-    j = json.loads((DATA / file).read_text())
+    j = json.loads((DATA / file).read_text(encoding="utf-8"))
     if j.get("schema") != "sg-source-json/1":
         sys.exit(f"{file}: not sg-source-json/1")
     d, arrays = j["descriptor"], j["arrays"]
@@ -126,14 +150,14 @@ def read_json_source(sid, file):
         if len(a) != n * len(sites):
             sys.exit(f"{file}: {name} has {len(a)} values, not sites x days")
         # Flat, site-major (sg-source-json/1); null is a gap.
-        vs[name] = dict(units=v.get("units", ""), long_name=v.get("attributes", {}).get("long_name", name), rows=[[None if x is None else float(x) for x in a[i * n:(i + 1) * n]] for i in range(len(sites))])
+        vs[name] = dict(units=v.get("units", ""), long_name=v.get("attributes", {}).get("long_name", name), flag="flag_values" in v.get("attributes", {}), rows=[[None if x is None else float(x) for x in a[i * n:(i + 1) * n]] for i in range(len(sites))])
     return dict(sites=[dict(id=s["id"], name=s["name"], lat=s["lat"], lon=s["lon"], elevation_m=s.get("elevation_m")) for s in sites], dates=dates, vars=vs, about=j.get("about", ""))
 
 
 def read_canswe():
     z = DATA / "kettle2e.zarr"
     def arr(name):
-        meta = json.loads((z / name / ".zarray").read_text())
+        meta = json.loads((z / name / ".zarray").read_text(encoding="utf-8"))
         if meta["compressor"] is not None or meta["filters"] is not None or meta["order"] != "C":
             sys.exit(f"{name}: the store must be uncompressed, C order")
         fmt = {"<f4": "f", "<i8": "q", "<f8": "d"}[meta["dtype"]]
@@ -149,12 +173,12 @@ def read_canswe():
         b = (z / name / "0.0").read_bytes()
         flat = struct.unpack(f"<{shape[0] * shape[1]}{fmt}", b)
         return [list(flat[i * shape[1]:(i + 1) * shape[1]]) for i in range(shape[0])]
-    tattr = json.loads((z / "time/.zattrs").read_text())
+    tattr = json.loads((z / "time/.zattrs").read_text(encoding="utf-8"))
     dates = decode_time(tattr["units"], arr("time"))
-    st = sorted(json.loads((DATA / "kettle2e_stations.json").read_text()), key=lambda s: s["index"])
+    st = sorted(json.loads((DATA / "kettle2e_stations.json").read_text(encoding="utf-8")), key=lambda s: s["index"])
     vs = {}
     for name in ("snw", "snd"):
-        at = json.loads((z / name / ".zattrs").read_text())
+        at = json.loads((z / name / ".zattrs").read_text(encoding="utf-8"))
         rows = [[None if (x != x or x < 0) else float(x) for x in r] for r in arr(name)]
         vs[name] = dict(units={"kg m**-2": "kg m-2"}.get(at["units"], at["units"]), long_name=at.get("long_name", name), rows=rows)
     return dict(sites=[dict(id=s["id"], name=s["name"], lat=s["lat"], lon=s["lon"], elevation_m=s.get("elevation_m")) for s in st], dates=dates, vars=vs, about="CanSWE v8 extract: eight snow courses and the Grano Creek pillow in the Kettle and Granby headwaters (scripts/subset_canswe.py)")
@@ -195,7 +219,8 @@ CREATE TABLE build (key TEXT PRIMARY KEY, value TEXT);
         dates, svars = src["dates"], src["vars"]
         vrows = []
         for name, v in svars.items():
-            vals = [x for r in v["rows"] for x in r if x is not None]
+            # A flag variable (CF flag_values) has a value only where it has a label: code 0 is none.
+            vals = [x for r in v["rows"] for x in r if x is not None and not (v.get("flag") and x == 0)]
             if any(not math.isfinite(x) for x in vals):
                 sys.exit(f"{sid}.{name}: a non-finite value")
             n_all = len(v["rows"]) * len(dates)
@@ -240,7 +265,7 @@ CREATE TABLE build (key TEXT PRIMARY KEY, value TEXT);
     db.commit(); db.execute("VACUUM"); db.close()
     index["observations"] = n_obs
     index["sha256"] = hashlib.sha256(OUT.read_bytes()).hexdigest()
-    (WEB / "data/sources_index.json").write_text(json.dumps(index, indent=1, allow_nan=False) + "\n")
+    (WEB / "data/sources_index.json").write_text(json.dumps(index, indent=1, allow_nan=False) + "\n", encoding="utf-8")
     print(f"{OUT}: {len(read)} sources, {sum(len(s['stations']) for s in index['sources'])} stations, {n_obs} observations, {OUT.stat().st_size / 1e6:.1f} MB; parity {'ok' if not bad else 'FAILED'}")
     if bad:
         sys.exit(1)
@@ -275,7 +300,7 @@ One GeoPackage with every series the starter packs draw on. Open it in QGIS: `st
 """ + "\n".join(lines) + f"""
 
 Rebuild: `python3 -I scripts/build_sources.py out/{OUT.name} --vault <this folder>` in `runtime/sonification-gis`. SHA-256 `{index['sha256']}`.
-""")
+""", encoding="utf-8")
         print(f"copied to {VAULT}")
 
 

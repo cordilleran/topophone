@@ -1,4 +1,4 @@
-//! A take (the `sg-take/3` document; `take/1` is its plan kind in a session): what a piece plays,
+//! A take (the `sg-take/4` document; `take/1` is its plan kind in a session): what a piece plays,
 //! as data. Shapers read sources into a step table; `derive` adds fields to it; each track turns
 //! fields into sound through one emitter, and a strip sets its level, pan, mute and solo. One
 //! harmony lane per take: pitched tracks name scale degrees, never MIDI notes, so a change of
@@ -9,29 +9,39 @@
 use crate::error::Error;
 use crate::source::valid_id;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
-pub const SCHEMA: &str = "sg-take/3";
+pub const SCHEMA: &str = "sg-take/4";
 /// The take format this build reads and writes. Before 1.0 the number goes up with any change
 /// to the format, and `upgrade` carries a take from each older number forward.
-pub const VERSION: u32 = 3;
+pub const VERSION: u32 = 4;
+/// The most steps a take's time-stamped shaper makes, and a blank take over a source.
+pub const MAX_STEPS: i64 = 8192;
 
 /// Checks a take document's schema before it is parsed. A take from a newer build is refused in
 /// words, not by an unknown-field error; a take from an older format is carried forward, one
 /// number at a time. 2 added only optional fields (a slice's `below`, a track's `sampler`, a drum
 /// track's `kit`), and the `time_series` shaper, `octave` and `sum` before it, so a 1 becomes a 2 unchanged.
 /// 3 adds a `time_series` bucket and lets a take have no tracks, so a 2 becomes a 3 unchanged.
+/// 4 adds optional fields only (a spread's `rotate_by` and `hits_read`, a track's `jitter`), so a 3
+/// becomes a 4 unchanged.
 pub fn upgrade(doc: &mut serde_json::Value) -> Result<(), Error> {
     let schema = doc
         .get("schema")
         .and_then(serde_json::Value::as_str)
         .unwrap_or("");
-    match schema
+    // Only the plain spelling counts: "sg-take/04" or "sg-take/+4" is not a version.
+    let n = schema
         .strip_prefix("sg-take/")
-        .and_then(|n| n.parse::<u32>().ok())
-    {
-        Some(VERSION) => Ok(()),
-        Some(1 | 2) => {
-            doc["schema"] = SCHEMA.into();
+        .filter(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()) && !n.starts_with('0'))
+        .map(|n| n.parse::<u32>().unwrap_or(u32::MAX));
+    match n {
+        Some(n @ 1..=VERSION) => {
+            // One step a number. Every step so far adds optional fields only, so it is the
+            // schema string alone; a step that moves a field goes in its own arm here.
+            for to in n + 1..=VERSION {
+                step_to(doc, to);
+            }
             Ok(())
         }
         Some(n) if n > VERSION => Err(bad(
@@ -40,6 +50,12 @@ pub fn upgrade(doc: &mut serde_json::Value) -> Result<(), Error> {
         )),
         _ => Err(bad("take.schema", format!("expected {SCHEMA}"))),
     }
+}
+
+/// Carries a take document from `to - 1` to `to`.
+fn step_to(doc: &mut serde_json::Value, to: u32) {
+    // 2, 3 and 4 each added optional fields only.
+    doc["schema"] = format!("sg-take/{to}").into();
 }
 
 /// A kernel a take may name: what it emits, and its parameters (name, what it is), so a desk
@@ -69,7 +85,7 @@ pub const KERNELS: &[KernelSpec] = &[KernelSpec {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Take {
-    /// `sg-take/3`.
+    /// `sg-take/4`.
     pub schema: String,
     pub id: String,
     #[serde(default)]
@@ -107,6 +123,41 @@ pub struct Take {
     /// the take is refused in words. Absent on a pack's own takes and on drafts.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sources: Vec<SourceRef>,
+    /// Loops saved as cards (sg-take/4): spans by step label, at most 32. The player loops one
+    /// and may queue the next; a take plays the same with or without them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub loops: Vec<Loop>,
+    /// A made span before the data (sg-take/4): the first chord held, with no pulse and no
+    /// bass, for `seconds`; the data starts that much later. Data only leaves it out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub opening: Option<Span>,
+    /// A made span after the data (sg-take/4): the last measures slow to twice their length,
+    /// then the last chord is held for `seconds` and fades while the tail rings. Data only
+    /// leaves it out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ending: Option<Span>,
+}
+
+/// An opening or an ending: how long it holds, and its chord as semitones above the harmony's
+/// root at that step (no note below the root, so no bass). Absent: the root, the fifth and the
+/// scale's third an octave up.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Span {
+    pub seconds: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chord: Option<Vec<u8>>,
+}
+
+/// A loop card: a span of steps by label, `from` to `to` inclusive.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Loop {
+    pub id: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub name: String,
+    pub from: String,
+    pub to: String,
 }
 
 /// A source a take was saved on.
@@ -465,6 +516,11 @@ pub struct Clock {
     /// table's first step (never the play window). None: every step is its own measure.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub measure_steps: Option<u32>,
+    /// The pace (sg-take/4): a factor on `step_seconds` at each step, 0.25 to 4 (2 is twice as
+    /// long), held through a measure. Read from a step field or drawn. None: the calendar's
+    /// own pace, every step `step_seconds`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pace: Option<Fader>,
 }
 
 impl Clock {
@@ -504,6 +560,10 @@ pub struct Chord {
     pub scale: Option<Vec<u8>>,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub name: String,
+    /// The bass under this block, in semitones from the take's root (sg-take/4), apart from the
+    /// block's root. A drone with `bass` plays it. None: the block's root.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bass_offset: Option<i8>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -521,6 +581,9 @@ pub struct Mode {
     #[serde(default)]
     pub root_offset: i8,
     pub scale: Vec<u8>,
+    /// The bass under this mode, as a chord block's (sg-take/4).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bass_offset: Option<i8>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -901,6 +964,11 @@ pub struct Pattern {
     pub grid: u32,
     #[serde(default)]
     pub rotate: u32,
+    /// A voice's own turn, by its site id; a voice not named takes `rotate`.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub rotate_by: BTreeMap<String, u32>,
+    #[serde(default, skip_serializing_if = "HitsRead::is_measure")]
+    pub hits_read: HitsRead,
     pub ring_slots: f64,
     #[serde(default)]
     pub stagger: f64,
@@ -921,6 +989,18 @@ pub struct Events {
     pub ring_seconds: f64,
     #[serde(default)]
     pub bright: Option<Num>,
+    /// Events in a step with no time inside it (sg-take/4): `together` at the step's start, or
+    /// `in_order`, spread evenly through the step in the table's order. None: each event's own
+    /// time. No time inside a step is invented as data: the words say which.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub within: Option<Within>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Within {
+    Together,
+    InOrder,
 }
 
 /// A held tone per step: MIDI note and level, silent (level 0) where `field` is empty or `when`
@@ -943,6 +1023,10 @@ pub struct Hold {
     /// root (a progression's block or a `changes` mode). Off by default.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub follow: bool,
+    /// Play the bass (sg-take/4): the note moves by the step's bass offset (a block's or a
+    /// mode's `bass_offset`, else its root offset), apart from the chord, so no data pitch moves.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub bass: bool,
     /// Breathing (the Brewer's breath): the level dips by up to `depth` at mid-period,
     /// over `steps` steps, phase-locked to the take's first played step. Absent: steady.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1140,6 +1224,16 @@ pub struct Strip {
     pub pan: Option<Pan>,
     pub mute: bool,
     pub solo: bool,
+    /// A fade over the take (sg-take/4): a factor on `level` at each step, 0 to 2, read from a
+    /// step field or drawn. It shapes each note as it starts and each step of a drone, not a
+    /// note already ringing. A gap in a bound field is silent.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fade: Option<Fader>,
+    /// Brightness over the take (sg-take/4): the low-pass corner at each step, 0 (dark) to 1
+    /// (open), on the brightness channel notes and drones already have. A note's own
+    /// brightness is multiplied by it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bright: Option<Fader>,
 }
 
 impl Default for Strip {
@@ -1149,8 +1243,95 @@ impl Default for Strip {
             pan: None,
             mute: false,
             solo: false,
+            fade: None,
+            bright: None,
         }
     }
+}
+
+/// A value over the take, one at each step (sg-take/4): read from a step field through a
+/// mapping card (`bind`), or drawn as points (`drawn`). A gate opens a bound fader when the
+/// field's place passes `open` and shuts it below `close`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Fader {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bind: Option<Binding>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gate: Option<Gate>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub drawn: Option<Drawn>,
+}
+
+/// A gate on a bound fader, on the field's place in the binding's domain (0 to 1, after `flip`),
+/// so no data value is stored: it opens where the place reaches `open` and shuts where it falls
+/// below `close` (at or below `open`), so a field that wavers between them does not flicker.
+/// Shut, the fader is 0. Opened, it rises to its value over `ramp_seconds`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Gate {
+    pub open: f64,
+    pub close: f64,
+    #[serde(default, skip_serializing_if = "is_zero_f64")]
+    pub ramp_seconds: f64,
+}
+
+/// A drawn fader: points at step labels, in step order, and how to go between them. Before the
+/// first point and after the last, the nearest point's value holds.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Drawn {
+    pub points: Vec<(String, f64)>,
+    #[serde(default)]
+    pub ease: Ease,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Ease {
+    #[default]
+    Linear,
+    Step,
+    Smooth,
+}
+
+/// A fader's values must stay in `lo..=hi`; exactly one of `bind` and `drawn`; a gate only on a
+/// binding.
+pub fn check_fader(path: &str, f: &Fader, lo: f64, hi: f64) -> Result<(), Error> {
+    match (&f.bind, &f.drawn) {
+        (Some(b), None) => check_num(path, &Num::Bind(b.clone()), lo, hi)?,
+        (None, Some(d)) => {
+            if d.points.is_empty() || d.points.len() > 256 {
+                return Err(bad(format!("{path}.drawn.points"), "1 to 256 points"));
+            }
+            for (i, (_, v)) in d.points.iter().enumerate() {
+                check_range(&format!("{path}.drawn.points[{i}][1]"), *v, lo, hi)?;
+            }
+        }
+        _ => {
+            return Err(bad(
+                path,
+                "a fader is either bound to a field (bind) or drawn (drawn), not both or neither",
+            ));
+        }
+    }
+    if let Some(g) = &f.gate {
+        if f.bind.is_none() {
+            return Err(bad(
+                format!("{path}.gate"),
+                "only a bound fader takes a gate",
+            ));
+        }
+        check_range(&format!("{path}.gate.open"), g.open, 0.0, 1.0)?;
+        check_range(&format!("{path}.gate.close"), g.close, 0.0, g.open)?;
+        check_range(
+            &format!("{path}.gate.ramp_seconds"),
+            g.ramp_seconds,
+            0.0,
+            30.0,
+        )?;
+    }
+    Ok(())
 }
 
 /// Cooldown and cap (tier 1 `cap`): at least `min_gap_seconds` between kept notes (per voice if
@@ -1190,6 +1371,9 @@ pub struct Track {
     /// A drone is opened and shut by it, and never started again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sampler: Option<Sampler>,
+    /// Off the grid by a seeded draw. `series`, `pattern` and `drums` tracks.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub jitter: Option<Jitter>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub origin: Option<Origin>,
     /// The layer this track plays: when that layer is unloaded, the track is not compiled.
@@ -1231,16 +1415,85 @@ impl Between {
     }
 }
 
+/// When the number of hits is read: once a measure, or again at each slot, so a pattern can thin
+/// or fill inside a measure.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HitsRead {
+    #[default]
+    Measure,
+    Slot,
+}
+
+impl HitsRead {
+    fn is_measure(&self) -> bool {
+        *self == HitsRead::Measure
+    }
+}
+
+/// Each note moved a little off its time: `bias_seconds`, and up to `seconds` either way by a
+/// seeded draw. Where `seconds` has no value the note rests.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Jitter {
+    pub seconds: Num,
+    #[serde(default, skip_serializing_if = "is_zero_f64")]
+    pub bias_seconds: f64,
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    pub seed: u32,
+}
+
+fn check_turns(p: &str, turns: &BTreeMap<String, u32>, grid: u32) -> Result<(), Error> {
+    match turns.iter().find(|(_, r)| **r >= grid) {
+        Some((id, _)) => Err(bad(format!("{p}.rotate_by.{id}"), "must be below grid")),
+        None => Ok(()),
+    }
+}
+
+fn check_jitter(p: &str, t: &Track, j: &Jitter) -> Result<(), Error> {
+    match &t.emitter {
+        Emitter::Series(s) => {
+            if t.sampler.is_none() && s.tie {
+                return Err(bad(
+                    p,
+                    "jitter and Carry do not go together yet: turn Carry off",
+                ));
+            }
+        }
+        Emitter::Pattern(_) | Emitter::Drums(_) => {}
+        _ => {
+            return Err(bad(p, "only a series, pattern or drums track takes jitter"));
+        }
+    }
+    if t.sampler
+        .as_ref()
+        .is_some_and(|s| s.between == Between::Hold)
+    {
+        return Err(bad(
+            p,
+            "jitter does not go with a rhythm that holds between hits: set between to rest",
+        ));
+    }
+    check_num(&format!("{p}.seconds"), &j.seconds, 0.0, 0.25)?;
+    check_range(&format!("{p}.bias_seconds"), j.bias_seconds, -0.1, 0.1)
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum By {
     /// `hits` spread over `grid` slots of each measure (of each step with no measures), as evenly
-    /// as they go, then turned by `rotate` slots. Hits are read at the measure's first step.
+    /// as they go, then turned by `rotate` slots. Hits are read at the measure's first step, or with
+    /// `hits_read: slot` at each slot's own.
     Spread {
         hits: Count,
         grid: u32,
         #[serde(default, skip_serializing_if = "is_zero_u32")]
         rotate: u32,
+        /// A voice's own turn, by its site id; a voice not named takes `rotate`.
+        #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+        rotate_by: BTreeMap<String, u32>,
+        #[serde(default, skip_serializing_if = "HitsRead::is_measure")]
+        hits_read: HitsRead,
     },
     /// A drawn grid ('.' rest, 'x' moment) that repeats from the first played step.
     Grid {
@@ -1301,6 +1554,9 @@ pub struct Region {
     /// The span's own root (semitones from the take's) and scale, in place of the lane's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub harmony: Option<RegionHarmony>,
+    /// Octaves the span's notes move by (sg-take/4), -4 to 4.
+    #[serde(default, skip_serializing_if = "is_zero_i8")]
+    pub octave: i8,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1674,13 +1930,20 @@ fn check_slice(p: &str, above: f64, below: Option<f64>) -> Result<(), Error> {
 
 fn check_sampler(p: &str, by: &By) -> Result<(), Error> {
     match by {
-        By::Spread { hits, grid, rotate } => {
+        By::Spread {
+            hits,
+            grid,
+            rotate,
+            rotate_by,
+            ..
+        } => {
             if !(1..=64).contains(grid) {
                 return Err(bad(format!("{p}.grid"), "must be 1 to 64"));
             }
             if rotate >= grid {
                 return Err(bad(format!("{p}.rotate"), "must be below grid"));
             }
+            check_turns(p, rotate_by, *grid)?;
             check_count(&format!("{p}.hits"), hits, *grid)
         }
         By::Grid { steps, cell } => {
@@ -2054,6 +2317,12 @@ impl Take {
         let c = &self.clock;
         check_range("take.clock.step_seconds", c.step_seconds, 0.05, 60.0)?;
         check_range("take.clock.lead_in_seconds", c.lead_in_seconds, 0.0, 60.0)?;
+        if let Some(f) = &c.pace {
+            check_fader("take.clock.pace", f, 0.25, 4.0)?;
+            if f.gate.is_some() {
+                return Err(bad("take.clock.pace.gate", "a pace takes no gate"));
+            }
+        }
         if let Some(k) = c.measure_steps {
             if !(2..=64).contains(&k) {
                 return Err(bad(
@@ -2084,6 +2353,12 @@ impl Take {
             }
             for (i, m) in ch.modes.iter().enumerate() {
                 check_scale(&format!("take.harmony.changes.modes[{i}].scale"), &m.scale)?;
+                if m.bass_offset.is_some_and(|b| !(-24..=24).contains(&b)) {
+                    return Err(bad(
+                        format!("take.harmony.changes.modes[{i}].bass_offset"),
+                        "must be -24 to 24",
+                    ));
+                }
                 if !(-24..=24).contains(&m.root_offset) {
                     return Err(bad(
                         format!("take.harmony.changes.modes[{i}].root_offset"),
@@ -2115,6 +2390,34 @@ impl Take {
                 if let Some(sc) = &c.scale {
                     check_scale(&format!("{p}.scale"), sc)?;
                 }
+                if c.bass_offset.is_some_and(|b| !(-24..=24).contains(&b)) {
+                    return Err(bad(format!("{p}.bass_offset"), "must be -24 to 24"));
+                }
+            }
+        }
+        if self.loops.len() > 32 {
+            return Err(bad("take.loops", "at most 32 loops"));
+        }
+        check_ids("take.loops", self.loops.iter().map(|l| &l.id))?;
+        for (i, l) in self.loops.iter().enumerate() {
+            valid_id(&format!("take.loops[{i}].id"), &l.id)?;
+            if l.name.chars().count() > 40 || l.name.chars().any(char::is_control) {
+                return Err(bad(format!("take.loops[{i}].name"), "1 to 40 letters"));
+            }
+        }
+        for (path, s) in [
+            ("take.opening", &self.opening),
+            ("take.ending", &self.ending),
+        ] {
+            let Some(s) = s else { continue };
+            check_range(&format!("{path}.seconds"), s.seconds, 1.0, 30.0)?;
+            if let Some(c) = &s.chord
+                && (c.is_empty() || c.len() > 6 || c.iter().any(|x| *x > 36))
+            {
+                return Err(bad(
+                    format!("{path}.chord"),
+                    "1 to 6 notes, each 0 to 36 semitones above the root (an opening or ending has no bass)",
+                ));
             }
         }
         check_derive("take.derive", &self.derive, &names)?;
@@ -2215,6 +2518,9 @@ impl Take {
                 }
                 check_sampler(&format!("{p}.sampler.by"), &s.by)?;
             }
+            if let Some(j) = &t.jitter {
+                check_jitter(&format!("{p}.jitter"), t, j)?;
+            }
             valid_id(&format!("{p}.id"), &t.id)?;
             valid_id(&format!("{p}.kind"), &t.kind)?;
             if self.tracks[..i].iter().any(|u| u.id == t.id) {
@@ -2236,6 +2542,21 @@ impl Take {
                 let q = format!("{p}.regions[{j}]");
                 valid_id(&format!("{q}.id"), &r.id)?;
                 check_range(&format!("{q}.level"), r.level, 0.0, 4.0)?;
+                if !(-4..=4).contains(&r.octave) {
+                    return Err(bad(format!("{q}.octave"), "must be -4 to 4"));
+                }
+                if r.octave != 0 && matches!(&t.emitter, Emitter::Series(s) if s.tie) {
+                    return Err(bad(
+                        format!("{q}.octave"),
+                        "a region's octave and Carry do not go together yet: a carried note crosses the region's edge",
+                    ));
+                }
+                if r.octave != 0 && !matches!(t.emitter, Emitter::Series(_) | Emitter::Pattern(_)) {
+                    return Err(bad(
+                        format!("{q}.octave"),
+                        "a region moves the notes of series and pattern tracks only",
+                    ));
+                }
                 if let Some(k) = &r.kind {
                     valid_id(&format!("{q}.kind"), k)?;
                 }
@@ -2271,6 +2592,26 @@ impl Take {
                 return Err(bad(
                     &p,
                     "a drum track takes no cap or pan: its rows carry pan",
+                ));
+            }
+            if let Some(f) = &t.strip.fade {
+                check_fader(&format!("{p}.strip.fade"), f, 0.0, 2.0)?;
+            }
+            if let Some(f) = &t.strip.bright {
+                check_fader(&format!("{p}.strip.bright"), f, 0.0, 1.0)?;
+            }
+            if matches!(t.emitter, Emitter::Drums(_)) && t.strip.bright.is_some() {
+                return Err(bad(
+                    format!("{p}.strip.bright"),
+                    "drum hits have no brightness to follow",
+                ));
+            }
+            if matches!(t.emitter, Emitter::Kernel(_))
+                && (t.strip.fade.is_some() || t.strip.bright.is_some())
+            {
+                return Err(bad(
+                    format!("{p}.strip"),
+                    "a kernel track takes no fade or brightness",
                 ));
             }
             if matches!(t.emitter, Emitter::Kernel(_)) && t.strip.level != 1.0 {
@@ -2355,6 +2696,7 @@ impl Take {
                     if s.rotate >= s.grid {
                         return Err(bad(format!("{e}.rotate"), "must be below grid"));
                     }
+                    check_turns(&e, &s.rotate_by, s.grid)?;
                     check_count(&format!("{e}.hits"), &s.hits, s.grid)?;
                     check_range(&format!("{e}.ring_slots"), s.ring_slots, 0.01, 16.0)?;
                     check_range(&format!("{e}.stagger"), s.stagger, 0.0, 1.0)?;
@@ -2370,6 +2712,18 @@ impl Take {
                     check_range(&format!("{e}.ring_seconds"), s.ring_seconds, 0.01, 60.0)?;
                 }
                 Emitter::Hold(s) => {
+                    if s.bass && s.follow {
+                        return Err(bad(
+                            format!("{e}.bass"),
+                            "a bass drone moves by the bass, so it does not also follow the root",
+                        ));
+                    }
+                    if s.bass && h.progression.is_empty() && h.changes.is_none() {
+                        return Err(bad(
+                            format!("{e}.bass"),
+                            "a bass needs chords: a progression or changes in the harmony lane",
+                        ));
+                    }
                     if let Some(w) = &s.sway {
                         if !(2..=512).contains(&w.steps) {
                             return Err(bad(

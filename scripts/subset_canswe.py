@@ -26,5 +26,5 @@ num.to_netcdf(out / "kettle2e.nc", encoding=enc, format="NETCDF4")
 meta = [{"index": j, "id": ids[i], "name": str(ds.station_name.values[i]).title(), "lat": float(ds.lat.values[i]),
          "lon": float(ds.lon.values[i]), "elevation_m": float(ds.elevation.values[i]), "type_mes": int(ds.type_mes.values[i]),
          "source": str(ds.source.values[i])} for j, i in enumerate(idx)]
-(out / "kettle2e_stations.json").write_text(json.dumps(meta, indent=1))
+(out / "kettle2e_stations.json").write_text(json.dumps(meta, indent=1), encoding="utf-8")
 print(len(idx), "stations ->", out / "kettle2e.nc", (out / "kettle2e.nc").stat().st_size, "bytes")

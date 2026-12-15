@@ -90,7 +90,7 @@ out = {
     "arrays": {"time": list(range(DAYS)), "idealised": values},
 }
 p = Path(__file__).resolve().parent.parent / "data/fixtures/model_pack.json"
-p.write_text(json.dumps(out, separators=(",", ":")) + "\n")
+p.write_text(json.dumps(out, separators=(",", ":")) + "\n", encoding="utf-8")
 assert (START + timedelta(days=DAYS - 1)).isoformat() == "2024-09-30"
 for k, m in enumerate(MODELS):
     v = values[k * DAYS:(k + 1) * DAYS]

@@ -34,5 +34,5 @@ src = {
     },
     "arrays": {"time": list(range(len(days))), "daylength": [hours(d) for d in days]},
 }
-Path(out).write_text(json.dumps(src, separators=(",", ":"), allow_nan=False))
+Path(out).write_text(json.dumps(src, separators=(",", ":"), allow_nan=False), encoding="utf-8")
 print(f"wrote {out} ({len(days)} days, {min(src['arrays']['daylength'])} to {max(src['arrays']['daylength'])} h)")

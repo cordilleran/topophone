@@ -4,6 +4,12 @@
 // source or variable: everything it shows is handed in.
 import { MON, NS, fmtAxis, lineChart, niceTicks, seriesColors, sv, timeAxis } from "./line_chart.js";
 export { MON, NS, fmtAxis, lineChart, niceTicks, seriesColors, sv, timeAxis };
+// The median of sorted numbers: of an even count, the mean of the two middle values (the
+// engine's rule; the page took the upper one). Null when there are none.
+export const midOf = (s) => (!s.length ? null : s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2);
+// The least and greatest of numbers, by a loop: Math.min(...xs) overflows the call stack on a
+// long series. [Infinity, -Infinity] when there are none.
+export const extent = (xs) => { let lo = Infinity, hi = -Infinity; for (const x of xs) { if (x < lo) lo = x; if (x > hi) hi = x; } return [lo, hi]; };
 // Hyphenated keys (aria-*, data-*) are attributes, the rest DOM properties.
 export const el = (tag, props = {}, ...kids) => { const n = document.createElement(tag); for (const [k, v] of Object.entries(props)) { if (k.includes("-")) n.setAttribute(k, v); else n[k] = v; } n.append(...kids.filter((k) => k != null && k !== false)); return n; };
 
@@ -108,7 +114,7 @@ export function histChart(svg, { values, units = "", bins = 12, W = 300, H = 180
   c.forEach((k, i) => { const r = sv("rect", { x: (L + i * bw + 1).toFixed(1), y: Y(k).toFixed(1), width: Math.max(1, bw - 2).toFixed(1), height: (Y(0) - Y(k)).toFixed(1), rx: "2", fill: col, class: i === mark ? "marked" : "" }); const tt = sv("title"); tt.textContent = blind ? `bin ${i + 1}: ${k} steps` : `${fmtAxis(edges[i])} to ${fmtAxis(edges[i + 1])}: ${k} steps`; r.append(tt); svg.append(r); });
   if (edgeLabels) edgeLabels.forEach((lb, i) => { if (!lb || (n > 8 && i % 2)) return; const t = sv("text", { x: L + (i + 0.5) * bw, y: H - B + 15, "text-anchor": "middle" }); t.textContent = lb; svg.append(t); });
   else if (!blind) for (const [x, v, a] of [[L, edges[0], "start"], [W - R, edges[n], "end"]]) { const t = sv("text", { x, y: H - B + 15, "text-anchor": a }); t.textContent = fmtAxis(v); svg.append(t); }
-  const med = xs[Math.floor(xs.length / 2)];
+  const med = midOf(xs);
   if (!blind && median) svg.append(sv("line", { x1: XV(med), x2: XV(med), y1: Tp, y2: H - B, class: "median" }));
   const ut = sv("text", { x: L, y: 12, class: "title" }); ut.textContent = `steps by ${units || "value"}`; svg.append(ut);
   return c;

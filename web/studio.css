@@ -114,6 +114,11 @@ h2 { font-size: 11px; font-weight: 600; color: var(--ink2); margin: 12px 0 6px; 
 .track.silent .lane svg { opacity: 0.3; }
 .loopset { display: flex; flex-wrap: wrap; gap: 16px; margin: 10px 0 0 236px; color: var(--mute); font-size: 12px; }
 .loopset input { width: 170px; accent-color: var(--amber); vertical-align: middle; }
+.loopcards { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.loopcards .lcard { display: inline-flex; border: 1px solid var(--line); border-radius: 4px; }
+.loopcards .lcard button { background: none; border: 0; color: var(--ink); font-size: 12px; padding: 2px 6px; cursor: pointer; }
+.loopcards .lcard button[aria-pressed="true"] { color: var(--amber); }
+.loopcards .lcard.next { border-style: dashed; border-color: var(--amber); }
 
 .eda { margin-top: 16px; padding: 4px 12px 10px; border: 1px solid var(--edge); border-radius: 6px; background: var(--panel); }
 .edafigs { display: flex; gap: 24px; flex-wrap: wrap; align-items: flex-end; }
@@ -447,3 +452,62 @@ body.dockwide .sound > .who, body.dockwide .sound > .full { grid-column: 1 / -1;
 .imp-drop { padding: 4px 8px; }
 .imp-text { display: flex; gap: 6px; align-items: center; width: 100%; padding-left: 9.5em; }
 @media (max-width: 820px) { .imp-body { grid-template-columns: 1fr; } .imp-text { padding-left: 0; } }
+
+/* Fader cards (fade and pace): the point list, the pace line and its words. */
+.fader .points { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 6px; }
+.fader .points li { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; }
+.fader .paceline { display: block; margin: 8px 0 4px; color: var(--ink2); max-width: 100%; }
+.fader .paceline .calendar { stroke: var(--line); stroke-width: 1; }
+.fader .pacewords { margin: 4px 0 0; padding-left: 1.1em; font-size: var(--fs-cap); }
+
+/* ---- Folds (studio_fold.js). A card folds to a bar coloured by its family (what plays, when,
+   tone and level, space, a region); words that explain (.xo) show with Explain (E); above 760 px,
+   Expand (D) makes the dock a console across the studio, a column per family. On a phone
+   (body.foldone) one card is open at a time. */
+.waits { font-size: var(--fs-s); color: var(--ink2); border-style: dashed; margin: var(--sp1) 0; }
+body:not(.explain) .xo { display: none; }
+@media all {
+  .card:empty { display: none; }
+  .fold { --bar: #16324a; --stripe: var(--s1); padding: 0; overflow: hidden; }
+  .fold[data-fam="when"] { --bar: #332517; --stripe: var(--amber); }
+  .fold[data-fam="tone"] { --bar: #123431; --stripe: var(--s4); }
+  .fold[data-fam="over"] { --bar: #3a1c2a; --stripe: var(--s6); }
+  .fold[data-fam="space"] { --bar: #271f3b; --stripe: var(--s3); }
+  .fold[data-fam="scope"] { --bar: #322a15; --stripe: var(--s5); }
+  .fold[data-fam="catalogue"] { --bar: #152c3f; --stripe: var(--blue); margin-top: var(--sp2); }
+  .fold[data-fam="layers"] { --bar: #27241e; --stripe: var(--amber); margin-top: var(--sp2); }
+  .fold > h2, .fold > h3 { margin: 0; padding: 0; font-size: var(--fs); }
+  .foldbtn { display: flex; align-items: center; gap: var(--sp2); width: 100%; min-height: var(--bar-h); padding: var(--sp1) 10px; border: 0; border-left: 4px solid var(--stripe); border-radius: 0; background: var(--bar); color: var(--ink); font: inherit; font-size: var(--fs); font-weight: 600; text-align: left; }
+  .foldbtn:hover { filter: brightness(1.2); }
+  .foldbtn:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+  .foldbtn .ft { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .foldbtn #laycount { color: var(--ink2); font-weight: 400; font-size: var(--fs-s); }
+  /* the folded card's choices and the arrow: drawn, with empty alternative text, so not read out */
+  .foldbtn::after { content: attr(data-sum) "  \25BE"; content: attr(data-sum) "  \25BE" / ""; color: var(--ink2); font-weight: 400; font-size: var(--fs-s); max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .folded > * > .foldbtn::after { content: attr(data-sum) "  \25B8"; content: attr(data-sum) "  \25B8" / ""; }
+  .fold > :not(h2):not(h3) { margin-left: 10px; margin-right: 10px; }
+  .fold > :nth-child(2) { margin-top: var(--sp2); }
+  .fold > :last-child { margin-bottom: 10px; }
+  .fold.folded > :not(h2):not(h3) { display: none; }
+  .card.fold.folded { margin-bottom: var(--sp1); }
+  body.foldone .fold { scroll-margin-top: 64px; }
+  .foldbar { display: flex; align-items: center; justify-content: space-between; gap: var(--sp2); margin: 0 0 var(--sp2); }
+}
+/* The console, above 760 px and not on a phone: left and centre give way; Play, Loop and the keys stay. */
+@media (min-width: 761px) {
+  body.folds:not(.foldone).dockwide #panel-studio > .left, body.folds:not(.foldone).dockwide #panel-studio > .centre { display: none; }
+  body.folds:not(.foldone).dockwide #panel-studio > .right { width: auto; flex: 1 1 auto; font-size: var(--fs); }
+  body.folds:not(.foldone).dockwide .sound { display: block; }
+  .foldcols { display: grid; gap: var(--sp3); align-items: start; margin-top: var(--sp2); }
+  .foldcols.n2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .foldcols.n3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .foldcols.n4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .foldcols.n5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .foldcol { min-width: 0; --stripe: var(--s1); }
+  .foldcol[data-fam="when"] { --stripe: var(--amber); }
+  .foldcol[data-fam="tone"] { --stripe: var(--s4); }
+  .foldcol[data-fam="over"] { --stripe: var(--s6); }
+  .foldcol[data-fam="space"] { --stripe: var(--s3); }
+  .foldcolh { margin: 0 0 var(--sp2); padding-bottom: var(--sp1); border-bottom: 3px solid var(--stripe); font-weight: 600; color: var(--ink); }
+}
+@media (min-width: 761px) and (max-width: 1150px) { .foldcols.n3, .foldcols.n4, .foldcols.n5 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

@@ -11,7 +11,8 @@ use sg_core::daily_series::Usual;
 use sg_core::score::{VoiceInfo, f32_dec};
 use sg_core::snow_course::{MappingSpec, Plan as SnowPlan};
 use sg_core::take::{
-    Bucket, BucketBy, BucketStat, Clock, DailyShaper, SnowShaper, TimeShaper, offset_suffix,
+    Bucket, BucketBy, BucketStat, Clock, DailyShaper, MAX_STEPS, SnowShaper, TimeShaper,
+    offset_suffix,
 };
 use sg_timeseries::median;
 use std::collections::BTreeMap;
@@ -289,9 +290,6 @@ pub(crate) fn shared_unit(data: &[Column]) -> Option<&str> {
         .all(|d| d.1.as_deref() == Some(first))
         .then_some(first)
 }
-
-/// The most steps one time-stamped shaper makes.
-const MAX_STEPS: i64 = 2000;
 
 /// A whole number of minutes, or none.
 fn whole_minutes(seconds: f64) -> Option<i64> {
@@ -608,13 +606,26 @@ fn bucket_part(
         BucketBy::Month => "month",
         BucketBy::Year => "year",
     };
-    let stat = match x.fields.first().and_then(|f| f.stat) {
+    let word = |s: Option<BucketStat>| match s {
         Some(BucketStat::Sum) => "sum",
         Some(BucketStat::Lowest) => "lowest value",
         Some(BucketStat::Highest) => "highest value",
         Some(BucketStat::Last) => "last value",
         Some(BucketStat::Median) => "median",
         _ => "mean",
+    };
+    // Each field's own statistic: fields that share one are named once, as before; otherwise each
+    // is named with its field (the first field's statistic was said for all of them).
+    let first = word(x.fields.first().and_then(|f| f.stat));
+    let stat = if x.fields.iter().all(|f| word(f.stat) == first) {
+        format!("{first} of the {noun}")
+    } else {
+        let each: Vec<String> = x
+            .fields
+            .iter()
+            .map(|f| format!("{} of {}", word(f.stat), f.id))
+            .collect();
+        format!("the {noun}'s {}", each.join(" and "))
     };
     let mut piece = serde_json::Map::new();
     piece.insert("bucket".into(), json!(noun));
@@ -640,8 +651,8 @@ fn bucket_part(
         step_fields: BTreeMap::new(),
         curves: BTreeMap::new(),
         value_words: match shared_unit(data) {
-            Some(u) if !u.is_empty() => format!("{stat} of the {noun}, {u}"),
-            _ => format!("{stat} of the {noun}"),
+            Some(u) if !u.is_empty() => format!("{stat}, {u}"),
+            _ => stat,
         },
         summary_words: "the median site's value".into(),
         voice_noun: "site".into(),

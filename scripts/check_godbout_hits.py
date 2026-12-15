@@ -10,8 +10,8 @@ from pathlib import Path
 
 if len(sys.argv) != 3:
     sys.exit(__doc__)
-A = json.loads(Path(sys.argv[1]).read_text())["arrays"]
-doc = json.loads(Path(sys.argv[2]).read_text())
+A = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))["arrays"]
+doc = json.loads(Path(sys.argv[2]).read_text(encoding="utf-8"))
 S = doc.get("score", doc)
 clip = lambda x, lo, hi: int(min(max(round(x), lo), hi))  # noqa: E731
 lerp = lambda x, a, b, lo, hi: lo + (min(max(x, a), b) - a) / (b - a) * (hi - lo)  # noqa: E731

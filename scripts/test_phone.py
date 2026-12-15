@@ -21,7 +21,7 @@ def free_port():
 ROOT = Path(tempfile.mkdtemp(prefix="phone", dir=A.outdir))
 for f in A.web.resolve().iterdir():
     (ROOT / f.name).symlink_to(f)
-(ROOT / "frame.html").write_text('<!doctype html><meta charset="utf-8"><body style="margin:0"><iframe id="f" style="border:0"></iframe>')
+(ROOT / "frame.html").write_text('<!doctype html><meta charset="utf-8"><body style="margin:0"><iframe id="f" style="border:0"></iframe>', encoding="utf-8")
 PORT, GD, WS = free_port(), free_port(), free_port()
 srv = subprocess.Popen([sys.executable, "-m", "http.server", str(PORT), "--bind", "127.0.0.1"], cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 gd = subprocess.Popen(["geckodriver", "--port", str(GD), "--websocket-port", str(WS)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -109,6 +109,21 @@ try:
     P = A.packs.split(",")[0]
     need(ready(P, 360, 700), "touch: ready")
     need(js("return d.body.dataset.sub === 'lanes' && w.localStorage.getItem('sg.studio.pane') === 'drones'"), "it opens on the lanes, whatever pane was last chosen")
+    # Folds on a phone: one card open in each column; opening another folds it, and its bar shows.
+    js("d.querySelector('#phnav [data-ph=sound]').click(); d.getElementById('dt-sound').click()"); time.sleep(0.5)
+    opened = lambda where: [k for k, o, _ in js("return w.__studio.folds()")["cards"][where] if o]  # noqa: E731
+    f0 = js("return w.__studio.folds()")
+    need(f0["one"] and opened("sound") == ["voice"] and len(f0["cards"]["sound"]) > 4, f"Sound opens on one card: {opened('sound')}")
+    later = f0["cards"]["sound"][-1][0]
+    js(f"d.querySelector('#sound [data-fold=\"{later}\"] .foldbtn').click()"); time.sleep(0.3)
+    need(opened("sound") == [later], f"opening {later} folds Voice: {opened('sound')}")
+    need(js(f"const r = d.querySelector('#sound [data-fold=\"{later}\"] .foldbtn').getBoundingClientRect(); return r.top >= 0 && r.bottom <= w.innerHeight"), f"{later}'s bar is in sight")
+    need(js("return d.getElementById('foldbar').hidden && !d.querySelector('.foldcols')"), "no fold-all bar and no console on a phone")
+    js(f"d.querySelector('#sound [data-fold=\"{later}\"] .foldbtn').click()"); time.sleep(0.3)
+    need(opened("sound") == [], "its bar folds it again, leaving none open")
+    js("d.querySelector('#phnav [data-ph=data]').click()"); time.sleep(0.3)
+    need(opened("left") == ["catalogue"], f"the data panel opens on the catalogue alone: {opened('left')}")
+    js("w.localStorage.removeItem('sg.studio.fold'); d.querySelector('#phnav [data-ph=tracks]').click()")
     js("d.querySelector('.track .tname').click()"); time.sleep(0.3)
     names = "return [...d.querySelectorAll('.track .tname')].map(x => x.textContent)"
     a = js(names); js("d.querySelector('.mv-down').click()"); time.sleep(0.5); b = js(names)

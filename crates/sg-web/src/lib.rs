@@ -84,6 +84,13 @@ impl WasmSession {
         Ok(())
     }
 
+    /// Builds a take's Data only score (its made parts left out) and holds it for the transport,
+    /// so the indices the transport gives are into the score the player plays.
+    pub fn hold_plain(&mut self, plan: &str) -> Result<(), JsError> {
+        self.held = Some(self.s.plain_score(plan).map_err(err)?);
+        Ok(())
+    }
+
     /// The transport's look-ahead: indices into the held score's notes, drone, texture and bars
     /// that start in `[t0, t1)`, as JSON.
     pub fn events(&self, t0: f64, t1: f64) -> Result<String, JsError> {

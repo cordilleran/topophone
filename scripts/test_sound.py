@@ -37,7 +37,7 @@ try:
     sid = call("POST", "/session", {"capabilities": {"alwaysMatch": {"browserName": "firefox", "moz:firefoxOptions": {"args": ["-headless"], "prefs": {"media.volume_scale": "0.0"}}}}})["sessionId"]
     call("POST", f"/session/{sid}/timeouts", {"script": 300000})
     call("POST", f"/session/{sid}/url", {"url": f"http://127.0.0.1:{PORT}/index.html"})
-    out = call("POST", f"/session/{sid}/execute/async", {"script": (Path(__file__).parent / "test_sound.js").read_text(), "args": []})
+    out = call("POST", f"/session/{sid}/execute/async", {"script": (Path(__file__).parent / "test_sound.js").read_text(encoding="utf-8"), "args": []})
     call("DELETE", f"/session/{sid}")
 finally:
     gd.terminate(); srv.terminate()

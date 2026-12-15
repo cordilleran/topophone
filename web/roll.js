@@ -13,23 +13,34 @@ function b64(buf) {
   return btoa(s);
 }
 
-// engine_b.js as a plain script: the synth deck where it is imported, the asset loader reading
+// engine_b.js as a plain script: the synth deck and the loop queue where they are imported, the asset loader reading
 // the inlined bytes, no export keywords. Refuses an engine that still imports or fetches.
 async function engineText() {
   let eng = await (await get("engine_b.js")).text();
   const imp = 'import { DECK, Deck, Kit } from "./synth.js";';
   if (eng.split(imp).length !== 2) throw new Error("engine_b.js: expected one import of the synth deck");
   eng = eng.replace(imp, () => "");
-  eng = `${await (await get("synth.js")).text()}\n${await (await get("line_chart.js")).text()}\n${eng}`;
+  const imq = 'import { pick, schedule } from "./loop_queue.js";'; // the loop queue, pure, goes in where it is imported
+  if (eng.split(imq).length !== 2) throw new Error("engine_b.js: expected one import of the loop queue");
+  const lq = await (await get("loop_queue.js")).text();
+  eng = eng.replace(imq, () => lq);
+  eng = `${await (await get("synth.js")).text()}\n${await (await get("line_chart.js")).text()}\n${await (await get("voices.js")).text()}\n${eng}`;
   const a = eng.indexOf("export async function loadAssets"), b = eng.indexOf("// Re-decodes into another context");
   if (a < 0 || b < a) throw new Error("engine_b.js: the asset loader moved");
   eng = eng.slice(0, a) + `async function loadAssets(ctx) {
   const bytes = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0)).buffer;
   const A = JSON.parse(document.getElementById("assets").textContent);
   const zones = {};
-  for (const [k, zs] of Object.entries(A.zones)) zones[k] = await Promise.all(zs.map(async (z) => ({ midi: z.midi, loop: z.loop, fixed: z.fixed, buf: await ctx.decodeAudioData(bytes(z.b64)) })));
-  if (A.kit) zones.kit = Object.fromEntries(await Promise.all(Object.entries(A.kit).map(async ([d, ls]) => [d, await Promise.all(ls.map(async (l) => ({ ...l, b64: null, bufs: await Promise.all(l.b64.map((x) => ctx.decodeAudioData(bytes(x)))) })))])));
-  return { zones, ir: await ctx.decodeAudioData(bytes(A.ir)) };
+  // At most four decodes at once, as in the studio (Firefox on Android refuses good files when many decode together).
+  let busy = 0; const queue = [];
+  const dec = async (s) => {
+    if (busy >= 4) await new Promise((go) => queue.push(go));
+    busy++;
+    try { return await ctx.decodeAudioData(bytes(s)); } finally { busy--; queue.shift()?.(); }
+  };
+  for (const [k, zs] of Object.entries(A.zones)) zones[k] = await Promise.all(zs.map(async (z) => ({ midi: z.midi, loop: z.loop, fixed: z.fixed, buf: await dec(z.b64) })));
+  if (A.kit) zones.kit = Object.fromEntries(await Promise.all(Object.entries(A.kit).map(async ([d, ls]) => [d, await Promise.all(ls.map(async (l) => ({ ...l, b64: null, bufs: await Promise.all(l.b64.map((x) => dec(x))) })))])));
+  return { zones, ir: await dec(A.ir) };
 }
 ` + eng.slice(b);
   eng = eng.replace(/^export /gm, "");

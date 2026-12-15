@@ -33,10 +33,11 @@ export function readPack(text, name = "pack") {
     // A pack's sources keep the ids they were opened under, and those are always "own.": a pack
     // can never name a starter pack's source and take its licence or links.
     if (!isOwn(id)) throw new Error(`${name}: source ${k + 1} has no id of your own (${OWN}…)`);
-    return { name: String(s.name || `source ${k + 1}`).slice(0, 120), text: JSON.stringify(s.source), keepId: id };
+    return { name: String(s.name || `source ${k + 1}`).slice(0, 120), text: JSON.stringify(s.source), json: s.source, keepId: id };
   });
   const takes = j.takes.map((t, k) => {
-    if (!t || typeof t.take !== "object") throw new Error(`${name}: take ${k + 1} is not a take`);
+    // A null entry or a null take is refused here, naming its place (a null take gave a raw error).
+    if (!t || typeof t !== "object" || !t.take || typeof t.take !== "object" || Array.isArray(t.take)) throw new Error(`${name}: take ${k + 1} of ${j.takes.length} is not a take (an object with a take in it)`);
     return { label: String(t.label || t.take.title || `Take ${k + 1}`).replace(/[\u0000-\u001f\u007f]/g, " ").slice(0, 80), take: t.take };
   });
   return { id: j.id, title: String(j.title || name).slice(0, 80), files, takes, imports: Array.isArray(j.imports) ? j.imports : [] };

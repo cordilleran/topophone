@@ -9,14 +9,14 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SG = sys.argv[1]
-cat = json.loads((ROOT / "web/data/catalogue.json").read_text())
+cat = json.loads((ROOT / "web/data/catalogue.json").read_text(encoding="utf-8"))
 out = ROOT / "web/data/cli"
 out.mkdir(parents=True, exist_ok=True)
 for e in cat["entries"]:
     batch = ROOT / "data/batches" / e.get("batch", f"{e['id']}.json")
     if not batch.exists():
         sys.exit(f"{e['id']}: no batch file {batch.relative_to(ROOT)}")
-    b = json.loads(batch.read_text())
+    b = json.loads(batch.read_text(encoding="utf-8"))
     # The entry's source and each source it names in "also", when in sg-source-json/1.
     for s_ in [e["source"], *e.get("also", [])]:
         if s_.get("format") == "sg-source-json/1":

@@ -4,22 +4,27 @@ For every catalogue entry: open it, check the EDA views (open, then blind, then 
 and seek by keyboard, switch tabs, mark (open and blind), check page = CLI on every plan, render
 engine B offline and count what it scheduled. DPR 1 and 2 for every entry, screenshots of both
 tabs at DPR 2. Exits 1 on any failed check. Stdlib only."""
-import base64, json, re, subprocess, sys, time, urllib.request
+import importlib.util, base64, json, re, sys, time
 from pathlib import Path
 
 OUT = Path(sys.argv[1]); OUT.mkdir(parents=True, exist_ok=True)
 WEB = Path(__file__).resolve().parent.parent / "web"
-CAT = json.loads((WEB / "data/catalogue.json").read_text())
-PORT, GD = 8766, 4445
-srv = subprocess.Popen([sys.executable, "-m", "http.server", str(PORT), "--bind", "127.0.0.1"], cwd=WEB, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-gd = subprocess.Popen(["geckodriver", "--port", str(GD)], stdout=open(OUT / "geckodriver.log", "w"), stderr=subprocess.STDOUT)
+CAT = json.loads((WEB / "data/catalogue.json").read_text(encoding="utf-8"))
+# The shared harness beside this script (python -I puts no script folder on the path).
+_spec = importlib.util.spec_from_file_location("wd", Path(__file__).with_name("wd.py"))
+wd = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(wd)
+Harness = wd.Harness
+
+H = Harness(WEB, OUT, page="index.html", size=(1280, 1500), script_timeout=900000)
+PORT, GD, srv, gd = H.port, H.gd, H.srv, H.gdp
 
 
 
 def first_take(e):
     """An entry's first plan, when it is a take."""
     p = next((x for x in e.get("plans", []) if x["kind"] == "take/1"), None)
-    return json.loads((WEB / p["url"]).read_text()) if p and p is e["plans"][0] else None
+    return json.loads((WEB / p["url"]).read_text(encoding="utf-8")) if p and p is e["plans"][0] else None
 
 
 def usual(e):
@@ -36,55 +41,7 @@ def fixed_pans(e):
     return {p or 0.0 for p in pans} if any(p is not None for p in pans) else set()
 
 
-def call(method, path, body=None, timeout=300):
-    req = urllib.request.Request(f"http://127.0.0.1:{GD}{path}", method=method, data=None if body is None else json.dumps(body).encode(), headers={"Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return json.loads(r.read())["value"]
-
-
-def up(limit=20):
-    t = time.time()
-    while time.time() - t < limit:
-        try:
-            urllib.request.urlopen(f"http://127.0.0.1:{GD}/status", timeout=2)
-            urllib.request.urlopen(f"http://127.0.0.1:{PORT}/index.html", timeout=2)
-            return
-        except OSError:
-            time.sleep(0.2)
-    raise SystemExit("geckodriver or the page server did not start")
-
-
-def session(dpr):
-    caps = {"capabilities": {"alwaysMatch": {"browserName": "firefox", "moz:firefoxOptions": {"args": ["-headless", "--width=1280", "--height=1500"], "prefs": {"media.volume_scale": "0.0", "layout.css.devPixelsPerPx": str(dpr)}}}}}
-    sid = call("POST", "/session", caps)["sessionId"]
-    call("POST", f"/session/{sid}/timeouts", {"script": 900000})
-    return sid
-
-
-def js(sid, script, args=None, asynch=False, timeout=300):
-    return call("POST", f"/session/{sid}/execute/{'async' if asynch else 'sync'}", {"script": script, "args": args or []}, timeout)
-
-
-def wait(sid, cond, limit=90):
-    t = time.time()
-    while time.time() - t < limit:
-        r = js(sid, f"return {cond}")
-        if r:
-            return r
-        time.sleep(0.2)
-    return None
-
-
-def keys(sid, k):
-    call("POST", f"/session/{sid}/actions", {"actions": [{"type": "key", "id": "kb", "actions": sum(([{"type": "keyDown", "value": c}, {"type": "keyUp", "value": c}] for c in k), [])}]})
-
-
-def blur(sid):
-    js(sid, "document.activeElement && document.activeElement.blur(); document.body.focus();")
-
-
-def shot(sid, name):
-    (OUT / f"{name}.png").write_bytes(base64.b64decode(call("GET", f"/session/{sid}/screenshot")))
+call, up, session, js, wait, keys, blur, shot = H.call, H.up, H.session, H.js, H.wait, H.keys, H.blur, H.shot
 
 
 fails, res = [], {}
@@ -189,13 +146,13 @@ def run_entry(sid, e, dpr, zarr=False):
     need(all(x == "identical" for x in par.values()) and len(par) == len(e["plans"]), f"{tag}: page = CLI on every plan ({par})")
     sk = js(sid, "return window.__sg.scheduledKinds()")
     r["kinds"] = sk
-    spec_kinds = set(json.loads((WEB / "data/render.json").read_text())["shared"]["kinds"])
+    spec_kinds = set(json.loads((WEB / "data/render.json").read_text(encoding="utf-8"))["shared"]["kinds"])
     need(sk["kinds"] and set(sk["kinds"]) <= spec_kinds and (sk["pans"] == len(fixed_pans(e)) if fixed_pans(e) else sk["one_pan"]) and (0 < sk["sounding"] <= st["voices"] if fixed_pans(e) else sk["pans"] == st["voices"] if st["bar_voices"] == st["voices"] else 0 < sk["sounding"] <= st["voices"]), f"{tag}: every note kind has a voice in the render spec, one pan per voice ({sk})")
     if e["plans"][0]["kind"] == "take/1" and dpr == 1:
         # The desk: an edit by path is heard; A/B holds the take as loaded; undo.
         aw = lambda expr: js(sid, "const done = arguments[arguments.length-1]; Promise.resolve(%s).then(() => done(window.__sg.noteVels())).catch(e => done('ERR ' + e))" % expr, asynch=True)
         before = js(sid, "return window.__sg.noteVels()")
-        tid = json.loads((WEB / e["plans"][0]["url"]).read_text())["tracks"][0]["id"]
+        tid = json.loads((WEB / e["plans"][0]["url"]).read_text(encoding="utf-8"))["tracks"][0]["id"]
         half = aw("window.__sg.desk([{op: 'replace', path: '/tracks/@%s/strip/level', value: 0.5}])" % tid)
         loaded = aw("window.__sg.ab()")
         edited = aw("window.__sg.ab()")
@@ -259,7 +216,7 @@ try:
         call("DELETE", f"/session/{sid}")
 finally:
     res["assert_failures"] = fails
-    (OUT / "results.json").write_text(json.dumps(res, indent=1))
+    (OUT / "results.json").write_text(json.dumps(res, indent=1), encoding="utf-8")
     gd.terminate(); srv.terminate()
 print(json.dumps({"assert_failures": fails, "entries": [k for k in res if k != "assert_failures"]}, indent=1))
 sys.exit(1 if fails else 0)

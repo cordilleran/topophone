@@ -28,7 +28,7 @@ A_KEYS = {"drone_attack", "noise_rms"}
 
 
 def load_render(path=SPEC_DEFAULT):
-    r = json.loads(Path(path).read_text())
+    r = json.loads(Path(path).read_text(encoding="utf-8"))
     if r.get("schema") != "sg-render/1" or set(r) - {"schema", "shared", "engine"}:
         raise SystemExit(f"{path}: expected sg-render/1 with shared and engine only")
     sh = r["shared"]
@@ -78,14 +78,14 @@ def render(score_path, out_wav, render_path=SPEC_DEFAULT):
     spec = load_render(render_path)
     K, rv, ea = spec["shared"]["kinds"], spec["shared"]["reverb"], spec["engine"].get("a", {})
     seed = spec["shared"]["seed"]
-    s = json.loads(Path(score_path).read_text())
+    s = json.loads(Path(score_path).read_text(encoding="utf-8"))
     # Drum hits are engine B only until R6: refused with a plain message.
     if s.get("hits"):
         raise SystemExit("this score has drum hits: engine A has no drum kit until R6; play it in the page (engine B)")
     # Breathing drones are engine B only too.
     if any(d.get("sway") for d in s.get("drone", [])):
         raise SystemExit("this score has breathing drones (sway): engine A holds drones steady until R6; play it in the page (engine B)")
-    # A note that follows the data (Follow: a level path) is engine B only for now (D75).
+    # A note that follows the data (Follow: a level path) is engine B only for now.
     if any(e.get("levels") for e in s["notes"]):
         raise SystemExit("this score has notes that follow the data (Follow): engine A holds a note's level steady; play it in the page (engine B)")
     rng = np.random.default_rng(seed)
@@ -137,7 +137,7 @@ def render(score_path, out_wav, render_path=SPEC_DEFAULT):
         b_tex.add(noise * env[:, None], tx["t"] * SR)
     irs = {rv["ir"]: make_ir(rv["seconds"], bright=rv["bright"])}
     master([b for b in (b_course, b_bare, b_drone, b_tex, b_flow) if b is not None], irs, out_wav, wet_gain=rv["wet_gain"])
-    Path(out_wav).with_suffix(".render.json").write_text(json.dumps({"engine": "A (Python sampler)", "score": str(score_path), "render_spec": str(render_path), "render": spec}, indent=1))
+    Path(out_wav).with_suffix(".render.json").write_text(json.dumps({"engine": "A (Python sampler)", "score": str(score_path), "render_spec": str(render_path), "render": spec}, indent=1), encoding="utf-8")
 
 
 if __name__ == "__main__":

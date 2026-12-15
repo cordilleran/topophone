@@ -2,6 +2,79 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follow [Semantic Versioning](https://semver.org/). Before 1.0, any release can change a format; each change is named here.
 
+## [Unreleased]
+
+## [0.4.0] - 2026-12-15
+
+The 0.4 release: arrangement. Takes are `sg-take/4` (a 0.2 or 0.3 take opens unchanged): faders, gates and pace that follow a field or a drawn line, opening and ending, loop cards, a bass apart from the chord, Data only, and voices under the roll.
+
+### Added
+
+- Voices under the roll's chart (`web/voices.js`): one lane a voice, each note that sounds after the faders and gates, made parts and faded notes dashed, an empty lane says why, and a table of the voices for a screen reader.
+- Folds in the studio: Catalogue, Layers and every card in the styling dock fold to a headline bar coloured by family (blue what plays, amber when, green each note's tone, rose over the take, violet space), showing its choices while folded; Alt+click opens one card alone, Shift+click opens or folds every card; what is open is kept in this browser. Expand (D) is now a console: the dock across the studio, a column per family, every card open; Escape or D returns. The track's brightness fader is named Brightness over the take, apart from each note's Brightness (it was a second card called Brightness; the two multiply). Words that explain rather than act on (each source's provenance and licence line, the levels legend, the drums intro, the map's ordering note and caption, and others) show with Explain (E); credits stay in the Composer, the roll and the WAV. A choice that waits on another shows a short mark; pressed, its reason goes to the Log. On a phone, one card is open at a time in each panel: opening one folds the other and brings it to the top, under the dock's tabs, which now stay put with nothing showing above them.
+- More fields to bind a fade, a gate or a pace to, in the Okanagan and Granby packs: snow on the plateau from the BC snow pillows (measured, with values not yet approved flagged), snow depth at each pillow's ERA5-Land cell (modelled), depth to water at observation wells along the valley and at Grand Forks, and MODIS productivity at three plateau pillows and Grano Creek (satellite-modelled; each 8-day total held on its own days). `scripts/covariates_to_source.py` writes each over any window and reads every value back against the values read from its raw files; `scripts/fetch_covariates.py` fetches those raw files from the public services; `scripts/test_covariates.py` checks it on invented files. Licences in `DATA-LICENSES.md`.
+- Each voice of a spread rhythm can have its own turn, by its site (`rotate_by`; Fan and Turn each in the studio), and its number of hits can be read at every slot (`hits_read`).
+- Scatter and Lean (`jitter`): a track's notes or drum hits moved a little off the grid, by a fixed amount or by a layer.
+- A time-stamped take may have 8,192 steps (2,000 before). A take of more than 100,000 notes and hits is refused in words.
+- A blank take from a source has the same limit as a take, 8,192 steps from one constant (2,000 before): a source of weekly values over 48 years opens by week (2,496 steps), not by month, and a daily source of 2,001 to 8,192 days opens by day, not by week.
+- The level of a take over 240 seconds is measured from a sample of it, the loudest-looking stretches and others spread through it, not by rendering the whole take: within 1 dB of the full measure on long takes, in about 2 seconds. A take of 240 seconds or less is measured whole, as before.
+- Faders over the take: a track's fade and brightness, and the take's pace, each bound to a field through the mapping card or drawn as points. A gate opens a bound fade above one level of its field and shuts it below another, and can ramp in. A pace is held through a measure; a pace bound to a field with a gap is refused in words.
+- A step label that names two steps is refused wherever a take uses it (a region, the play window, a chord block).
+- A bass apart from the chord (`bass_offset` on a chord block or mode; a drone with `bass`), loop cards (`loops`), an octave over a region, and events placed together or in order within a step.
+- Made data (`source.make`): a series made by hand (typed points, eased between) or by one of the Brewer's seeded models (uniform, normal, skewed, bimodal, random walk, seasonal, trend, spikes), held as a source of its own on another source's time axis and marked made. The same seed gives the same values; no data source is changed.
+- Data only: `take.made` lists every made part of a take (drawn faders and pace, faders bound to made series, made series and what reads them), and `score.build` with `plain` leaves them all out.
+- Jitter is refused, in words naming the step, where its spread (and lean) reaches half the step it falls in, a step a pace may have shortened, so a note cannot land in the next step. The 48-year Thinning Line take builds all 30,995 of its notes on the timeline.
+- The keys list is reachable by keyboard when it scrolls.
+- Loop cards: Save as card keeps the loop's span in the take (at most 32); a card loops its span, or while a loop plays is queued to follow it (shown dashed); a card outside the take's window says why it cannot play.
+- A region can move its notes by whole octaves (Octave in this region, up or down two); refused on a carried track, with the reason.
+- A Brightness card on each track (Sound) opens and closes its tone over the take: follow a field, draw it, or Same as the fade, so louder is brighter.
+- The bass apart from the chord: a chord block's bass can sit on another degree of the key (Chord bass, named as a slash chord), and a drone can move with the chord or play the bass (Sound, Moves with; refused, with the reason, on a take with no chords). No data pitch moves.
+- Opening and ending (Transform): a made opening holds the first chord with no pulse and no bass, and the data starts that much later; a made ending slows the last measures to twice their length and holds the last chord while the tail rings. Data only leaves both out, and the Data only button names every made part before Play too. Take format: `opening`, `ending` (`{seconds, chord?}`), approved with `sg-take/4`.
+- A fade that follows a field starts on the field's middle 90% (5th to 95th percentile), from 0.15 to 1.6, so the season fills the fade (it was faint over the field's extremes in the early listen).
+- In the studio: a Fade card on each track (Sound) follows a field through the mapping card, with a gate that opens above one level and shuts below another and ramps in, or is drawn: a point list for the keyboard, and Draw on the lane. A Pace card (Harmony) draws or binds the take's pace and shows a pace line against the calendar's, with words at each change, spoken once while playing. Regions, chord blocks and their guides are placed by sounding time.
+- A Data only button (key O) plays the take without its made parts, and says which they are. The WAV's comment and the roll name each made part.
+- A field of one voice (one site, such as day length) can be read wherever one value per step is needed, so a fade or pace can follow it.
+- `field.describe`: one engine call says what a field means (its units, what a larger number means, how it was made and its statistic). The studio's axes and words now ask it instead of working it out in the page.
+- A loop queue in the player (`web/loop_queue.js`): a loop picked while another plays starts at that loop's end, to the sample. A pick in the last 0.3 s, after the wrap is scheduled, starts one loop later, and the page says so; a loop under 0.3 s cannot be queued, and the page says why. One loop is queued at a time: a new pick replaces it, and setting the loop again empties it. The loop cards queue one, and so does the studio's test hook (`queueLoop`, `loopQueue`).
+
+### Changed
+
+- Pace and Opening and ending sit at the foot of the Transform section (1), not Harmony (3): they shape the whole take, beside the transforms. In the console they get their own column, Pace and ends.
+- The studio's script (`web/studio.js`, about 3,360 lines) is split into ES modules (`web/studio_*.js`) by its sections, none over 800 lines; `studio.js` stays the entry point. The page's module-level state is one object, `S`, in `studio_state.js`. No change in behaviour.
+- The take format is `sg-take/4`. A `sg-take/2` or `sg-take/3` take opens unchanged; 0.3 refuses a `sg-take/4` take in words.
+- A lane draws its notes as one shape, so a long take redraws faster. A bar's words no longer copy the score.
+- Page cost on a long take (`docs/dev/page-cost-profile.md`): an edit on a 6,144-step, 30,995-note take reaches the screen in about 230 ms in headless Firefox, from about 850 ms. An edit to a track no longer reads every field again; an edit draws only the shown bottom pane (a hidden one is drawn when shown); drones and textures draw one path a lane; the preset thumbnails are worked out once a layer's row and no longer take time that grows with the square of the steps. The level is measured on Play and on export only, not after every edit, so a take made louder while playing is levelled at the next Play. The draw loop sleeps while stopped. The studio's test hooks `cost` and `drawing` read these; `scripts/test_cost.py` (full tier) checks them on an invented long take.
+
+### Fixed
+
+- Samples decode at most four at a time, and one that fails waits a quarter second before its second try: Firefox on Android refused good files as "invalid content" when the whole set decoded at once.
+- The roll's own test reads each chart's last drawn row, and a chart with a single date reads the time scale of the chart before it.
+- Data only plays the notes of the take without its made parts. The transport held the take's own score, so with a pace in the take it could start notes from the wrong one; it now holds the Data only score while Data only is on. Data only and Before are one at a time.
+- Data only is refused in words when the take's harmony follows a made series (it failed to build).
+- Plays as Drone clears a track's timing (jitter) in the same edit; it was refused.
+- A chord split, and Use my own progression, keep a block's bass. Use my own progression keeps a mode's root more than 11 steps away as the same note an octave nearer, with its bass where it was, and refuses past 64 changes instead of cutting them.
+- An agent joined through the bench cannot change a track's timing, a voice's own turn or where a spread reads its hits; these 0.4 parts stay closed to an agent with the others.
+- A seasonal made series counts a year in its time axis's own units (days, hours, minutes or seconds), and is refused on a time axis with a value that is not a number.
+- An ending inside a measure slows at least four played steps.
+- A region's octave on a note held at the edge of the pitch range says so (it said the octave moved the note out of range).
+- A field's units follow every step of a layer ("change, m" after a smoothing too).
+- The Sources tab counts a flag variable's unlabelled days (null or code 0) as gaps, colours a code with no label grey, shows at most six labels in its key with the rest counted, and says why a recipe has no read days to add to instead of failing.
+- A pack is not saved, or kept in the browser, when a take cannot be read: the take is named. A failure to keep the copy in the browser is said.
+- The Map tab's scale bar is true on the ground in Web Mercator, and shows a round length at any extent.
+- A pace read from a field shows no dated changes while values are hidden. A take paced the same throughout says its pace.
+- Long series no longer overflow the call stack in the lanes, the Map tab, the transform chart and the import pane.
+- A sample that will not decode is fetched again past the browser's cache, and if it still fails the message names the file and the sample rate. A failed load closes its audio context, and Play resumes the context within the click.
+- `sgu reduce` refuses an output path that starts from the root on Windows too.
+- `scripts/check.sh` fails when it reads no pack from the catalogue (every studio test was skipped). `scripts/golden_takes.py` fails when a reference take is not scored and when two saved takes would share a name.
+- `scripts/covariates_to_source.py` stops a December composite at 31 December even when the next January composite is missing, and refuses ERA5-Land days and depths that do not pair.
+- Save pack… is in the Pack menu, beside Open your data…, whenever a pack of your own is open. It was in the Steps box, which hides for a take with no stepped shaper.
+- A pack file whose takes hold a null take is refused in words that name the take's place (it gave a raw error).
+- A draft opened from the Take menu is saved into the pack. It was left out, so a pack saved after a reload lost the edits in its newest draft.
+- A pack is recognised by its parsed `schema` (`sg-pack/1`), wherever the key falls in the file; it was looked for in the first 400 characters only. The 80 MB limit holds for each source file in a pack, as for a single file; it counted the whole pack.
+- A median of an even count is the mean of the two middle values: the spacing `take.blank` reports (and the steps it offers from it), and in the page the EDA median row and stats, the histogram's median rule and the preset thumbnails. They took the upper middle value. No golden score changed.
+- A shaper whose fields have different statistics names each field's own in its words ("the month's mean of level and sum of rain"); it named the first field's for all. Fields that share a statistic read as before. `sgu reduce` names a grid's real spacing in a made field's method ("7-day values"); it said daily for any spacing of a day or more.
+- `scripts/table_to_source.py` refuses a bad date and a row with more or fewer cells than the header in words, with the line in the file (a raw traceback before; a long row lost its extra cell in silence).
+
 ## [0.3.0] - 2026-12-03
 
 The 0.3 release: your own data. Takes are `sg-take/3` (a 0.2 take opens unchanged); source files `sg-source-json/2`; packs of your own `sg-pack/1`.

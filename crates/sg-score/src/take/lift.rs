@@ -109,6 +109,7 @@ pub fn snow(p: &SnowPlan, id: &str) -> Result<Take, Error> {
         when: None,
         cap: None,
         sampler: None,
+        jitter: None,
         origin: origin("snow_course/1"),
     };
     let (level, variants) = match s.drone_mode {
@@ -146,12 +147,14 @@ pub fn snow(p: &SnowPlan, id: &str) -> Result<Take, Error> {
             bright: None,
             variants,
             follow: false,
+            bass: false,
             sway: None,
         }),
         strip: Strip::default(),
         when: Some(pred("sounding", Op::Ge, s.drone_min_voices as f64)),
         cap: None,
         sampler: None,
+        jitter: None,
         origin: origin("snow_course/1"),
     };
     let mut tracks = vec![courses, drone];
@@ -176,6 +179,7 @@ pub fn snow(p: &SnowPlan, id: &str) -> Result<Take, Error> {
             when: None,
             cap: None,
             sampler: None,
+            jitter: None,
             origin: origin("snow_course/1"),
         });
     }
@@ -206,6 +210,7 @@ pub fn snow(p: &SnowPlan, id: &str) -> Result<Take, Error> {
             lead_in_seconds: s.lead_in_seconds,
             play: Some([s.first_year.to_string(), s.last_year.to_string()]),
             measure_steps: None,
+            pace: None,
         },
         harmony: Harmony {
             root_midi: s.root_midi,
@@ -249,6 +254,9 @@ pub fn snow(p: &SnowPlan, id: &str) -> Result<Take, Error> {
         words: None,
         map: None,
         sources: Vec::new(),
+        loops: Vec::new(),
+        opening: None,
+        ending: None,
     })
 }
 
@@ -282,6 +290,7 @@ pub fn daily(p: &DailyPlan, id: &str) -> Take {
             lead_in_seconds: s.lead_in_seconds,
             play: None,
             measure_steps: None,
+            pace: None,
         },
         harmony: Harmony {
             root_midi: s.root_midi,
@@ -358,6 +367,7 @@ pub fn daily(p: &DailyPlan, id: &str) -> Take {
             when: None,
             cap: None,
             sampler: None,
+            jitter: None,
             origin: origin("daily_series/1"),
         }],
         bars: BarsSpec {
@@ -373,5 +383,8 @@ pub fn daily(p: &DailyPlan, id: &str) -> Take {
         words: None,
         map: None,
         sources: Vec::new(),
+        loops: Vec::new(),
+        opening: None,
+        ending: None,
     }
 }

@@ -2,7 +2,7 @@
 // scheduler asks for, against the score. Calls done({checks, failures}).
 const done = arguments[arguments.length - 1];
 (async () => {
-  const E = await import("./engine_b.js"), render = await (await fetch("data/render.json")).json(), sr = 22050;
+  const E = await import("./engine_b.js"), Q = await import("./loop_queue.js"), render = await (await fetch("data/render.json")).json(), sr = 22050;
   const dry = structuredClone(render);
   for (const k of Object.values(dry.shared.kinds)) k.send = 0;
   const kinds = Object.keys(render.shared.kinds).filter((k) => k !== "drone" && k !== "texture");
@@ -194,8 +194,113 @@ const done = arguments[arguments.length - 1];
     const sw = run(null, 0, 45, 11.3), f = sw.filter((x) => x[0] === "fade");
     need(f.length === 1 && sw.some((x) => x[0] === "drone" && x[3] > 0 && Math.abs(x[2] - f[0][2]) < 1e-6), "swap: the held layers fade once and come back at the cut");
     need(count(sw, "notes") === 80 && count(sw, "hits") === 80, `swap: no note or hit lost or doubled (${count(sw, "notes")}, ${count(sw, "hits")})`);
+    // The loop queue in the Player: a queued loop is heard at the wrap, its notes start there and
+    // none of the old loop's after it, and an edit between the pick and the wrap keeps it.
+    for (const edit of [false, true]) {
+      const ctx = { currentTime: 100 }, log = [], landed = [], w = edit ? "with an edit" : "";
+      const g = { ctx, voiceOf: { sine: [1] }, setTextureVoices() {}, stopAll() {}, note: (e, at) => log.push(["notes", e.t, at]), hit() {}, textureBar() {}, droneRun() {}, fadeHeld: (at) => log.push(["fade", null, at]) };
+      const p = new E.Player(g, score, tr); p.loop = { a: 10, b: 14 }; p.onLoop = (N) => landed.push([N, ctx.currentTime]);
+      p.start(10); clearInterval(p.timer);
+      let r = null;
+      while (ctx.currentTime < 108) {
+        ctx.currentTime += 0.025; p.now();
+        if (!r && ctx.currentTime > 101.08) r = p.queueLoop({ a: 20, b: 22, from: 40, to: 43 });
+        if (edit && ctx.currentTime > 102.08 && ctx.currentTime < 102.11) p.swap(score);
+        p.tick();
+      }
+      need(r.kind === "queued", `queue ${w}: a pick 3 s before the wrap is queued (${r.kind})`);
+      need(landed.length === 1 && landed[0][0].a === 20 && landed[0][1] >= 104.08 && landed[0][1] < 104.08 + 0.026, `queue ${w}: the page hears of it once, at the wrap (${JSON.stringify(landed)})`);
+      const after = log.filter((x) => x[0] === "notes" && x[2] >= 104.08 - 1e-9);
+      need(after.length > 0 && after.every((x) => { const d = (x[2] - 104.08 - (x[1] - 20)) / 2; return x[1] >= 20 && x[1] < 22 && Math.abs(d - Math.round(d)) < 1e-6; }), `queue ${w}: after the wrap only the queued loop's notes, on time`);
+      need(log.filter((x) => x[0] === "notes" && x[1] >= 10 && x[1] < 14).every((x) => x[2] < 104.08 - 1e-9), `queue ${w}: none of the old loop's notes after the wrap`);
+    }
+    // The queue's own scheduler (loop_queue.js), driven on invented times at 48 kHz: 50 picks, each
+    // heard within one audio frame (128 samples) of its wrap, at the first wrap after it; a late pick
+    // and a short loop never schedule two loops over one stretch of time.
+    {
+      const sr = 48000, frame = 128 / sr;
+      let seed = 7; const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+      const sim = (loop, from) => {
+        const st = { t0: 100.08 - from, h: from, loop, next: null }, clock = [], spans = [], wraps = [];
+        const S = { st, spans, wraps, now: 100, t0h: st.t0, heard: loop };
+        const out = { window: (a, b) => { if (b > a) spans.push([st.t0 + a, st.t0 + b, st.loop]); }, resume() {},
+          wrap: (at, L, N) => { wraps.push({ at, L, N, t0: st.t0 }); clock.push({ at, t0: st.t0, loop: N }); } };
+        S.step = (dt, tick = true) => { S.now += dt; while (clock.length && clock[0].at <= S.now) { const c = clock.shift(); S.t0h = c.t0; S.heard = c.loop; } if (tick) Q.schedule(st, S.now, out); };
+        S.heardNow = () => S.now - S.t0h; S.pending = () => clock.length;
+        S.pick = (q) => { const r = Q.pick({ heard: S.heard, next: st.next, pending: clock.length }, q, S.heardNow()); if (r.kind !== "short") st.next = r.next; return r; };
+        S.apart = () => { const z = [...spans].sort((x, y) => x[0] - y[0]); return z.every((x, i) => i === 0 || x[0] >= z[i - 1][1] - 1e-9); };
+        S.step(0);
+        return S;
+      };
+      const dt = () => 0.018 + rnd() * 0.02; // a timer that runs early and late
+      const m = sim({ a: 2, b: 6 }, 2);
+      let ok = 0; const bad = [];
+      for (let i = 0; i < 50; i++) {
+        const L = m.heard, len = 1 + rnd() * 3, a = Math.round(rnd() * 3000) / 100, q = { a, b: a + len, i };
+        const at = L.a + 0.5 + rnd() * (L.b - L.a - 0.85); // 0.5 s in to 0.35 s before the end
+        while (m.heard !== L || m.heardNow() < at) m.step(dt());
+        const r = m.pick(q), n0 = m.wraps.length;
+        while (m.heard === L) m.step(dt());
+        const wr = m.wraps.find((x) => x.N.i === i), first = m.spans.find((x) => x[2].i === i), last = m.spans.filter((x) => x[2] === L).at(-1);
+        const good = r.kind === "queued" && wr && m.wraps.indexOf(wr) === n0 && Math.abs(wr.t0 + q.a - wr.at) < frame && Math.abs(first[0] - wr.at) < frame && Math.abs(last[1] - wr.at) < frame && m.heard.i === i;
+        if (good) ok++; else bad.push([i, r.kind, wr && wr.t0 + q.a - wr.at]);
+      }
+      need(ok === 50, `queue: 50 picks each start within one audio frame of the wrap after them (${ok} of 50; ${JSON.stringify(bad.slice(0, 3))})`);
+      need(m.apart(), "queue: over 50 picks, no two loops scheduled over one stretch of time");
+      // A late pick, with the wrap fixed already and with the wrap not yet fixed: one loop later.
+      for (const fixed of [true, false]) {
+        const s2 = sim({ a: 2, b: 6 }, 2), L = s2.heard;
+        while (s2.heardNow() < 5.68) s2.step(0.01);
+        if (fixed) s2.step(0.1); else s2.step(0.1, false); // a tick, or a late timer
+        const pend = s2.pending(), r = s2.pick({ a: 8, b: 10, i: "late" });
+        while (s2.now < 100.08 + 12) s2.step(dt());
+        const wr = s2.wraps.find((x) => x.N.i === "late");
+        need(r.kind === "late" && pend === (fixed ? 1 : 0) && wr && Math.abs(wr.at - (100.08 + 8)) < frame && s2.wraps.indexOf(wr) === 1 && s2.wraps[0].N === L, `queue: a pick in the last 0.3 s lands one loop later (${fixed ? "wrap fixed" : "wrap not yet fixed"}: ${r.kind}, ${wr && wr.at})`);
+        need(s2.apart(), `queue: a late pick never schedules both loops at once (${fixed ? "wrap fixed" : "wrap not yet fixed"})`);
+        need(/one loop later/.test(Q.pickWords(r.kind, "B", "A")), "queue: a late pick is said");
+      }
+      // A loop under 0.3 s cannot be queued, and says why; a short loop playing takes a queued loop at
+      // its first wrap not yet fixed.
+      const s3 = sim({ a: 2, b: 6 }, 2);
+      for (let k = 0; k < 40; k++) s3.step(dt());
+      const r3 = s3.pick({ a: 8, b: 8.2, i: "short" });
+      while (s3.now < 100.08 + 10) s3.step(dt());
+      need(r3.kind === "short" && !s3.spans.some((x) => x[2].i === "short") && s3.apart(), `queue: a loop under 0.3 s is refused (${r3.kind})`);
+      need(/cannot be queued: it is shorter than 0.3 s/.test(Q.pickWords(r3.kind, "B", "A")), "queue: the refusal says why");
+      const s4 = sim({ a: 0, b: 0.2 }, 0);
+      for (let k = 0; k < 7; k++) s4.step(dt());
+      const pend = s4.pending(), r4 = s4.pick({ a: 8, b: 10, i: "after" });
+      while (s4.now < 103) s4.step(dt());
+      const w4 = s4.wraps.find((x) => x.N.i === "after");
+      need(pend > 0 && r4.kind === "late" && w4 && Math.abs(w4.t0 + 8 - w4.at) < frame && s4.apart(), `queue: under a short loop, the queued loop lands at a wrap not yet fixed, alone (${pend} fixed, ${r4.kind})`);
+      // One loop queued at a time: a second pick replaces the first; picking the loop playing clears it.
+      const s5 = sim({ a: 2, b: 6 }, 2);
+      s5.step(0.5); s5.pick({ a: 8, b: 10, i: "one" }); s5.step(0.5); const r5 = s5.pick({ a: 12, b: 14, i: "two" });
+      while (s5.now < 100.08 + 6) s5.step(dt());
+      need(r5.was?.i === "one" && s5.heard.i === "two" && !s5.spans.some((x) => x[2].i === "one"), "queue: a new pick replaces the one queued");
+      const s6 = sim({ a: 2, b: 6 }, 2), L6 = s6.heard;
+      s6.step(0.5); s6.pick({ a: 8, b: 10 }); const r6 = s6.pick({ a: 2, b: 6 });
+      while (s6.now < 100.08 + 6) s6.step(dt());
+      need(r6.kind === "clear" && s6.heard === L6, "queue: picking the loop playing clears the queue");
+    }
   }
   // Fading held layers leaves silence.
   { const [c, g] = graph(3); for (const r of E.droneRuns({ drone: [{ t: 0, dur: 3, midi: 47, level: 1, track: 0 }] })) g.droneRun(r, 0); g.fadeHeld(1.5); const x = (await c.startRendering()).getChannelData(0); need(rms(x, 1.7, 2.9) < 1e-6 && rms(x, 0.6, 1.4) > 0.005, "a faded drone is silent"); }
+  // A sample that will not decode is fetched once more past the cache; failing again, the error
+  // names the file and the context's rate.
+  {
+    const real = window.fetch, asked = [], bad = "samples/hall_ir.wav";
+    let failAlways = false;
+    // The bad copy is three bytes; the fake decoder refuses exactly those.
+    window.fetch = (u, init) => { const c = init?.cache || "default"; if (String(u).endsWith(bad)) { asked.push(c); if (failAlways || c !== "reload") return Promise.resolve(new Response(new Uint8Array([1, 2, 3]))); } return real(u, init); };
+    const ctx = { sampleRate: 12345, decodeAudioData: async (buf) => { if (buf.byteLength === 3) throw new Error("invalid content"); return { sampleRate: 12345, length: 1, duration: 1, numberOfChannels: 1, getChannelData: () => new Float32Array(1) }; } };
+    try {
+      await E.loadAssets(ctx);
+      need(asked.join() === "default,reload", `a bad cached sample is fetched again past the cache (${asked})`);
+      asked.length = 0; failAlways = true;
+      const e = await E.loadAssets(ctx).then(() => null, (x) => x);
+      need(e && e.message.includes(bad) && e.message.includes("12345 Hz") && e.message.includes("invalid content"), `a sample that will not decode is named with the rate (${e?.message})`);
+    } finally { window.fetch = real; }
+  }
   done({ checks, failures });
 })().catch((e) => done({ checks: 0, failures: [`threw: ${e} ${e?.stack ?? ""}`] }));

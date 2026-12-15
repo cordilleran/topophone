@@ -27,5 +27,5 @@ out = {
     "arrays": {"time": list(range(DAYS)), "discharge": q},
 }
 p = Path(__file__).resolve().parent.parent / "data/fixtures/river_wy2024_synthetic.json"
-p.write_text(json.dumps(out, separators=(",", ":")) + "\n")
+p.write_text(json.dumps(out, separators=(",", ":")) + "\n", encoding="utf-8")
 print(p, sum(x is None for x in q), "gaps")

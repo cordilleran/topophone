@@ -65,10 +65,13 @@ try:
         raise SystemExit("the studio did not get ready")
     call("POST", f"/session/{sid}/execute/sync", {"script": "localStorage.clear(); return true", "args": []})
     if A.files:
-        files = [{"name": f.name, "text": f.read_text()} for f in A.files]
+        # Opening a file asks once whether to keep it in this browser (a confirm dialog, which
+        # WebDriver dismisses by aborting the script): answer it first, as test_own.js does.
+        call("POST", f"/session/{sid}/execute/sync", {"script": "localStorage.setItem('sg.studio.keep', 'no'); return true", "args": []})
+        files = [{"name": f.name, "text": f.read_text(encoding="utf-8")} for f in A.files]
         out = call("POST", f"/session/{sid}/execute/async", {"script": OPEN_FILES, "args": [files]})
     else:
-        out = call("POST", f"/session/{sid}/execute/async", {"script": (Path(__file__).parent / "test_own.js").read_text(), "args": []})
+        out = call("POST", f"/session/{sid}/execute/async", {"script": (Path(__file__).parent / "test_own.js").read_text(encoding="utf-8"), "args": []})
         # Slice 8: a reload keeps the pack, read again from the browser's copy, which the page names.
         if out.get("keptId"):
             call("POST", f"/session/{sid}/url", {"url": f"http://127.0.0.1:{PORT}/studio.html"})

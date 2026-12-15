@@ -44,7 +44,7 @@ for p, bar in WORDS:
     bad += not ok
 # The take documents the page and the batches load are the lift's output, not hand edits.
 root = __import__("pathlib").Path(__file__).resolve().parent.parent
-cat = json.loads((root / "web/data/catalogue.json").read_text())
+cat = json.loads((root / "web/data/catalogue.json").read_text(encoding="utf-8"))
 docs = sorted({p["name"] for e in cat["entries"] for p in e.get("plans", []) if p["name"].startswith("take_")})
 assert docs, "the catalogue names no take"
 for n in docs:
@@ -54,8 +54,8 @@ for n in docs:
         want = json.load(open(f"{o}/{n}.json"))
         want.pop("kind", None)
     else:
-        want = json.loads((root / "data" / f"{n}.json").read_text())
-    ok = all(json.loads((root / d / f"{n}.json").read_text()) == want for d in ("data", "web/data"))
+        want = json.loads((root / "data" / f"{n}.json").read_text(encoding="utf-8"))
+    ok = all(json.loads((root / d / f"{n}.json").read_text(encoding="utf-8")) == want for d in ("data", "web/data"))
     print(json.dumps({"document": n, "equals_source": ok}))
     bad += not ok
 sys.exit(1 if bad else 0)

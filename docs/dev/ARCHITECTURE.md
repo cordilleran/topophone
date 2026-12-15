@@ -6,10 +6,10 @@ This page explains how Topophone turns a measurement into a note, and why it is 
 
 1. **A source is read.** The page reads a pack's source files: netCDF or Zarr through terrio, or the project's own JSON format (`sg-source-json/1` or `/2`). The CLI reads the same files natively. Either way the result is typed arrays (sites by time) and a descriptor (units, calendar, flags).
 2. **The arrays are staged in a Session.** The Session (`sg-engine`) holds the arrays in a store, keyed by a hash of their content. Only the surfaces (`sg-cli`, `sg-web`) do I/O. The engine crates never read a file.
-3. **A take is set.** A take (`sg-take/3`) is a JSON document. **Shapers** read the sources into a step table, one row per step of the clock. **Layers** take a field through transform steps (Fit, Rank, Slice, Usual, Smooth, Diff and others). **Tracks** turn a layer into sound through one emitter (notes, a drone, a texture, drum hits), with a strip for level, pan, mute and solo. One **harmony** lane holds the key, mode and chords. Pitched tracks name scale degrees, never MIDI notes, so a change of mode moves every track at once.
+3. **A take is set.** A take (`sg-take/4`) is a JSON document. **Shapers** read the sources into a step table, one row per step of the clock. **Layers** take a field through transform steps (Fit, Rank, Slice, Usual, Smooth, Diff and others). **Tracks** turn a layer into sound through one emitter (notes, a drone, a texture, drum hits), with a strip for level, pan, mute and solo. One **harmony** lane holds the key, mode and chords. Pitched tracks name scale degrees, never MIDI notes, so a change of mode moves every track at once.
 4. **The take compiles to a score.** `sg-score` compiles the take into a score (`sg-score/5`): timed events, the bars (what each step says in words), and the **cast check**, which tests that coverage (how many sites report) is not heard as data.
 5. **The score plays.** Engine B (`web/engine_b.js`) plays the score with Web Audio in the page. Engine A (`scripts/render_a.py`) renders a WAV offline. Both read one render spec (`data/render.json`).
-6. **Every edit goes back to step 3.** A change in the studio is a take operation with an undo entry. The page rebuilds the score and swaps it in without stopping playback.
+6. **Every edit goes back to step 3.** A change in the studio is a take operation with an undo entry. The page rebuilds the score and swaps it in without stopping playback. It then draws only what shows: the lanes (one path a lane for notes, drones and textures), the dock and the shown bottom pane; a hidden pane is drawn when it is shown. Field views (`take.fields`) are read again only when the shapers, clock, derive, layers or sources change. The take's level is measured on Play and on export, never after an edit, and the draw loop runs only while the take plays (and while the meter falls after). `docs/dev/page-cost-profile.md` has the numbers.
 
 ```mermaid
 flowchart LR
@@ -53,7 +53,7 @@ Before 1.0, no format promises stability. A format's number goes up with any cha
 
 | Format | Name now | Promise before 1.0 |
 |---|---|---|
-| Take | `sg-take/3` (inside a Session its plan kind is `take/1`) | a newer version reads older takes; an older version refuses newer ones in words. `made_with` records the software that wrote it. A take of your own data carries `sources`, each with an `m1:` hash of the values and their meaning; it is refused on other data |
+| Take | `sg-take/4` (inside a Session its plan kind is `take/1`) | a newer version reads older takes; an older version refuses newer ones in words. `made_with` records the software that wrote it. A take of your own data carries `sources`, each with an `m1:` hash of the values and their meaning; it is refused on other data |
 | Score | `sg-score/5` (takes); `sg-score/3` (pieces) | none: a score is rebuilt from its take. A score records `engine_version` |
 | Source | `sg-source-json/2` (a place may go without lat and lon; up to 16 flag meanings; agreed attribute names `statistic`, `direction`, `stamp`, `licence`, `credit`, `address`, checked on add) | `/1` files open unchanged and still need a place for every site |
 | Pack of your own | `sg-pack/1`: the sources under their own `own.` ids, the takes, the import answers, `private: true` (written by Save pack, `web/pack.js`) | none yet. The browser keeps a copy in IndexedDB; the file is the real copy |
@@ -86,4 +86,5 @@ Each transform makes a judgement about the data. This table states it, so you ca
 | A command | `crates/sg-engine/src/registry.rs` and `session.rs` |
 | Who may run a command | `crates/sg-engine/src/policy.rs` |
 | How a score sounds in the page | `web/engine_b.js`, `web/synth.js`, `data/render.json` |
-| The studio's panes | `web/studio.js` (sections start with `// ---- `), `web/studio_ui.js` |
+| When a loop wraps, and which loop plays after it (the loop queue) | `web/loop_queue.js` (pure; `scripts/test_sound.js` drives it) |
+| The studio's panes | `web/studio.js` (the entry point) and its modules `web/studio_*.js` (sections start with `// ---- `; the shared state is `S` in `studio_state.js`), `web/studio_ui.js` |

@@ -67,6 +67,7 @@ try:
         out.push({ units: P[r].units, gaps: P[r].gaps, vals, yt, xt, pts, over, outside: bb.filter((b) => b[1] > R.right + 1 || b[0] < R.left - 1).length, title: g.querySelector("text.title").textContent, label: g.getAttribute("aria-label"), fs: g.getBoundingClientRect().width / g.viewBox.baseVal.width }); }
       return { panels: out, labels: S.bars.map((b) => b.label), units: String(S.value_words || "").split(", ").slice(1).join(", "), links: [...document.querySelectorAll("a")].map((a) => a.href), src: [...document.querySelectorAll("#sources li")].map((l) => l.textContent), want: (window.__roll.meta.sources || []).map((s) => s.parts.length || 1) };''')
     MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+    scale = (0, 0, 0)
     for r, p in enumerate(ax["panels"]):
         if "none" in p:
             need(p["none"], f"panel {r}: no chart only where there is no value")
@@ -83,8 +84,12 @@ try:
         need(len(p["pts"]) == len(got) and all(abs(val(y) - f(v)) <= slack for (_, y), v in zip(p["pts"], got)), f"panel {r}: each point's height on the value axis is its value")
         need(all(abs(val(y) - f(v)) <= slack for y, v in p["yt"] if v or not log), f"panel {r}: the value ticks are evenly placed")
         idx = [i for i, v in enumerate(p["vals"]) if v is not None]
-        step = (p["pts"][-1][0] - p["pts"][0][0]) / max(1, idx[-1] - idx[0])
-        at = lambda x: round((x - p["pts"][0][0]) / step) + idx[0] if step else 0
+        # The panels share one time axis; a panel with a single value (one date in the take) cannot
+        # measure it, so it reads the scale of the panel before it.
+        if len(idx) >= 2:
+            scale = (p["pts"][0][0], idx[0], (p["pts"][-1][0] - p["pts"][0][0]) / max(1, idx[-1] - idx[0]))
+        x0, i0, step = scale
+        at = lambda x: round((x - x0) / step) + i0 if step else 0
         top = min((y for *_, y in p["xt"]), default=0)
         ticks = [(at(x), w) for x, w, y in p["xt"] if y == top]
         under = [(at(x), w) for x, w, y in p["xt"] if y > top]
@@ -102,6 +107,20 @@ try:
     need(ax["links"] and all(x.startswith("https://") for x in ax["links"]) and any("github.com/" in x for x in ax["links"]), "the links are https")
     code = js(sid, "return [...document.querySelectorAll('#code a')].map((a) => a.href)")
     need(len(code) == 3 and all("github.com/" in x for x in code), f"the roll's own code is linked ({code})")
+    # The voices under the charts: a lane a voice, each note of the score in one lane, an empty lane said, a table, no value
+    # drawn that the lanes do not hold; every lane's cursor moves with the charts'.
+    vo = js(sid, r'''try { const V = window.__roll.voices, S = window.__roll.score, figs = [...document.querySelectorAll("#voices figure")], rows = [...document.querySelectorAll("#voicestable tbody tr, #voicestable tr")].filter((r) => r.querySelector("td"));
+      return { lanes: V.lanes.length, figs: figs.length, svgs: document.querySelectorAll("#voices svg").length, filled: V.lanes.filter((L) => L.count).length, said: figs.filter((f) => !f.querySelector("svg")).every((f) => /no notes \(/.test(f.textContent)),
+        notes: V.lanes.reduce((a, L) => a + L.notes.filter((n) => n.kind === "note").length + L.silencedNotes, 0), want: S.notes.length, rows: rows.length, th: document.querySelectorAll("#voicestable th[scope=col]").length, cap: !!document.querySelector("#voicestable caption"),
+        counts: rows.map((r) => Number(r.children[2].textContent)), have: V.lanes.map((L) => L.count), labels: [...document.querySelectorAll("#voices svg")].map((g) => g.getAttribute("aria-label")), lines: document.querySelectorAll("#voices .now").length, dashed: document.querySelectorAll("#voices .vd").length > 0 || V.lanes.every((L) => !L.notes.some((n) => n.made || n.fade)) }; } catch (e) { return { err: String(e) }; }''')
+    need("err" not in vo, f"the voices read back ({vo.get('err')})")
+    res["voices"] = {k: vo[k] for k in ("lanes", "filled", "notes", "want", "dashed")}
+    need(vo["lanes"] > 0 and vo["figs"] == vo["lanes"] and vo["svgs"] == vo["filled"], f"a lane for each voice, drawn when it has notes ({vo['figs']}, {vo['svgs']} of {vo['lanes']})")
+    need(vo["said"], "an empty lane says it is empty")
+    need(vo["notes"] == vo["want"], f"every note of the score is in one lane ({vo['notes']} of {vo['want']})")
+    need(vo["rows"] == vo["lanes"] and vo["counts"] == vo["have"] and vo["th"] >= 5 and vo["cap"], f"the table has a row a lane and the lanes' counts ({vo['counts']} and {vo['have']})")
+    need(all(vo["labels"]) and vo["lines"] == vo["svgs"], "each lane has its words and its cursor")
+    need(vo["dashed"], "made and faded notes are drawn dashed")
     call("POST", f"/session/{sid}/window/rect", {"width": 420, "height": 900})
     time.sleep(0.5)
     # Narrower than a headless window goes: the charts' own box, 290 px wide.
@@ -150,6 +169,9 @@ try:
     res["bytes"] = ROLL.stat().st_size
     import base64
     call("POST", f"/session/{sid}/window/rect", {"width": 1100, "height": 1500})
+    vid = call("POST", f"/session/{sid}/element", {"using": "css selector", "value": "#voices"})
+    if vid and next(iter(vid.values())):
+        (OUT / "voices.png").write_bytes(base64.b64decode(call("GET", f"/session/{sid}/element/{next(iter(vid.values()))}/screenshot")))
     (OUT / "roll.png").write_bytes(base64.b64decode(call("GET", f"/session/{sid}/screenshot")))
 finally:
     if sid:

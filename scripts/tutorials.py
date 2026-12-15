@@ -102,9 +102,9 @@ R5 = [
 for t in T.values():
     t["steps"] = t["steps"] + R2 + R5
 
-cat = json.loads(CAT.read_text())
+cat = json.loads(CAT.read_text(encoding="utf-8"))
 for e in cat["entries"]:
     if e["id"] in T:
         e["tutorial"] = T[e["id"]]
-CAT.write_text(json.dumps(cat, indent=1, ensure_ascii=False) + "\n")
+CAT.write_text(json.dumps(cat, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
 print({k: len(v["steps"]) for k, v in T.items()})

@@ -1,12 +1,12 @@
 """Headless Firefox run of the studio:
   python3 -I scripts/test_studio.py <outdir> [--packs a,b] [--roll] [--web <dir>]
---packs runs those packs alone; --roll adds the roll export, which the page hides (D92); --web
+--packs runs those packs alone; --roll adds the roll export, which the page hides; --web
 tests another copy of the page. With no option every pack runs. scripts/check.sh picks for you.
 For each pack with a take: open it; for the layered take, play with a loop, switch a layer's
 transform while it plays (the player is not restarted and the score is the engine's), unload and
 reload a layer, duplicate one, change the harmony root (the drone follows), undo, and open the Map
 and Composer tabs. Screenshots at DPR 1 and 2. Exits 1 on any failed check. Stdlib only."""
-import argparse, base64, json, re, socket, subprocess, sys, time, urllib.error, urllib.request
+import importlib.util, argparse, json, re, subprocess, sys, time
 from pathlib import Path
 
 ap = argparse.ArgumentParser()
@@ -14,89 +14,28 @@ ap.add_argument("outdir", type=Path); ap.add_argument("--packs"); ap.add_argumen
 ap.add_argument("--web", type=Path, default=Path(__file__).resolve().parent.parent / "web")
 ARGS = ap.parse_args()
 OUT, WEB = ARGS.outdir, ARGS.web; OUT.mkdir(parents=True, exist_ok=True)
-CAT = json.loads((WEB / "data/catalogue.json").read_text())
+CAT = json.loads((WEB / "data/catalogue.json").read_text(encoding="utf-8"))
 TAKES = [x["id"] for x in CAT["entries"] if any(p["kind"] == "take/1" for p in x.get("plans", []))]
 PACKS = ARGS.packs.split(",") if ARGS.packs else TAKES
 if set(PACKS) - set(TAKES):
     sys.exit(f"no take in pack {sorted(set(PACKS) - set(TAKES))}; the packs are {TAKES}")
 
 
-def free_port():
-    with socket.socket() as k:
-        k.bind(("127.0.0.1", 0))
-        return k.getsockname()[1]
+# The shared harness beside this script (python -I puts no script folder on the path).
+_spec = importlib.util.spec_from_file_location("wd", Path(__file__).with_name("wd.py"))
+wd = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(wd)
+Harness = wd.Harness
 
-
-PORT, GD, WS = free_port(), free_port(), free_port()
-srv = subprocess.Popen([sys.executable, "-m", "http.server", str(PORT), "--bind", "127.0.0.1"], cwd=WEB, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-gd = subprocess.Popen(["geckodriver", "--port", str(GD), "--websocket-port", str(WS)], stdout=open(OUT / "geckodriver.log", "w"), stderr=subprocess.STDOUT)
-
-
-def call(method, path, body=None, timeout=300):
-    req = urllib.request.Request(f"http://127.0.0.1:{GD}{path}", method=method, data=None if body is None else json.dumps(body).encode(), headers={"Content-Type": "application/json"})
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
-            return json.loads(r.read())["value"]
-    except urllib.error.HTTPError as e:
-        v = json.loads(e.read() or b"{}").get("value", {})
-        raise RuntimeError(f"{path}: {v.get('message')}\n{str(v.get('stacktrace'))[:600]}") from None
-
-
-def up(limit=20):
-    t = time.time()
-    while time.time() - t < limit:
-        try:
-            urllib.request.urlopen(f"http://127.0.0.1:{GD}/status", timeout=2)
-            urllib.request.urlopen(f"http://127.0.0.1:{PORT}/studio.html", timeout=2)
-            return
-        except OSError:
-            time.sleep(0.2)
-    raise SystemExit("geckodriver or the page server did not start")
-
-
-def session(dpr):
-    caps = {"capabilities": {"alwaysMatch": {"browserName": "firefox", "moz:firefoxOptions": {"args": ["-headless", "--width=1440", "--height=1000"], "prefs": {"media.volume_scale": "0.0", "layout.css.devPixelsPerPx": str(dpr), "media.autoplay.default": 0}}}}}
-    sid = call("POST", "/session", caps)["sessionId"]
-    call("POST", f"/session/{sid}/timeouts", {"script": 600000})
-    return sid
-
-
-def js(sid, script, args=None, asynch=False, timeout=300):
-    return call("POST", f"/session/{sid}/execute/{'async' if asynch else 'sync'}", {"script": script, "args": args or []}, timeout)
-
-
-def wait(sid, cond, limit=90):
-    t = time.time()
-    while time.time() - t < limit:
-        r = js(sid, f"return {cond}")
-        if r:
-            return r
-        time.sleep(0.2)
-    return None
-
-
-def keys(sid, k):
-    call("POST", f"/session/{sid}/actions", {"actions": [{"type": "key", "id": "kb", "actions": sum(([{"type": "keyDown", "value": c}, {"type": "keyUp", "value": c}] for c in k), [])}]})
-
-
-def chord(sid, mod, k):
-    # A held modifier: down, the key, up, then up the modifier (keys() releases each at once).
-    call("POST", f"/session/{sid}/actions", {"actions": [{"type": "key", "id": "kb", "actions": [{"type": "keyDown", "value": mod}, {"type": "keyDown", "value": k}, {"type": "keyUp", "value": k}, {"type": "keyUp", "value": mod}]}]})
-    call("DELETE", f"/session/{sid}/actions")
-
-
-def blur(sid):
-    js(sid, "document.activeElement && document.activeElement.blur(); document.body.focus();")
-
-
-def shot(sid, name):
-    (OUT / f"{name}.png").write_bytes(base64.b64decode(call("GET", f"/session/{sid}/screenshot")))
+H = Harness(WEB, OUT, page="studio.html")
+PORT, GD, srv, gd = H.port, H.gd, H.srv, H.gdp
+call, up, session, js, wait, keys, chord, blur, shot = H.call, H.up, H.session, H.js, H.wait, H.keys, H.chord, H.blur, H.shot
 
 
 fails, res = [], {}
 
 
-MAN = json.loads((WEB / "samples/manifest.json").read_text())
+MAN = json.loads((WEB / "samples/manifest.json").read_text(encoding="utf-8"))
 LAZY = [k for k, v in MAN.items() if isinstance(v, list) and k != "core" and k not in MAN["core"]]
 LAZY_DONE = []  # the pack where the sampled-voice check ran
 TIMES, LAST = [], [time.time()]
@@ -170,6 +109,24 @@ try:
                 need(len(c["tracks"]) == n0 - 1 and c["playing"], f"{key}: unloading a layer takes its track off ({n0} -> {len(c['tracks'])})")
                 js(sid, f"{S}.toggle('{L}')")
                 need(len(js(sid, f"return {S}.state()")['tracks']) == n0, f"{key}: reloading brings it back")
+                # The loop queue: a span from the first step, a second or more long and not the loop
+                # playing, is queued (or, picked late, queued one loop later); the page says so. A step
+                # under 0.3 s, where the take has one, is refused with the reason. Setting the loop again
+                # cuts over and empties the queue.
+                span = js(sid, f"const b = {S}.score().bars, lp = {S}.state().loop; for (let z = 0; z < b.length; z++) if (b[z].t + b[z].dur - b[0].t >= 1 && !(lp && lp[0] === 0 && lp[1] === z)) return [0, z]; return null")
+                if need(span is not None, f"{key}: a span to queue"):
+                    qr = js(sid, f"return {S}.queueLoop({span[0]}, {span[1]})")
+                    qs = js(sid, f"return {S}.loopQueue()")
+                    bars = js(sid, f"const b = {S}.score().bars; return [b[{span[0]}].t, b[{span[1]}].t + b[{span[1]}].dur]")
+                    need(qr["kind"] in ("queued", "late") and qs["next"] and [qs["next"]["from"], qs["next"]["to"]] == span and qs["player"] and abs(qs["player"]["a"] - bars[0]) < 1e-9 and abs(qs["player"]["b"] - bars[1]) < 1e-9 and qs["loop"] == a["loop"], f"{key}: a loop is queued while one plays ({qr}, {qs})")
+                    need(" is queued" in qs["toast"] and ("one loop later" in qs["toast"]) == (qr["kind"] == "late"), f"{key}: the page says the loop is queued ({qs['toast']})")
+                    short = js(sid, f"const b = {S}.score().bars, i = b.findIndex((x) => x.dur < 0.3); return i < 0 ? null : i")
+                    if short is not None:
+                        sr_ = js(sid, f"return {S}.queueLoop({short}, {short})")
+                        need(sr_["kind"] == "short" and "shorter than 0.3 s" in sr_["words"] and js(sid, f"return {S}.loopQueue()")["next"] == qs["next"], f"{key}: a loop under 0.3 s is refused, the queue kept ({sr_})")
+                    js(sid, f"{S}.loop(false); {S}.loop(true)")
+                    qe = js(sid, f"return {S}.loopQueue()")
+                    need(qe["next"] is None and qe["player"] is None and qe["loop"] == a["loop"], f"{key}: setting the loop again empties the queue ({qe})")
                 # Duplicate: one more layer and one more track.
                 js(sid, f"{S}.duplicate('{L}')")
                 dd = js(sid, f"return {S}.state()")
@@ -241,6 +198,32 @@ try:
                         const bad = {notes_of}.filter((n) => {{ const x = ((n.t - t0) / st) / ms * 5, r = x - Math.floor(x + 1e-6); return p.tracks.find((t) => t.id === '{nt}').emitter.stagger ? r > 1 : Math.abs(r) > 1e-6; }});
                         return [{notes_of}.length, bad.length]""")
                     need(off[0] > 0 and off[1] == 0, f"{key}: every note starts on a slot ({off})")
+                    # Timing (sg-take/4): scatter moves notes within its bound and changes nothing else.
+                    grid_t = js(sid, f"return {notes_of}.map((n) => [n.voice, n.bar, n.midi, n.t])")
+                    need(js(sid, "return document.querySelectorAll('#sound .timing').length") == 1, f"{key}: a Timing card")
+                    slide(" scatter", 0.04)
+                    jit = js(sid, f"return {S}.track('{nt}').jitter")
+                    need(jit == {"seconds": {"fixed": 0.04}}, f"{key}: Scatter writes the jitter ({jit})")
+                    moved = js(sid, f"return {notes_of}.map((n) => [n.voice, n.bar, n.midi, n.t])")
+                    need(sorted(x[:3] for x in moved) == sorted(x[:3] for x in grid_t) and sorted(x[3] for x in moved) != sorted(x[3] for x in grid_t), f"{key}: scatter keeps every note and moves times")
+                    need(js(sid, f"return {S}.scoreEquals()"), f"{key}: with scatter, page score = engine score")
+                    slide(" lean", 0.03)
+                    js(sid, "[...document.querySelectorAll('#sound .timing button')].find((b) => b.textContent === 'Shuffle').click()")
+                    jit = js(sid, f"return {S}.track('{nt}').jitter")
+                    need(jit.get("bias_seconds") == 0.03 and jit.get("seed") == 1, f"{key}: Lean and Shuffle write the jitter ({jit})")
+                    slide(" scatter", 0); slide(" lean", 0)
+                    need(js(sid, f"return {S}.track('{nt}').jitter ?? null") is None, f"{key}: no scatter and no lean is no jitter")
+                    need(js(sid, f"return JSON.stringify({notes_of}.map((n) => [n.voice, n.bar, n.midi, n.t]))") == json.dumps(grid_t, separators=(",", ":")) or js(sid, f"return {notes_of}.map((n) => [n.voice, n.bar, n.midi, n.t])") == grid_t, f"{key}: taking it off brings the times back")
+                    if js(sid, f"return [...document.querySelectorAll('#sound .rhythm input[type=range]')].some((r) => r.getAttribute('aria-label').endsWith(' fan'))"):
+                        slide(" fan", 2)
+                        tb = js(sid, f"return {S}.track('{nt}').sampler.by.rotate_by")
+                        need(tb and len(set(tb.values())) > 1 and all(v < 5 for v in tb.values()), f"{key}: Fan writes each voice's turn by its site ({tb})")
+                        need(js(sid, f"return {S}.scoreEquals()"), f"{key}: fanned, page score = engine score")
+                        need(js(sid, "return document.querySelectorAll('#sound .turneach input').length") == len(tb), f"{key}: one Turn each control a voice")
+                        press(" slots", "4")
+                        need(all(v < 4 for v in js(sid, f"return Object.values({S}.track('{nt}').sampler.by.rotate_by)")), f"{key}: fewer slots keep every turn below the grid")
+                        press(" slots", "5"); slide(" fan", 0)
+                        need("rotate_by" not in js(sid, f"return {S}.track('{nt}').sampler.by"), f"{key}: Fan at 0 clears the turns")
                     press(" between hits", "Hold")
                     need(js(sid, f"return {S}.track('{nt}').sampler.between") == "hold", f"{key}: hits held until the next")
                     need(js(sid, f"return {S}.scoreEquals()"), f"{key}: with a rhythm, page score = engine score")
@@ -379,6 +362,18 @@ try:
                         need(w["off"] < 0.1 and w["apart"] < 0.03, f"{key}: the WAV is at the level heard ({w['off']:.4f} dB, {w['apart']:.4f} apart)")
                         need(w["duration"] - 0.001 <= w["seconds"] <= w["duration"] + 4.001 and 0 < w["peak"] < 0.991, f"{key}: the WAV is as long as the take ({w['seconds']} of {w['duration']})")
                         need("Sources: " in w["info"] and "(" in w["info"].split("Sources: ")[1] and "ICMT" in w["info"] and (not e.get("credits") or e["credits"][:30] in w["info"]), f"{key}: the WAV carries the credits")
+                    # Under a bent pace and a drawn fade (made parts): the WAV is as long as the
+                    # timeline, and it and the roll name each made part.
+                    if e["id"] == "granby":
+                        lab = js(sid, f"return {S}.score().bars[0].label")
+                        js(sid, f"{S}.op([{{op: 'add', path: '/clock/pace', value: {{drawn: {{points: [['{lab}', 1.5]]}}}}}}, {{op: 'add', path: '/tracks/0/strip/fade', value: {{drawn: {{points: [['{lab}', 0.5]]}}}}}}], 'made')")
+                        wp = js(sid, f"{S}.wav().then(arguments[0], (e) => arguments[0](String(e)))", asynch=True, timeout=600)
+                        if need(isinstance(wp, dict), f"{key}: a WAV under a bent pace ({str(wp)[:120]})"):
+                            need(wp["duration"] - 0.001 <= wp["seconds"] <= wp["duration"] + 4.001 and wp["duration"] > w["duration"], f"{key}: the WAV under a bent pace is as long as its timeline ({wp['seconds']} of {wp['duration']}, even {w['duration']})")
+                            need("Made parts (not data): the pace, drawn; a fade" in wp["info"], f"{key}: the WAV names its made parts ({wp['info'][-200:]})")
+                        rh = js(sid, f"{S}.roll().then(arguments[0], (e) => arguments[0]('ERR ' + e.message))", asynch=True, timeout=300)
+                        need(isinstance(rh, str) and "Made parts (not data): the pace, drawn; a fade" in rh, f"{key}: the roll names its made parts")
+                        js(sid, f"{S}.undo()")
                     js(sid, "document.getElementById('exportwav').click()")
                     need(js(sid, "return document.getElementById('exportwav').textContent") == "Stop making the WAV", f"{key}: the WAV button turns into a stop")
                     js(sid, "document.getElementById('exportwav').click()")
@@ -390,7 +385,7 @@ try:
                         need(js(sid, f"return {S}.op([{{op: '{o}', path: '/tracks/@{tid}/emitter/kit', value: 'sampled'}}])"), f"{key}: {tid} takes the sampled kit for the roll")
                     roll = js(sid, f"{S}.roll().then(arguments[0], (e) => arguments[0]('ERR ' + e))", asynch=True, timeout=600)
                     if need(isinstance(roll, str) and roll.startswith("<!doctype html>"), f"{key}: the studio makes a roll ({str(roll)[:120]})"):
-                        rp = OUT / f"{key}_roll.html"; rp.write_text(roll)
+                        rp = OUT / f"{key}_roll.html"; rp.write_text(roll, encoding="utf-8")
                         meta = json.loads(re.search(r'<script type="application/json" id="meta">(.*?)</script>', roll, re.S).group(1))
                         want = js(sid, f"return {S}.rollSeries().map((x) => x.name)")
                         need([x["name"] for x in meta.get("series", [])] == want and len(want) > 0, f"{key}: the roll charts every track's field ({want})")
@@ -470,12 +465,12 @@ try:
                 js(sid, "const dt = new DataTransfer(); dt.items.add(new File(['{\"schema\": \"sg-take/99\", \"made_with\": \"Topophone 9.0.0\"}'], 'newer.json')); const i = document.getElementById('importtake'); i.files = dt.files; i.dispatchEvent(new Event('change'));")
                 time.sleep(0.5)
                 msg = js(sid, "return document.getElementById('toast').textContent")
-                need("newer version" in msg and "Topophone 9.0.0" in msg and "sg-take/3" in msg, f"{key}: a newer take is refused in words ({msg})")
+                need("newer version" in msg and "Topophone 9.0.0" in msg and "sg-take/4" in msg, f"{key}: a newer take is refused in words ({msg})")
                 need(js(sid, f"return [{S}.state().take, document.getElementById('take').options.length]") == before, f"{key}: a newer take file leaves the page as it was")
                 need(js(sid, "return /^\\d+\\.\\d+\\.\\d+$/.test(document.getElementById('ver').textContent)"), f"{key}: the page shows its version")
                 # unloading the first layer leaves the next tracks' notes on their own lanes.
                 js(sid, f"{S}.toggle('{L}')")
-                lanes = js(sid, "return [...document.querySelectorAll('.track')].map((t) => t.querySelectorAll('.lane svg rect, .lane svg polygon, .lane svg .hitmark').length)")
+                lanes = js(sid, "return [...document.querySelectorAll('.track')].map((t) => t.querySelectorAll('.lane svg .dronemark, .lane svg .texmark, .lane svg .hitmark, .lane svg .notemark').length)")
                 need(all(n > 0 for n in lanes), f"{key}: every loaded track draws its events after an unload ({lanes})")
                 js(sid, f"{S}.toggle('{L}')")
                 # M9 + H3: switch pack from the Map tab after playing, then play the new pack.
@@ -505,7 +500,7 @@ try:
             # keys answer anywhere, tracks reorder, the take's level, and
             # the Sources tab weaves any source in, each by data from the Sources index.
             ids = [x for x in TAKES if x in PACKS]
-            idx = json.loads((WEB / "data/sources_index.json").read_text())
+            idx = json.loads((WEB / "data/sources_index.json").read_text(encoding="utf-8"))
             for pk in ids:
                 call("POST", f"/session/{sid}/url", {"url": f"http://127.0.0.1:{PORT}/studio.html?pack={pk}"})
                 if not need(wait(sid, f"{S} && {S}.ready && document.querySelectorAll('.track').length > 0", 120), f"{pk}: opened for the 11-29 checks"):
@@ -537,11 +532,14 @@ try:
                         # Plays as: drone and back keep the track's id and place.
                         js(sid, f"{S}.selectTrack('{tid}')"); js(sid, f"{S}.dock('sound')")
                         who = js(sid, f"return {S}.track('{tid}').name") or tid
+                        # With timing set: a drone takes no jitter, so the switch clears it in the same edit.
+                        js(sid, f"{S}.op([{{op: 'add', path: '/tracks/@{tid}/jitter', value: {{seconds: {{fixed: 0.02}}}}}}], 'timing')")
+                        need(js(sid, f"return {S}.track('{tid}').jitter?.seconds?.fixed") == 0.02, f"{pk}: timing set on {tid} before the switch")
                         js(sid, f"{S}.pick({json.dumps(who + ' plays as')}, 'Drone')")
-                        need(js(sid, f"return {S}.track('{tid}').emitter.type") == "hold" and js(sid, f"return {S}.state().tracks")[-1] == tid and js(sid, f"return {S}.scoreEquals()"), f"{pk}: {tid} plays as a drone in place")
+                        need(js(sid, f"return {S}.track('{tid}').emitter.type") == "hold" and js(sid, f"return {S}.track('{tid}').jitter ?? null") is None and js(sid, f"return {S}.state().tracks")[-1] == tid and js(sid, f"return {S}.scoreEquals()"), f"{pk}: {tid} plays as a drone in place, its timing cleared")
                         js(sid, f"{S}.pick({json.dumps(who + ' plays as')}, 'Notes')")
                         need(js(sid, f"return {S}.track('{tid}').emitter.type") == "series", f"{pk}: and back to notes")
-                        js(sid, f"{S}.undo()"); js(sid, f"{S}.undo()")
+                        js(sid, f"{S}.undo()"); js(sid, f"{S}.undo()"); js(sid, f"{S}.undo()")
                     js(sid, f"{S}.undo()")
                 # Play never waits for the level: a take opened under a new name starts before it is
                 # measured, at the quiet first level, and the status bar shows how far the measure is.
@@ -692,15 +690,21 @@ try:
                         js(sid, "const [x, y] = arguments[0]; const a = document.getElementById('loopa'), b = document.getElementById('loopb'); a.value = '0'; a.dispatchEvent(new Event('change')); b.value = y; b.dispatchEvent(new Event('change')); a.value = x; a.dispatchEvent(new Event('change'))", [loop0])
                         js(sid, f"{S}.selectTrack('{ser}')"); js(sid, f"{S}.dock('sound')")
                         print(f"{pk}: measures checked, {n_ed} edits undone")
-                    # The level is measured again after an edit, so a louder voice never clips. The first
-                    # series track gets each struck voice in turn; the output stays under the ceiling.
+                    # The level is measured again on Play after an edit (never on the edit itself), so a
+                    # louder voice never clips. The first series track gets each struck voice in turn; Play
+                    # measures it; the output stays under the ceiling.
                     doc1 = js(sid, f"return {S}.plan()")
                     js(sid, f"{S}.selectTrack('{ser}')"); js(sid, f"{S}.dock('sound')")
                     nmv = js(sid, f"return {S}.plan().tracks.find((t) => t.id === '{ser}').name") or ser
                     if js(sid, f"return {S}.level().take") and js(sid, f"return {S}.pick({json.dumps(nmv + ' voice family')}, 'Struck')"):
                         rev1 = js(sid, f"return {S}.level().take")
+                        was_playing = js(sid, f"return {S}.state().playing")
+                        if not was_playing:
+                            js(sid, f"{S}.play().then(arguments[0], (e) => arguments[0](String(e)))", asynch=True)
                         # The measure of this edit, not one still running for an earlier edit.
                         settled = wait(sid, f"{S}.level().take === {S}.state().take + '@' + {S}.state().rev", 60)
+                        if not was_playing:
+                            js(sid, f"{S}.play().then(arguments[0], (e) => arguments[0](String(e)))", asynch=True)
                         pk_out = js(sid, f"const d = arguments[arguments.length - 1]; {S}.offline(22050, 8).then((r) => d(r.peak), (e) => d('ERR ' + e));", asynch=True, timeout=120)
                         need(settled and js(sid, f"return {S}.level().take") != rev1 and isinstance(pk_out, float) and pk_out < 0.97, f"{pk}: a louder voice is measured again and stays under the ceiling ({rev1}, {pk_out})")
                         print(f"{pk}: level after an edit checked, peak {pk_out}")
@@ -815,6 +819,108 @@ try:
                 af = js(sid, f"return {S}.before(false)"); js(sid, f"{S}.play()")
                 need(not af["on"] and af["playing"] == js(sid, f"return {S}.score().notes.length"), f"{pk}: After plays the take as it is now")
                 js(sid, f"{S}.undo()"); js(sid, f"{S}.undo()")
+                # The fade card (drawn points, Add at the playhead, Draw on the lane, a
+                # field with a gate) and the pace card (drawn, its words); each edit keeps the page
+                # score equal to the engine's. Undone after.
+                ft = next((t for t in js(sid, f"return {S}.state().tracks") if js(sid, f"return {S}.track('{t}').emitter.type") in ("series", "hold", "pattern", "events")), None)
+                if ft:
+                    who = js(sid, f"const t = {S}.track('{ft}'); return t.name || t.id")
+                    js(sid, f"{S}.selectTrack('{ft}'); {S}.dock('sound')"); time.sleep(0.3)
+                    rv0 = js(sid, f"return {S}.state().rev")
+                    need(js(sid, f"return {S}.pick({json.dumps(who + ' fade from')}, 'Drawn')"), f"{pk}: the fade card offers Drawn")
+                    time.sleep(0.4)
+                    fd = js(sid, f"return {S}.track('{ft}').strip.fade")
+                    need(fd and len(fd["drawn"]["points"]) == 2 and js(sid, f"return {S}.scoreEquals()"), f"{pk}: Drawn writes two points ({fd})")
+                    nb = js(sid, f"return {S}.score().bars.length")
+                    js(sid, f"{S}.seekBar && {S}.seekBar({nb // 2})")
+                    js(sid, "[...document.querySelectorAll('#sound button')].find((b) => b.textContent === 'Add a point at the playhead')?.click()"); time.sleep(0.4)
+                    pts = js(sid, f"return {S}.track('{ft}').strip.fade.drawn.points")
+                    need(len(pts) == 3 and abs(pts[1][1] - 1.0) < 1e-9, f"{pk}: Add puts a point on the line at the playhead ({pts})")
+                    js(sid, "const r = document.querySelector('#sound [aria-label=\"Point 2 value\"]'); r.value = '0.5'; r.dispatchEvent(new Event('input')); r.dispatchEvent(new Event('change'));"); time.sleep(0.4)
+                    pts = js(sid, f"return {S}.track('{ft}').strip.fade.drawn.points")
+                    need(pts[1][1] == 0.5 and js(sid, f"return {S}.scoreEquals()"), f"{pk}: a point's value set from the keyboard ({pts})")
+                    js(sid, "[...document.querySelectorAll('#sound button')].find((b) => b.textContent === 'Draw on the lane')?.click()")
+                    lab = js(sid, f"""const lane = [...document.querySelectorAll('.track')].find((t) => t.dataset.id === '{ft}')?.querySelector('.lane') || document.querySelectorAll('.lane')[{js(sid, f"return {S}.state().tracks").index(ft)}];
+                        const r = lane.getBoundingClientRect(); lane.dispatchEvent(new MouseEvent('click', {{ clientX: r.left + r.width * 0.2, clientY: r.top + r.height * 0.5, bubbles: true }})); return true""")
+                    time.sleep(0.4)
+                    pts = js(sid, f"return {S}.track('{ft}').strip.fade.drawn.points")
+                    need(len(pts) == 4 and any(abs(v - 1.0) < 0.06 for _, v in pts[:2]) and js(sid, f"return {S}.scoreEquals()"), f"{pk}: Draw on the lane places a point by its height ({pts})")
+                    js(sid, "[...document.querySelectorAll('#sound button')].find((b) => b.textContent === 'Draw on the lane')?.click()")
+                    chips = js(sid, f"return [...document.querySelector('#sound [aria-label={json.dumps(who + ' fade from')}]').querySelectorAll('button')].map((b) => b.querySelector('.cap').textContent)")
+                    fld = next((c for c in chips if c not in ("Off", "Drawn")), None)
+                    if fld:
+                        js(sid, f"{S}.pick({json.dumps(who + ' fade from')}, {json.dumps(fld)})"); time.sleep(0.4)
+                        js(sid, f"{S}.pick({json.dumps(who + ' fade gate')}, 'Gate')"); time.sleep(0.4)
+                        fd = js(sid, f"return {S}.track('{ft}').strip.fade")
+                        need(fd.get("bind") and fd.get("gate") and fd["gate"]["close"] < fd["gate"]["open"] and js(sid, f"return {S}.scoreEquals()"), f"{pk}: a fade follows {fld} with a gate ({fd})")
+                        # The domain is the field's middle 90%, inside its extremes.
+                        xs = sorted(x for r in js(sid, f"return {S}.fieldValues({json.dumps(fd['bind']['field'])}).rows") for x in r["values"] if x is not None)
+                        if len(xs) >= 20:
+                            q = lambda p: xs[min(len(xs) - 1, int(p * (len(xs) - 1)))]
+                            dm = fd["bind"]["domain"]
+                            # A field whose middle 90% is one value keeps its extremes (a domain needs a width).
+                            want = [q(0.05), q(0.95)] if q(0.95) > q(0.05) else [xs[0], xs[-1] if xs[-1] > xs[0] else xs[0] + 1]
+                            need(abs(dm[0] - want[0]) < 1e-9 and abs(dm[1] - want[1]) < 1e-9 and fd["bind"]["range"] == [0.15, 1.6], f"{pk}: a bound fade starts on the field's 5th to 95th percentile, or its extremes when that has no width ({dm}, {want})")
+                    # Brightness copies the fade at half its value (louder is brighter), with no gate.
+                    fd = js(sid, f"return {S}.track('{ft}').strip.fade")
+                    if fd and fd.get("bind"):
+                        js(sid, "[...document.querySelectorAll('#sound button')].find((b) => b.textContent === 'Same as the fade')?.click()"); time.sleep(0.4)
+                        br = js(sid, f"return {S}.track('{ft}').strip.bright")
+                        need(br and br.get("bind", {}).get("field") == fd["bind"]["field"] and [round(x, 9) for x in br["bind"]["range"]] == [round(min(1, x / 2), 9) for x in fd["bind"]["range"]] and "gate" not in br and js(sid, f"return {S}.scoreEquals()"), f"{pk}: brightness follows the fade at half its value ({br})")
+                        bi = js(sid, f"return {S}.score().tracks.findIndex((t) => t.id === '{ft}')")
+                        bs = js(sid, f"const s = {S}.score(); return [...s.notes, ...s.drone].filter((n) => n.track === {bi}).map((n) => n.bright).filter((x) => x != null)")
+                        need(bs and all(0 <= x <= 1 for x in bs) and len(set(round(x, 6) for x in bs)) > 1, f"{pk}: the track's notes or drones carry a brightness that moves ({bs[:5]})")
+                    js(sid, "document.getElementById('hide').click()"); time.sleep(0.3)
+                    # A choice that waits says why on its mark (its name for a screen reader and its
+                    # tooltip), and pressed, in the Log, so every refusal is found in one place.
+                    why = js(sid, "const b = [...document.querySelectorAll('#sound .waits')].find((x) => /cannot follow a field/.test(x.title + ' ' + x.getAttribute('aria-description'))); if (!b) return null; b.click(); return document.getElementById('toast').textContent")
+                    need(why and "cannot follow a field" in why, f"{pk}: values hidden, the fade card says why it cannot follow a field")
+                    js(sid, "document.getElementById('hide').click()"); time.sleep(0.3)
+                    # The pace: drawn, slower at its second point; the take grows and the words say where.
+                    d0 = js(sid, f"return {S}.score().duration")
+                    js(sid, f"{S}.dock('transform')"); time.sleep(0.3)
+                    need(js(sid, "return !document.querySelector('#harmony [data-fold=fader-pace], #harmony [data-fold=ends]') && !!document.querySelector('#ds-transform [data-fold=fader-pace]') && !!document.querySelector('#ds-transform [data-fold=ends]')"), f"{pk}: Pace and Opening and ending sit in Transform, not Harmony")
+                    need(js(sid, f"return {S}.pick('Take pace from', 'Drawn')"), f"{pk}: the pace card offers Drawn"); time.sleep(0.4)
+                    js(sid, "const r = document.querySelector('#ds-transform [aria-label=\"Point 2 value\"]'); r.value = '2'; r.dispatchEvent(new Event('input')); r.dispatchEvent(new Event('change'));"); time.sleep(0.5)
+                    d1 = js(sid, f"return {S}.score().duration"); words = js(sid, "return [...document.querySelectorAll('#ds-transform .pacewords li')].map((l) => l.textContent)")
+                    need(d1 > d0 and js(sid, f"return {S}.scoreEquals()") and any("times as long a step (slower)" in w for w in words), f"{pk}: a drawn pace lengthens the take and says where ({d0} -> {d1}, {words[:3]})")
+                    need(js(sid, "return !!document.querySelector('#ds-transform svg.paceline line.calendar')"), f"{pk}: the pace line has the calendar's pace as a reference")
+                    # An opening and an ending, made; the data starts 4 s later, the last chord rings.
+                    b0 = js(sid, f"return {S}.score().bars[0].t")
+                    need(js(sid, f"return {S}.pick('Take opening', '4 s')"), f"{pk}: the Transform section offers an opening"); time.sleep(0.4)
+                    need(js(sid, f"return {S}.pick('Take ending', '8 s')"), f"{pk}: the Transform section offers an ending"); time.sleep(0.4)
+                    sc = js(sid, f"const s = {S}.score(); return {{ b0: s.bars[0].t, held: s.drone.filter((d) => d.track == null).map((d) => [d.t, d.dur]), dur: s.duration, end: s.bars.at(-1).t + s.bars.at(-1).dur }}")
+                    need(abs(sc["b0"] - b0 - 4) < 1e-9 and any(abs(d[1] - 4) < 1e-9 for d in sc["held"]) and any(abs(d[0] - sc["end"]) < 1e-9 and abs(d[1] - 8) < 1e-9 for d in sc["held"]) and sc["dur"] >= sc["end"] + 8 and js(sid, f"return {S}.scoreEquals()"), f"{pk}: an opening moves the data 4 s later and an ending holds 8 s after it ({b0}, {sc})")
+                    made = js(sid, "return document.getElementById('plainbtn')?.title || ''")
+                    need("an opening, made from the harmony" in made and "an ending, made from the harmony" in made, f"{pk}: Data only names the opening and the ending as made ({made})")
+                    for _ in range(js(sid, f"return {S}.state().rev") - rv0):
+                        js(sid, f"{S}.undo()")
+                    js(sid, f"{S}.dock('sound')")
+                # Data only: a drawn fade is a made part; the button shows, and Data only plays
+                # the take without it (as many notes as before the fade), with no edit.
+                n0 = js(sid, f"return {S}.score().notes.length")
+                need(js(sid, "return document.getElementById('plainbtn')?.hidden") is True, f"{pk}: no Data only on a take with no made part")
+                js(sid, f"{S}.op([{{op: 'add', path: '/tracks/0/strip/fade', value: {{drawn: {{points: [[{S}.score().bars[0].label, 0.25]]}}}}}}], 'fade')")
+                # A drawn pace too: the take's times then differ from Data only's, so the transport
+                # must hold the score the player plays.
+                js(sid, f"{S}.op([{{op: 'add', path: '/clock/pace', value: {{drawn: {{points: [[{S}.score().bars[0].label, 1.5]]}}}}}}], 'pace')")
+                js(sid, f"{S}.play().then(arguments[0], (e) => arguments[0](String(e)))", asynch=True); time.sleep(0.6)
+                rv = js(sid, f"return {S}.state().rev"); dn = js(sid, f"return {S}.plain(true)")
+                need(dn["on"] and sorted(p["part"] for p in dn["made"]) == ["fade", "pace"] and dn["playing"] == n0 and js(sid, f"return {S}.state().rev") == rv, f"{pk}: Data only plays the take without its drawn fade and pace ({dn}, {n0} notes before)")
+                hd = js(sid, f"const d = {S}.score().duration; return [0.25, 0.5, 0.75].map((f) => {S}.held(d * f / 1.5, d * f / 1.5 + 5))")
+                need(all(x["held"] == x["playing"] for x in hd), f"{pk}: in Data only the transport reads the score that plays ({hd})")
+                need("made parts" in js(sid, "return document.getElementById('plainbtn').title"), f"{pk}: Data only says what it leaves out")
+                dn = js(sid, f"return {S}.plain(false)"); js(sid, f"{S}.play()")
+                need(not dn["on"] and dn["playing"] == dn["take"], f"{pk}: Data only off plays the take as it is")
+                hd = js(sid, f"const d = {S}.score().duration; return [0.25, 0.75].map((f) => {S}.held(d * f, d * f + 5))")
+                need(all(x["held"] == x["playing"] for x in hd), f"{pk}: and the transport reads the take again ({hd})")
+                # Before, then Data only: one at a time, and off again the take itself plays.
+                bf = js(sid, f"return {S}.before(true)"); dn = js(sid, f"return {S}.plain(true)")
+                need(dn["on"] and not js(sid, f"return {S}.before().on"), f"{pk}: Data only ends Before ({bf})")
+                js(sid, f"{S}.plain(false)")
+                hd = js(sid, f"const d = {S}.score().duration; return [0.5].map((f) => {S}.held(d * f, d * f + 5))")
+                need(all(x["held"] == x["playing"] for x in hd), f"{pk}: after Before and Data only the transport reads the take ({hd})")
+                js(sid, f"{S}.undo()"); js(sid, f"{S}.undo()")
                 # titled axes with units and round ticks; a keyboard readout;
                 # Log relabels without an edit, or says why not; blind mode shows no value.
                 ser7 = next((t for t in js(sid, f"return {S}.state().tracks") if js(sid, f"return {S}.track('{t}').emitter.type") in ("series", "hold")), None)
@@ -834,7 +940,7 @@ try:
                         need("log scale" in js(sid, "return document.querySelector('#edaseries text.title').textContent") and js(sid, f"return {S}.state().rev") == rv, f"{pk}: Log relabels the axis and makes no edit")
                         js(sid, "Object.keys(localStorage).filter((k) => k.startsWith('sg.studio.eda.')).forEach((k) => localStorage.removeItem(k))")
                     else:
-                        need(js(sid, "return /above zero/.test(document.querySelector('.popover').textContent)"), f"{pk}: Log off says why")
+                        need(js(sid, "const b = document.querySelector('.popover .waits'); if (!b || !/above zero/.test(b.title + ' ' + b.getAttribute('aria-description'))) return false; b.click(); return /above zero/.test(document.getElementById('toast').textContent)"), f"{pk}: Log off says why")
                     keys(sid, "\ue00c"); time.sleep(0.2)
                     js(sid, "document.getElementById('hide').click()"); time.sleep(0.5)
                     leaks = js(sid, "return [...document.querySelectorAll('#eda text, #eda dd, #eda td')].map((t) => t.textContent).filter((x) => /[0-9]\\.[0-9]/.test(x)).slice(0, 3)")
@@ -879,6 +985,31 @@ try:
                         mids = js(sid, f"return {S}.score().drone.filter((d) => d.track === {bi}).map((d) => d.midi)")
                         ch = sum(1 for a_, b_ in zip(mids, mids[1:]) if a_ != b_)
                         need(ch == 3, f"{pk}: a following bed drone changes note three times ({ch})")
+                        # Chord 2 takes the tonic as its bass; a drone that plays the bass moves to
+                        # it there, and no note (no data pitch) moves.
+                        nb = js(sid, f"return JSON.stringify({S}.score().notes)")
+                        js(sid, "document.querySelectorAll('#chords .chord')[1].click()"); time.sleep(0.3)
+                        caps = js(sid, "return [...(document.querySelector('[aria-label^=Chord][aria-label$=bass]')?.querySelectorAll('button') || [])].map((b) => b.querySelector('.cap').textContent)")
+                        tonic = next((c for c in caps if c.startswith("I ")), None)
+                        need(tonic and js(sid, f"const b = [...document.querySelector('[aria-label^=Chord][aria-label$=bass]').querySelectorAll('button')].find((x) => x.querySelector('.cap').textContent === {json.dumps(tonic)}); b?.click(); return !!b"), f"{pk}: a chord block offers its bass ({caps})"); time.sleep(0.4)
+                        pr2 = js(sid, f"return {S}.plan().harmony.progression")
+                        need(pr2[1].get("bass_offset") == 0 and "/" in (js(sid, "return document.querySelectorAll('#chords .chord')[1].getAttribute('aria-label') || document.querySelectorAll('#chords .chord')[1].textContent") or ""), f"{pk}: the block's bass is set and named over it ({pr2[1]})")
+                        # A split inside that block keeps its bass in both halves.
+                        a2, b2 = bars.index(pr2[1]["from"]), bars.index(pr2[2]["from"])
+                        if b2 - a2 >= 2:
+                            js(sid, f"{S}.seekBar({(a2 + b2) // 2})"); js(sid, "document.getElementById('chordadd').click()"); time.sleep(0.4)
+                            half = next((c for c in js(sid, f"return {S}.plan().harmony.progression") if c["from"] == bars[(a2 + b2) // 2]), None)
+                            need(half is not None and half.get("bass_offset") == 0 and half["root_offset"] == pr2[1]["root_offset"], f"{pk}: a split keeps the block's bass ({half})")
+                            js(sid, f"{S}.undo()")
+                        js(sid, f"{S}.selectTrack('bed_0')"); js(sid, f"{S}.dock('sound')"); time.sleep(0.3)
+                        mw = js(sid, "return document.querySelector('#sound [aria-label$=with]')?.getAttribute('aria-label')")
+                        need(mw and js(sid, f"return {S}.pick({json.dumps(mw)}, 'The bass')"), f"{pk}: a drone offers Moves with, the bass ({mw})"); time.sleep(0.4)
+                        em = js(sid, f"return {S}.track('bed_0').emitter")
+                        lo2 = bars.index(pr2[1]["from"]); hi2 = bars.index(pr2[2]["from"])
+                        dm = js(sid, f"const s = {S}.score(), i = s.tracks.findIndex((t) => t.id === 'bed_0'); return s.drone.filter((d) => d.track === i && d.t >= s.bars[{lo2}].t - 1e-9 && d.t < s.bars[{hi2}].t - 1e-9).map((d) => d.midi)")
+                        need(em.get("bass") is True and not em.get("follow") and dm and len(set(dm)) == 1 and (dm[0] - em["midi"]) % 12 == 0 and js(sid, f"return JSON.stringify({S}.score().notes)") == nb and js(sid, f"return {S}.scoreEquals()"), f"{pk}: a bass drone sits on the block's bass and no note moves ({em}, {dm[:3]})")
+                        js(sid, f"{S}.undo()"); js(sid, f"{S}.undo()")
+                        js(sid, f"{S}.dock('harmony')")
                         js(sid, f"{S}.undo()"); js(sid, f"{S}.undo()")
                     # an in-key chord keeps the take's notes (vi and V sit in every
                     # starter scale here, so their blocks sound only the take's pitch classes).
@@ -912,6 +1043,35 @@ try:
                 fs = js(sid, "const t = document.querySelector('#mapsvg text'); return t ? t.getBoundingClientRect().height : 99")
                 need(fs >= 12, f"{pk}: map text is 12 px or more on screen ({fs:.1f})")
                 js(sid, f"{S}.tab('studio')"); time.sleep(0.3)
+                # The loop's span saved as a card; a card loops its span again after the loop
+                # moves; while a loop plays it is queued next (dashed); removed, the take has none.
+                js(sid, f"{S}.loop(true)"); time.sleep(0.2)
+                lpA = js(sid, f"return {S}.state().loop")
+                if lpA:
+                    nb = js(sid, f"return {S}.score().bars.length")
+                    js(sid, "[...document.querySelectorAll('#loopcards button')].find((b) => b.textContent === 'Save as card')?.click()"); time.sleep(0.4)
+                    lc = js(sid, f"return {S}.plan().loops || []")
+                    labs = js(sid, f"return {S}.score().bars.map((b) => b.label)")
+                    need(len(lc) == 1 and [labs.index(lc[0]["from"]), labs.index(lc[0]["to"])] == lpA and js(sid, f"return {S}.scoreEquals()"), f"{pk}: Save as card keeps the loop's span in the take ({lc}, {lpA})")
+                    need(js(sid, "return [...document.querySelectorAll('#loopcards button')].find((b) => b.textContent === 'Save as card').disabled") is True, f"{pk}: the same span cannot be saved twice")
+                    js(sid, "const a = document.getElementById('loopa'), b = document.getElementById('loopb'); a.value = '0'; a.dispatchEvent(new Event('change')); b.value = '1'; b.dispatchEvent(new Event('change'));"); time.sleep(0.3)
+                    js(sid, "document.querySelector('#loopcards .lcard button').click()"); time.sleep(0.3)
+                    need(js(sid, f"return {S}.state().loop") == lpA and js(sid, "return document.querySelector('#loopcards .lcard button').getAttribute('aria-pressed')") == "true", f"{pk}: a card loops its span again ({js(sid, f'return {S}.state().loop')} vs {lpA})")
+                    # While a loop plays, a card for another span is queued next (dashed), not cut to.
+                    js(sid, "const a = document.getElementById('loopa'), b = document.getElementById('loopb'); a.value = '0'; a.dispatchEvent(new Event('change')); b.value = '1'; b.dispatchEvent(new Event('change'));"); time.sleep(0.3)
+                    js(sid, f"{S}.play().then(arguments[0], (e) => arguments[0](String(e)))", asynch=True); time.sleep(0.5)
+                    lp0 = js(sid, f"return {S}.state().loop")
+                    js(sid, "document.querySelector('#loopcards .lcard button').click()"); time.sleep(0.2)
+                    q = js(sid, "const c = document.querySelector('#loopcards .lcard'); return [c?.className || '', getComputedStyle(c).borderStyle]")
+                    need(js(sid, f"return {S}.state().loop") == lp0 and ("next" in q[0].split() and q[1] == "dashed"), f"{pk}: a card picked while a loop plays is queued next ({q}, loop {lp0})")
+                    js(sid, f"{S}.play()"); time.sleep(0.2)
+                    # Stopped, the card loops its span again, as the tests after this expect.
+                    if js(sid, f"return {S}.state().loop") != lpA:
+                        js(sid, "document.querySelector('#loopcards .lcard button').click()"); time.sleep(0.3)
+                    need(js(sid, f"return {S}.state().loop") == lpA, f"{pk}: stopped, the card's span loops again")
+                    js(sid, "document.querySelectorAll('#loopcards .lcard button')[1].click()"); time.sleep(0.4)
+                    need((js(sid, f"return {S}.plan().loops") or []) == [] and not js(sid, "return document.querySelector('#loopcards .lcard')"), f"{pk}: a card is removed")
+                    js(sid, f"{S}.undo()"); js(sid, f"{S}.undo()"); time.sleep(0.3)
                 # a region from the loop keeps the track's notes inside it;
                 # its own mode changes only its track; muting silences it; removing it gives back
                 # the starting score; a rebuild stays under 400 ms.
@@ -932,6 +1092,16 @@ try:
                     js(sid, f"{S}.pick('Region {rid} mode', 'Whole tone')"); time.sleep(0.4)
                     pc1 = sorted({n["midi"] % 12 for n in js(sid, f"return {S}.score().notes.filter((n) => n.track === {ci})")})
                     need(pc1 != pc0 and js(sid, f"return JSON.stringify({S}.score().notes.filter((n) => n.track !== {ci}))") == others, f"{pk}: the region's mode moves only its track ({pc0} -> {pc1})")
+                    # An octave over the region moves its notes 12 up; other tracks stay. With Carry
+                    # it is refused, and the button says why.
+                    m0 = [n["midi"] for n in js(sid, f"return {S}.score().notes.filter((n) => n.track === {ci})")]
+                    if js(sid, f"return !!{S}.track('{rt}').emitter.tie"):
+                        need(js(sid, f"return [...(document.querySelector('[aria-label=\"Region {rid} octave\"]')?.querySelectorAll('button') || [])].find((b) => b.querySelector('.cap').textContent === '+1')?.disabled") is True, f"{pk}: a region's octave is refused on a carried track")
+                    else:
+                        js(sid, f"{S}.pick('Region {rid} octave', '+1')"); time.sleep(0.4)
+                        m1 = [n["midi"] for n in js(sid, f"return {S}.score().notes.filter((n) => n.track === {ci})")]
+                        need(m0 and m1 == [x + 12 for x in m0] and js(sid, f"return JSON.stringify({S}.score().notes.filter((n) => n.track !== {ci}))") == others and js(sid, f"return {S}.scoreEquals()"), f"{pk}: a region an octave up moves its notes 12 and no other track ({m0[:3]} -> {m1[:3]})")
+                        js(sid, f"{S}.undo()"); time.sleep(0.3)
                     js(sid, "document.querySelector('.region').focus()"); keys(sid, "m"); time.sleep(0.4)
                     need(js(sid, f"return {S}.score().notes.filter((n) => n.track === {ci}).length") == 0, f"{pk}: M on a region mutes it")
                     js(sid, "document.querySelector('.region').focus()"); keys(sid, "\ue017"); time.sleep(0.4)
@@ -1032,6 +1202,32 @@ try:
                 vis = js(sid, "const w = document.getElementById('hudwords'), r = w.getBoundingClientRect(); const e = document.elementFromPoint(r.left + r.width / 2, r.top + Math.min(10, r.height / 2)); return !w.hidden && r.height > 4 && !!e && w.contains(e)")
                 need(vis, f"{pk}: Explain's words are visible")
                 js(sid, "document.getElementById('explain').click()")
+                # Folds (studio_fold.js, above 760 px): a bar opens and folds its card, an open card
+                # stays open through an edit's re-render, Expand lays the dock out as a console (a
+                # column per family, every card open), Escape leaves it; explain-only words follow E.
+                if js(sid, f"return {S}.folds().on"):
+                    sound = lambda: {k: o for k, o, _ in js(sid, f"return {S}.folds()")["cards"]["sound"]}
+                    js(sid, f"{S}.dock('sound')"); time.sleep(0.2)
+                    shut = next((k for k, o in sound().items() if not o), None)
+                    if shut:
+                        bar = f"document.querySelector('#sound [data-fold=\"{shut}\"] .foldbtn').click()"
+                        js(sid, bar); time.sleep(0.2)
+                        tid = js(sid, f"return {S}.state().sel.track")
+                        lv = js(sid, f"return {S}.track('{tid}').strip?.level ?? 1")
+                        js(sid, f"{S}.setLevel('{tid}', {lv} * 0.9)"); time.sleep(0.5)
+                        need(sound().get(shut) is True, f"{pk}: an opened card stays open through an edit ({shut})")
+                        js(sid, f"{S}.undo()"); time.sleep(0.3)
+                        js(sid, bar); time.sleep(0.2)
+                        need(sound().get(shut) is False, f"{pk}: its bar folds it again ({shut})")
+                    js(sid, "document.getElementById('dockwide').click()"); time.sleep(0.5)
+                    fw = js(sid, f"return {S}.folds()")
+                    need(fw["wide"] and fw["cols"] and max(fw["cols"]) >= 2 and all(o for _, o, _ in fw["cards"]["sound"]), f"{pk}: the console has a column per family, every card open ({fw['cols']})")
+                    need(js(sid, "return document.querySelector('#panel-studio > .centre').getBoundingClientRect().width === 0"), f"{pk}: the console takes the studio's width")
+                    keys(sid, "\ue00c"); time.sleep(0.4)
+                    need(not js(sid, f"return {S}.folds().wide") and not js(sid, "return document.querySelector('.foldcols')"), f"{pk}: Escape leaves the console")
+                    xo = "return [...document.querySelectorAll('#panel-studio .xo')].filter((n) => n.offsetParent !== null).length"
+                    off = js(sid, xo); js(sid, "document.getElementById('explain').click()"); time.sleep(0.3); on = js(sid, xo); js(sid, "document.getElementById('explain').click()")
+                    need(off == 0 and on > 0, f"{pk}: explain-only words show only with Explain ({off} / {on})")
                 # removing a layer whose track lights a map layer works in one edit.
                 lt = js(sid, f"return (() => {{ const p = {S}.plan(); const ex = JSON.stringify(p.exhibit || {{}}); const t = p.tracks.find((x) => x.layer && !ex.includes('\"' + x.layer + '\"')); return t ? [t.id, t.layer] : null; }})()")
                 ml = js(sid, f"return {S}.mapLayers()")
@@ -1054,7 +1250,15 @@ try:
                 for src in idx["sources"]:
                     v = next((q["variable"] for q in src["variables"] if not q["variable"].endswith("_flag")), None)
                     js(sid, f"{S}.srcSelect('{src['id']}', '{v}')"); time.sleep(0.4)
-                    labels = [x for x in js(sid, f"return {S}.weave()") if x.startswith("Add ") or x.startswith("Fuse ")]
+                    # A flag variable counts as values only its labelled days: a null or code 0 is a gap.
+                    fv = next((q["variable"] for q in src["variables"] if q["variable"].endswith("_flag")), None)
+                    fp = WEB / src.get("page", {}).get("url", f"data/{src['id']}.json")
+                    if fv and fp.exists():
+                        arr = json.loads(fp.read_text(encoding="utf-8"))["arrays"][fv]
+                        want = sum(1 for x in arr if x not in (None, 0))
+                        title = js(sid, f"return [...document.querySelectorAll('button')].find((b) => b.querySelector('span')?.textContent === {json.dumps(fv)})?.title || ''")
+                        need(f"{want:,} values, {len(arr) - want:,} gaps" in title, f"{pk}: {src['id']} {fv} counts its labelled days as values ({title}; want {want:,})")
+                    labels =[x for x in js(sid, f"return {S}.weave()") if x.startswith("Add ") or x.startswith("Fuse ")]
                     if not labels:
                         continue
                     before = len(js(sid, f"return {S}.state().tracks"))
@@ -1075,8 +1279,8 @@ try:
         call("DELETE", f"/session/{sid}")
 finally:
     res["assert_failures"] = fails
-    (OUT / "timings.json").write_text(json.dumps(TIMES))
-    (OUT / "results.json").write_text(json.dumps(res, indent=1, default=str))
+    (OUT / "timings.json").write_text(json.dumps(TIMES), encoding="utf-8")
+    (OUT / "results.json").write_text(json.dumps(res, indent=1, default=str), encoding="utf-8")
     gd.terminate(); srv.terminate()
 print(json.dumps({"failures": fails}, indent=1))
 sys.exit(1 if fails else 0)

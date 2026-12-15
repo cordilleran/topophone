@@ -9,7 +9,7 @@ bad = []
 md = subprocess.run(["git", "-C", str(ROOT), "ls-files", "--cached", "--others", "--exclude-standard", "*.md"], capture_output=True, text=True).stdout.split()
 md = md or [str(p.relative_to(ROOT)) for p in ROOT.rglob("*.md") if "target" not in p.parts]
 for f in md:
-    text = (ROOT / f).read_text()
+    text = (ROOT / f).read_text(encoding="utf-8")
     text = re.sub(r"```.*?```", "", text, flags=re.S)  # code blocks hold commands, not links
     for link in re.findall(r"\]\(([^)\s]+)\)", text):
         if re.match(r"^[a-z]+:|^#|^mailto:", link) or link == "DEMO-URL":
