@@ -1235,6 +1235,47 @@ fn align_map(
     Ok(out)
 }
 
+/// The kind of a period label: a year (`2018`), a month (`2018-04`) or a day (`2018-04-10`).
+fn label_kind(l: &str) -> Option<u8> {
+    let b = l.as_bytes();
+    let digits = |r: std::ops::Range<usize>| b[r].iter().all(u8::is_ascii_digit);
+    match b.len() {
+        4 if digits(0..4) => Some(1),
+        7 if digits(0..4) && b[4] == b'-' && digits(5..7) => Some(2),
+        10 if date_of(l).is_some() && digits(0..4) && digits(5..7) && digits(8..10) => Some(3),
+        _ => None,
+    }
+}
+
+/// Clock and shaper step by the same kind of period (years, months or days) over different
+/// spans: each clock step takes the shaper's step with the same label, and a clock step the
+/// shaper does not reach is a rest. Values are placed, never interpolated.
+fn label_join(clock: &[String], part: &[String]) -> Result<Vec<Option<usize>>, Error> {
+    let kind = |ls: &[String]| {
+        let k = ls.first().and_then(|l| label_kind(l))?;
+        ls.iter().all(|l| label_kind(l) == Some(k)).then_some(k)
+    };
+    if kind(clock).is_none() || kind(clock) != kind(part) {
+        return Err(Error::invalid(
+            "take.shapers",
+            "a shaper steps differently from the clock; give it an align (hold, or at a day)",
+        ));
+    }
+    let at: BTreeMap<&str, usize> = part
+        .iter()
+        .enumerate()
+        .map(|(i, l)| (l.as_str(), i))
+        .collect();
+    let out: Vec<Option<usize>> = clock.iter().map(|l| at.get(l.as_str()).copied()).collect();
+    if out.iter().all(Option::is_none) {
+        return Err(Error::invalid(
+            "take.shapers",
+            "a shaper and the clock share no step: set its from and to over the clock's span",
+        ));
+    }
+    Ok(out)
+}
+
 fn remap(row: &[Option<f64>], map: &[Option<usize>]) -> Vec<Option<f64>> {
     map.iter().map(|m| m.and_then(|i| row[i])).collect()
 }
@@ -1250,19 +1291,12 @@ fn fuse(
     }
     let mut t = tabs.remove(0);
     for (k, o) in tabs.into_iter().enumerate() {
-        let map: Vec<Option<usize>> = match (
-            o.labels == t.labels,
-            aligns.get(k + 1).copied().flatten(),
-        ) {
-            (_, Some((a, who))) => align_map(&t.labels, &o.labels, a, who)?,
-            (true, None) => (0..t.labels.len()).map(Some).collect(),
-            (false, None) => {
-                return Err(Error::invalid(
-                    "take.shapers",
-                    "a shaper steps differently from the clock; give it an align (hold, or at a day)",
-                ));
-            }
-        };
+        let map: Vec<Option<usize>> =
+            match (o.labels == t.labels, aligns.get(k + 1).copied().flatten()) {
+                (_, Some((a, who))) => align_map(&t.labels, &o.labels, a, who)?,
+                (true, None) => (0..t.labels.len()).map(Some).collect(),
+                (false, None) => label_join(&t.labels, &o.labels)?,
+            };
         t.voices.extend(o.voices);
         for (name, f) in o.fields {
             let f = match f {

@@ -8,7 +8,7 @@ fn main() -> ExitCode {
     let mut args: Vec<String> = std::env::args().skip(1).collect();
     let as_json = args.iter().any(|a| a == "--json");
     args.retain(|a| a != "--json");
-    let usage = "usage: sgu check <source files> [--json] | sgu reduce <recipe.json> [--json] | sgu table <csv or tsv> [--decimal point|comma] [--json] | sgu import <table> <answers.json> <out.json> | sgu pack <out.sgpack.json> --title <title> <source files>";
+    let usage = "usage: sgu check <source files> [--json] | sgu reduce <recipe.json> [--json] | sgu derive <recipe.json> [--json] | sgu table <csv or tsv> [--decimal point|comma] [--json] | sgu import <table> <answers.json> <out.json> | sgu pack <out.sgpack.json> --title <title> <source files> | sgu sun --sites <file or lat,lon;lat,lon> --start <date[Thh:mm]> --end <date[Thh:mm]> --step <minutes|hour|day> --out <file> [--id <id>] [--daylength <file>] [--json]";
     match args.first().map(String::as_str) {
         Some("check") => {
             let r = sgu::check::check(&args[1..]);
@@ -67,10 +67,81 @@ fn main() -> ExitCode {
                 }
             }
         }
+        Some("sun") => {
+            let opt = |f: &str| {
+                args.iter()
+                    .position(|a| a == f)
+                    .and_then(|i| args.get(i + 1))
+                    .cloned()
+            };
+            let made = (|| -> Result<_, String> {
+                let need = |f: &str| opt(f).ok_or_else(|| format!("{f} is needed\n{usage}"));
+                let req = sgu::sun::Request {
+                    sites: sgu::sun::sites(&need("--sites")?)?,
+                    start: sgu::sun::parse_time(&need("--start")?)?,
+                    end: sgu::sun::parse_time(&need("--end")?)?,
+                    step: sgu::sun::parse_step(&need("--step")?)?,
+                    out: need("--out")?,
+                    id: opt("--id").unwrap_or_else(|| "sun".into()),
+                    daylength: opt("--daylength"),
+                };
+                sgu::sun::sun(&req)
+            })();
+            match made {
+                Ok(reports) => {
+                    // With --json, one document: the report, or an array when day length was written too.
+                    if as_json {
+                        let doc = if reports.len() == 1 {
+                            reports[0].clone()
+                        } else {
+                            serde_json::json!(reports)
+                        };
+                        println!("{}", serde_json::to_string_pretty(&doc).unwrap_or_default());
+                    }
+                    for r in &reports {
+                        if !as_json {
+                            println!(
+                                "Wrote {}\n{}",
+                                r["files"][0]["path"].as_str().unwrap_or(""),
+                                sgu::check::words(r)
+                            );
+                            for n in r["notes"].as_array().into_iter().flatten() {
+                                println!("Note: {}", n.as_str().unwrap_or(""));
+                            }
+                        }
+                    }
+                    ExitCode::SUCCESS
+                }
+                Err(e) => {
+                    eprintln!("{e}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
         Some("import") if args.len() == 4 => match sgu::table::import(&args[1], &args[2], &args[3])
         {
             Ok(r) => {
                 println!("Wrote {}\n{}", args[3], sgu::check::words(&r));
+                ExitCode::SUCCESS
+            }
+            Err(e) => {
+                eprintln!("{e}");
+                ExitCode::FAILURE
+            }
+        },
+        Some("derive") if args.len() == 2 => match sgu::derive::derive(&args[1]) {
+            Ok((path, r)) => {
+                if as_json {
+                    println!(
+                        "{}",
+                        serde_json::to_string_pretty(
+                            &serde_json::json!({"written": path, "check": r})
+                        )
+                        .unwrap_or_default()
+                    );
+                } else {
+                    println!("Wrote {}\n{}", path.display(), sgu::check::words(&r));
+                }
                 ExitCode::SUCCESS
             }
             Err(e) => {

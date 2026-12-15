@@ -2,7 +2,7 @@
 words, a place on the page to point at, and optionally a "Try it" edit (take ops on the starter
 take, so Undo takes it back). Written into web/data/catalogue.json as each entry's "tutorial";
 the page shows them on request (Guide) and names no pack itself.
-Places: play, layers, dock, sound, laydown, loop, harmony, map, eda.
+Places: play, layers, dock, sound, laydown, loop, harmony, map, eda, pace.
 Usage: python3 -I scripts/tutorials.py"""
 import json
 from pathlib import Path
@@ -85,6 +85,23 @@ T = {
     ]},
 }
 
+# Pace (it lives under Transform and was missing from the tutorial): a drawn pace on the
+# pack's own step labels, slow, then fast, then the calendar's pace again. A pack whose steps are
+# timestamps gets the words without a Try it.
+def pace(points, when):
+    return step(f"Pace, at the foot of Transform (press 1), bends the calendar: 2 makes each step twice as long, 0.5 half as long. The pace line under the ruler and the words show where the take leaves the calendar. Try it draws a pace that {when}; Undo takes it back.", "pace",
+                ("Draw a pace", [{"op": "add", "path": "/clock/pace", "value": {"drawn": {"points": points}}}]) if points else None)
+
+
+PACE = {
+    "granby": pace([["2023-10-01", 2], ["2024-01-15", 0.5], ["2024-04-01", 1]], "lingers in October, hurries through midwinter and is back on the calendar by April"),
+    "okanagan": pace([["2023-10-01", 2], ["2024-01-15", 0.5], ["2024-04-01", 1]], "lingers in October, hurries through midwinter and is back on the calendar by April"),
+    "snow": pace([["1949", 1], ["1990", 1], ["2025", 0.5]], "keeps the calendar to 1990, then quickens toward the recent winters"),
+    "superior": pace([["2025-12-01", 2], ["2026-02-01", 0.75], ["2026-04-15", 1.5]], "slows the freeze-up, moves on through deep winter and slows again for the break-up"),
+    "midway": pace([["2018-04", 1], ["2023-06", 1], ["2024-06", 1.5]], "keeps the calendar while the weather plays, then slows the last years, where only the river, the well and the drums are left"),
+    "godbout": step("Pace, at the foot of Transform (press 1), bends the calendar: 2 makes each six-hour bar twice as long, 0.5 half as long. Bind it to a layer, or draw it point by point; the pace line under the ruler shows where the take leaves the clock.", "pace"),
+}
+
 # the new controls, the same four steps for every pack, after the pack's own.
 R2 = [
     step("Strike, Carry and Swell in Sound (press 2) set how each note starts. Carry holds a note while its pitch stays the same, so a steady stretch becomes one long tone; Swell lets each note rise.", "sound"),
@@ -105,8 +122,8 @@ R5 = [
     step("Select the drum track and open its Sound. Hit chance can follow a layer, so the data thins the plain hits or fills them in; accents always sound. Shuffle draws again.", "sound"),
     step("The Drones pane (press 6) holds the drone bed and every drone. Breathing makes the drones swell and ease back every few steps, on the take's own clock.", "panes"),
 ]
-for t in T.values():
-    t["steps"] = t["steps"] + R2 + R5
+for k, t in T.items():
+    t["steps"] = t["steps"] + ([PACE[k]] if k in PACE else []) + R2 + R5
 
 cat = json.loads(CAT.read_text(encoding="utf-8"))
 for e in cat["entries"]:

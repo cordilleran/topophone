@@ -118,13 +118,9 @@ if re.search(r"\b(import|fetch)\b", eng):
 safe_json = lambda v: json.dumps(v, separators=(",", ":")).replace("<", "\\u003c").replace(">", "\\u003e")
 step_words = [w["words"] for w in words]
 made = time.strftime("%Y-%m-%d")
-try:
-    rev = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--short", "HEAD"], capture_output=True, text=True).stdout.strip()
-except OSError:
-    rev = ""
 meta = {"title": entry["title"], "lede": entry.get("lede", ""), "version": pmeta["label"], "credits": entry.get("credits", ""), "legend": legend,
         "sources": source_links(take_doc, entry), "code": json.loads((WEB / "data/source_links.json").read_text(encoding="utf-8"))["code"],
-        "made": f"Made {made} with Topophone {score.get('engine_version', '')} ({rev}), plan {PLAN} ({pmeta['kind']}), score {score.get('schema')}."}
+        "made": f"Made {made} with Topophone {score.get('engine_version', '')}, plan {PLAN} ({pmeta['kind']}), score {score.get('schema')}."}
 fill = {"SCORE": safe_json(score), "WORDS": safe_json(step_words), "RENDER": safe_json(render), "ASSETS": safe_json(assets),
         "TAKE": safe_json(take_doc), "META": safe_json(meta), "ENGINE": eng}
 tpl = (WEB / "roll_template.html").read_text(encoding="utf-8")

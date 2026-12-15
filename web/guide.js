@@ -2,7 +2,7 @@
 // Each step points at a place on the page and may offer a "Try it" edit (take ops, so Undo takes
 // it back). Names no pack: the words and the edits are the catalogue's.
 
-const PLACES = { play: "play", layers: "layers", dock: "presets", sound: "sound", laydown: "tracks", loop: "loopset", harmony: "harmony", map: "tab-map", eda: "eda", panes: "panetabs" };
+const PLACES = { play: "play", layers: "layers", dock: "presets", sound: "sound", laydown: "tracks", loop: "loopset", harmony: "harmony", map: "tab-map", eda: "eda", panes: "panetabs", pace: "takepace" };
 
 export class Guide {
   // `ui`: { box, say(text), apply(ops, label) -> bool, take() -> current take name }
@@ -25,6 +25,9 @@ export class Guide {
       // Focus moves on before the button is disabled, so it never drops to the page.
       tr.addEventListener("click", () => { if (this.ui.apply(s.try.ops, s.try.label)) { next.focus(); tr.disabled = true; } });
       row.append(tr);
+    } else if (s.try) {
+      // On another take than the tutorial's, Try it is hidden and the step says where it works.
+      kids.push(el("p", { className: "gwhy", textContent: `Try it works on the ${this.ui.label?.(this.t.take) || this.t.take} take: choose it in the take menu.` }));
     }
     const close = el("button", { type: "button", textContent: "Close", className: "gclose" }); close.addEventListener("click", () => this.close(true));
     row.append(close);

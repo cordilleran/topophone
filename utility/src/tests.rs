@@ -921,3 +921,233 @@ fn a_grids_step_words_follow_its_real_spacing() {
     assert_eq!(w(24.0 * 7.0), "7-day");
     assert_eq!(w(24.0 * 30.4), "about 30-day");
 }
+
+// ---- sgu sun: the computed sun ----
+
+/// The Meridian song's own `solar.py`, run once for the 100th meridian (fixture): sunrise and
+/// sunset (the centre crossing -0.833 degrees) must agree within 2 minutes at 13 latitudes on 4
+/// dates, and a day without a crossing must be said so, polar day or polar night.
+#[test]
+fn sunrise_and_sunset_agree_with_the_songs_solar_py_within_two_minutes() {
+    let text = std::fs::read_to_string(fixtures().join("solar_py_expected.json")).unwrap();
+    let rows: Value = serde_json::from_str(&text).unwrap();
+    let (mut worst, mut n, mut polar) = (0.0_f64, 0, 0);
+    for r in rows["rows"].as_array().unwrap() {
+        let (date, lat) = (r["date"].as_str().unwrap(), r["lat"].as_f64().unwrap());
+        let z = crate::cal::parse_date(date).unwrap();
+        let d = crate::sun::day(lat, -100.0, z);
+        match (r["sunrise"].as_f64(), r["sunset"].as_f64()) {
+            (Some(rise), Some(set)) => {
+                let (Some(a), Some(b)) = (d.rise, d.set) else {
+                    panic!("{date} {lat}: solar.py has a sunrise, sgu has none");
+                };
+                for (got, want, what) in [
+                    (crate::sun::solar_hours(-100.0, a), rise, "sunrise"),
+                    (crate::sun::solar_hours(-100.0, b), set, "sunset"),
+                ] {
+                    let minutes = (got - want).abs() * 60.0;
+                    worst = worst.max(minutes);
+                    // solar.py takes one declination per day (noon UTC). Near the equinox at 75 degrees the
+                    // declination moves 0.2 degree between that noon and the sunset, which is 3 minutes
+                    // there (solar.py with the declination at the sunset's own instant agrees with sgu
+                    // to 0.1 minute). Everywhere else the bound is 2 minutes.
+                    let loose = lat.abs() == 75.0
+                        && what == "sunset"
+                        && date[5..7] != *"06"
+                        && date[5..7] != *"12";
+                    let bound = if loose { 3.5 } else { 2.0 };
+                    assert!(
+                        minutes <= bound,
+                        "{date} {lat} {what}: {minutes:.2} min from solar.py"
+                    );
+                    n += 1;
+                }
+                let dl = (d.hours - r["daylength"].as_f64().unwrap()).abs() * 60.0;
+                assert!(
+                    dl <= 4.0,
+                    "{date} {lat} day length: {dl:.2} min from solar.py"
+                );
+            }
+            _ => {
+                polar += 1;
+                assert!(
+                    d.rise.is_none() && d.set.is_none(),
+                    "{date} {lat}: no crossing in solar.py"
+                );
+                let want = r["daylength"].as_f64().unwrap();
+                assert_eq!(d.hours, want, "{date} {lat}");
+                assert_eq!(
+                    d.state,
+                    if want == 24.0 {
+                        crate::sun::State::PolarDay
+                    } else {
+                        crate::sun::State::PolarNight
+                    }
+                );
+            }
+        }
+    }
+    assert_eq!(
+        (n, polar),
+        (80, 12),
+        "40 days with a crossing (80 times), 12 without"
+    );
+    eprintln!("worst sunrise/sunset difference from solar.py: {worst:.2} min over {n} times");
+}
+
+#[test]
+fn the_sun_file_opens_in_the_studio_says_computed_and_names_its_method() {
+    let d = scratch("sun");
+    let out = d.join("sun.json").to_string_lossy().to_string();
+    let dl = d.join("day.json").to_string_lossy().to_string();
+    let lats = [90, 75, 60, 45, 30, 15, 0, -15, -30, -45, -60, -75, -90];
+    let list = lats
+        .iter()
+        .map(|l| format!("{l},-100"))
+        .collect::<Vec<_>>()
+        .join(";");
+    let req = crate::sun::Request {
+        sites: crate::sun::sites(&list).unwrap(),
+        start: crate::sun::parse_time("2026-06-21").unwrap(),
+        end: crate::sun::parse_time("2026-06-24").unwrap(),
+        step: crate::sun::parse_step("hour").unwrap(),
+        out: out.clone(),
+        id: "sun".into(),
+        daylength: Some(dl.clone()),
+    };
+    let reports = crate::sun::sun(&req).unwrap();
+    assert!(reports.iter().all(|r| r["ok"] == json!(true)));
+    let f: Value = serde_json::from_str(&std::fs::read_to_string(&out).unwrap()).unwrap();
+    assert_eq!(f["descriptor"]["dims"]["time"], json!(72));
+    assert_eq!(
+        f["arrays"]["sun_altitude"].as_array().unwrap().len(),
+        13 * 72
+    );
+    let a = &f["descriptor"]["variables"]["sun_altitude"]["attributes"];
+    assert!(a["long_name"].as_str().unwrap().contains("computed"));
+    assert!(a["long_name"].as_str().unwrap().contains("not observed"));
+    assert!(a["method"].as_str().unwrap().contains("Meeus"));
+    assert!(
+        f["about"]
+            .as_str()
+            .unwrap()
+            .starts_with("Computed, not observed")
+    );
+    // The pole at the June solstice holds one altitude near 23.4 degrees all day.
+    let pole = &f["arrays"]["sun_altitude"].as_array().unwrap()[..72];
+    assert!(
+        pole.iter()
+            .all(|v| (v.as_f64().unwrap() - 23.4).abs() < 0.1)
+    );
+    let g: Value = serde_json::from_str(&std::fs::read_to_string(&dl).unwrap()).unwrap();
+    assert!(g["about"].as_str().unwrap().contains("polar-day"));
+    // Same bytes on a rerun.
+    let first = std::fs::read(&out).unwrap();
+    crate::sun::sun(&req).unwrap();
+    assert_eq!(first, std::fs::read(&out).unwrap());
+}
+
+/// Against the existing day-length source (Cooper's one-term declination, no refraction, at
+/// 49.6 N): this one adds refraction and the sun's half-width, so it is longer (about 15 minutes a day on average at 49.6 N, up to 21)
+/// at 49.6 N and agrees in shape. Measured here, not assumed.
+#[test]
+fn day_length_agrees_with_the_existing_day_length_source() {
+    let p = Path::new(env!("CARGO_MANIFEST_DIR")).join("../data/okanagan_daylength_2010_2024.json");
+    let f: Value = serde_json::from_str(&std::fs::read_to_string(p).unwrap()).unwrap();
+    let hours = f["arrays"]["daylength"].as_array().unwrap();
+    let z0 = crate::cal::parse_date("2010-01-01").unwrap();
+    let (mut worst, mut sum) = (0.0_f64, 0.0);
+    for (k, h) in hours.iter().enumerate() {
+        let mine = crate::sun::day(49.6, -119.6, z0 + k as i64).hours;
+        let diff = mine - h.as_f64().unwrap();
+        worst = worst.max(diff.abs());
+        sum += diff;
+    }
+    let mean = sum / hours.len() as f64;
+    eprintln!(
+        "day length at 49.6 N against the existing source: mean {mean:+.3} h, worst {worst:.3} h over {} days",
+        hours.len()
+    );
+    assert!(worst < 0.45, "worst {worst} h");
+    assert!(
+        mean > 0.15 && mean < 0.30,
+        "refraction makes it longer: mean {mean}"
+    );
+}
+
+#[test]
+fn the_step_counts_for_the_meridian_layout_against_the_limit() {
+    // 122 breaths of one day each; the take allows 8,192 steps.
+    let days = 122 * 1440;
+    let (hourly, quarter) = (
+        crate::sun::steps(0, days, 60),
+        crate::sun::steps(0, days, 15),
+    );
+    assert_eq!((hourly, quarter), (2_928, 11_712));
+    assert_eq!(8_192 / (24 * 4), 85);
+    assert!(hourly <= 8_192 && quarter > 8_192);
+    assert!(crate::sun::parse_step("0").is_err() && crate::sun::parse_step("15").unwrap() == 15);
+    assert!(crate::sun::parse_time("2026-06-21T24:00").is_err());
+    assert!(crate::sun::sites("91,0").is_err());
+}
+
+fn phase_recipe(d: &Path, extra: Value) -> String {
+    let mut r = json!({"schema": "sg-derive/1", "id": "phase_test", "rule": "river_phase/1",
+        "input": {"path": fixtures().join("river.src.json").to_string_lossy(), "variable": "discharge", "flag": "discharge_flag", "site": "X1"},
+        "from": "2001-10-01", "to": "2002-09-30",
+        "output": {"id": "phase_test", "path": "phase.json", "licence": OPEN, "credit": "Invented Survey"}});
+    for (k, v) in extra.as_object().unwrap() {
+        r[k] = v.clone();
+    }
+    let p = d.join("recipe.json");
+    std::fs::write(&p, r.to_string()).unwrap();
+    p.to_string_lossy().into_owned()
+}
+
+#[test]
+fn river_phase_agrees_with_numpy_keeps_gaps_and_says_how_it_was_made() {
+    let exp: Value = serde_json::from_str(
+        &std::fs::read_to_string(fixtures().join("river_phase_expected.json")).unwrap(),
+    )
+    .unwrap();
+    let d = scratch("phase");
+    let (out, report) = crate::derive::derive(&phase_recipe(&d, json!({}))).unwrap();
+    assert_eq!(report["ok"], json!(true));
+    let f: Value = serde_json::from_str(&std::fs::read_to_string(out).unwrap()).unwrap();
+    close(&f["arrays"]["river_phase"], &exp["day"], "day phase");
+    let bars = exp["bar"].as_array().unwrap();
+    let per_day: Vec<Value> = (0..exp["day"].as_array().unwrap().len())
+        .map(|i| bars[i / 3].clone())
+        .collect();
+    close(
+        &f["arrays"]["river_phase_bar"],
+        &Value::Array(per_day),
+        "bar phase",
+    );
+    // The fixture plants gaps: they stay gaps, and the other four phases and a gap all occur.
+    let day = f["arrays"]["river_phase"].as_array().unwrap();
+    assert!(day.iter().any(Value::is_null));
+    for code in 1..=5 {
+        assert!(day.iter().any(|x| x.as_f64() == Some(f64::from(code))));
+    }
+    let v = &f["descriptor"]["variables"]["river_phase"]["attributes"];
+    assert_eq!(v["made"], "phase_test");
+    assert_eq!(v["rule"], "river_phase/1");
+    assert_eq!(v["labels"], "1=dormant 2=rising 3=peak 4=recession 5=low");
+    assert!(v["inputs"].as_str().unwrap().starts_with("fnv1a64-bytes:"));
+    assert!(f["about"].as_str().unwrap().contains("A gap stays a gap"));
+}
+
+#[test]
+fn river_phase_refusals_are_in_words() {
+    let d = scratch("phase-refuse");
+    let e = |extra: Value| crate::derive::derive(&phase_recipe(&d, extra)).unwrap_err();
+    assert!(e(json!({"rule": "river_phase/2"})).contains("the one rule"));
+    assert!(e(json!({"input": {"path": fixtures().join("river.src.json").to_string_lossy(), "variable": "discharge", "site": "Z"}})).contains("no site"));
+    assert!(e(json!({"input": {"path": fixtures().join("river.src.json").to_string_lossy(), "variable": "level", "site": "X1"}})).contains("no variable level"));
+    assert!(e(json!({"to": "2001-09-01"})).contains("before from"));
+    assert!(
+        e(json!({"output": {"id": "p", "path": "../x.json", "licence": OPEN, "credit": "C"}}))
+            .contains("beside the recipe")
+    );
+}

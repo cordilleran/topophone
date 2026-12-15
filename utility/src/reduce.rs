@@ -596,7 +596,10 @@ pub fn reduce(recipe_path: &str) -> Result<(PathBuf, Value), String> {
     let inputs = format!(
         "fnv1a64-bytes:{} {}",
         input_hash,
-        r.input.path.rsplit('/').next().unwrap_or("")
+        std::path::Path::new(&r.input.path)
+            .file_name()
+            .and_then(|x| x.to_str())
+            .unwrap_or("")
     );
     for (name, units, attrs, rows) in &s.vars {
         let bearing = attrs.get("direction").and_then(Value::as_str) == Some("bearing");

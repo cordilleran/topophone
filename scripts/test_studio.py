@@ -172,7 +172,7 @@ try:
                     js(sid, f"{S}.harmony({h0 + up_}, null)")
                     hh = js(sid, f"return {S}.state()")
                     hd = js(sid, HOLDS)
-                    need([m for _, m in hd] == hh["drones"] and len(hd) == len(d0) and all(abs(m - o) <= 6 and drone_ok(i, m, h0 + up_) for (i, m), o in zip(hd, d0)), f"{key}: drones follow a root rise of {up_} nearby, a bed drone keeping its interval ({d0} -> {hd})")
+                    need([m for _, m in hd] == hh["drones"] and len(hd) == len(d0) and all(abs(m - o) <= 6 and drone_ok(i, m, h0 + up_) for (i, m), o in zip(hd, d0, strict=False)), f"{key}: drones follow a root rise of {up_} nearby, a bed drone keeping its interval ({d0} -> {hd})")
                 # a step field becomes a layer, and the transforms work on it.
                 step = next((f["name"] for f in js(sid, f"return {S}.fieldInfo()") if f["voices"] is None), None)
                 if step is None:
@@ -186,11 +186,11 @@ try:
                         js(sid, f"{S}.preset('{name}')")
                         need(js(sid, f"return {S}.state()")["layers"][-1]["preset"] == name, f"{key}: step layer takes {name} ({js(sid, f'return {S}.diag.errors')[-1:]})")
                 # Percentiles: the two ends write a slice, kept stretched or in place; the whole range removes it.
-                def slide(label, v):
+                def slide(label, v, sid=sid):
                     js(sid, f"const r = [...document.querySelectorAll('input[type=range]')].find((x) => (x.getAttribute('aria-label') || '').endsWith('{label}')); r.value = '{v}'; r.dispatchEvent(new Event('input')); r.dispatchEvent(new Event('change'));")
-                def press(group, text):
+                def press(group, text, sid=sid):
                     js(sid, f"const g = [...document.querySelectorAll('[role=radiogroup]')].find((x) => (x.getAttribute('aria-label') || '').endsWith('{group}')); [...g.querySelectorAll('button')].find((b) => b.textContent.trim() === '{text}').click();")
-                steps_of = lambda: js(sid, f"return {S}.plan().layers.find((l) => l.id === '{L}').steps")
+                steps_of = lambda sid=sid, L=L: js(sid, f"return {S}.plan().layers.find((l) => l.id === '{L}').steps")
                 js(sid, f"{S}.select('{L}')"); was_steps = steps_of()
                 js(sid, f"{S}.preset('Fit 0-1')")
                 slide("percentiles to", 50)
@@ -342,15 +342,15 @@ try:
                     js(sid, f"{S}.undo()")
                     need(js(sid, BEDJS) == own_bed and len(js(sid, f"return {S}.state().tracks")) == n_tr, f"{key}: undo restores the take's drone bed")
                 else:
-                  js(sid, f"{S}.bed('0,7')")
-                  bd = js(sid, f"return {S}.state()")
-                  bed_midis = sorted(js(sid, "return window.__studio.plan().tracks.filter((t) => /^bed_/.test(t.id)).map((t) => t.emitter.midi)"))
-                  need(len(bd["tracks"]) == n_tr + 2 and len(bed_midis) == 2 and bed_midis[1] - bed_midis[0] == 7 and (bed_midis[0] - bd["harmony"]["root_midi"]) % 12 == 0, f"{key}: drone bed root and fifth ({bed_midis}, root {bd['harmony']['root_midi']})")
-                  js(sid, f"{S}.harmony({bd['harmony']['root_midi'] + 3}, null)")
-                  bm2 = sorted(js(sid, "return window.__studio.plan().tracks.filter((t) => /^bed_/.test(t.id)).map((t) => t.emitter.midi)"))
-                  need(bm2 and bm2[1] - bm2[0] == 7 and (bm2[0] - bd["harmony"]["root_midi"] - 3) % 12 == 0, f"{key}: the bed follows the root, fifth kept ({bm2})")
-                  js(sid, f"{S}.bed('')")
-                  need(len(js(sid, f"return {S}.state().tracks")) == n_tr, f"{key}: drone bed off")
+                    js(sid, f"{S}.bed('0,7')")
+                    bd = js(sid, f"return {S}.state()")
+                    bed_midis = sorted(js(sid, "return window.__studio.plan().tracks.filter((t) => /^bed_/.test(t.id)).map((t) => t.emitter.midi)"))
+                    need(len(bd["tracks"]) == n_tr + 2 and len(bed_midis) == 2 and bed_midis[1] - bed_midis[0] == 7 and (bed_midis[0] - bd["harmony"]["root_midi"]) % 12 == 0, f"{key}: drone bed root and fifth ({bed_midis}, root {bd['harmony']['root_midi']})")
+                    js(sid, f"{S}.harmony({bd['harmony']['root_midi'] + 3}, null)")
+                    bm2 = sorted(js(sid, "return window.__studio.plan().tracks.filter((t) => /^bed_/.test(t.id)).map((t) => t.emitter.midi)"))
+                    need(bm2 and bm2[1] - bm2[0] == 7 and (bm2[0] - bd["harmony"]["root_midi"] - 3) % 12 == 0, f"{key}: the bed follows the root, fifth kept ({bm2})")
+                    js(sid, f"{S}.bed('')")
+                    need(len(js(sid, f"return {S}.state().tracks")) == n_tr, f"{key}: drone bed off")
                 # Blind mode: no value line, number or field stays on the page; edits and play go on.
                 v_open = js(sid, f"return {S}.values()")
                 need(js(sid, f"return {S}.blind(true)"), f"{key}: blind on")
@@ -368,8 +368,14 @@ try:
                     js(sid, "document.getElementById('guidebtn').click()")
                     g = js(sid, f"return {S}.guide()")
                     need(g["has"] and g["open"] and "1 of" in g["text"], f"{key}: the Guide opens ({g})")
+                    # A pack can reopen on a draft another pack's switch left: there Try it is
+                    # hidden, and the step says which take it works on.
+                    on_take = js(sid, f"return {S}.state().take") == tut.get("take")
                     for k, stp in enumerate(tut["steps"]):
-                        if stp.get("try"):
+                        if stp.get("try") and not on_take:
+                            why = js(sid, "return document.querySelector('#guide .gwhy')?.textContent || ''")
+                            need(not js(sid, "return !!document.querySelector('#guide .gtry')") and "Try it works on the" in why, f"{key}: tutorial step {k + 1} off its take says where Try it works ({why})")
+                        elif stp.get("try"):
                             r0 = js(sid, f"return {S}.state().rev")
                             js(sid, "const b=document.querySelector('#guide .gtry'); b && b.click();")
                             r1 = js(sid, f"return {S}.state().rev")
@@ -396,7 +402,7 @@ try:
                     w = js(sid, f"{S}.wav().then(arguments[0], (e) => arguments[0](String(e)))", asynch=True, timeout=600)
                     res[f"{key} wav"] = w
                     if need(isinstance(w, dict), f"{key}: the studio makes a WAV ({str(w)[:120]})"):
-                        need(w["off"] < 0.1 and w["apart"] < 0.03, f"{key}: the WAV is at the level heard ({w['off']:.4f} dB, {w['apart']:.4f} apart)")
+                        need(w.get("compared", 0) >= 1 and w["off"] < 0.1 and w["apart"] < 0.03, f"{key}: the WAV is at the level heard ({w.get('compared')} windows compared, {w['off']:.4f} dB at {w.get('offAt')}, {w['apart']:.4f} apart)")
                         need(w["duration"] - 0.001 <= w["seconds"] <= w["duration"] + 4.001 and 0 < w["peak"] < 0.991, f"{key}: the WAV is as long as the take ({w['seconds']} of {w['duration']})")
                         need("Sources: " in w["info"] and "(" in w["info"].split("Sources: ")[1] and "ICMT" in w["info"] and (not e.get("credits") or e["credits"][:30] in w["info"]), f"{key}: the WAV carries the credits")
                     # Under a bent pace and a drawn fade (made parts): the WAV is as long as the
@@ -660,7 +666,7 @@ try:
                     # On a series track with more than one voice (the studio offers both only there):
                     # the first series track when it has several, else the first that does.
                     fvoices = {f["name"]: f["voices"] for f in js(sid, f"return {S}.fieldInfo()")}
-                    nvo = lambda tid: fvoices.get(js(sid, f"return {S}.track('{tid}').emitter.gate || null")) or 1
+                    nvo = lambda tid, sid=sid, fvoices=fvoices: fvoices.get(js(sid, f"return {S}.track('{tid}').emitter.gate || null")) or 1
                     sers = [t for t in st["tracks"] if js(sid, f"return {S}.track('{t}').emitter.type") == "series"]
                     mv = ser if nvo(ser) > 1 else next((t for t in sers if nvo(t) > 1), None)
                     if mv is None:
@@ -677,6 +683,8 @@ try:
                         for _ in range(2): js(sid, f"{S}.undo()")
                         need(js(sid, f"return {S}.track('{mv}')") == trm, f"{pk}: Undo restores the track after pitch order and stagger")
                         print(f"{pk}: pitch order and stagger checked on {mv}", file=sys.stderr)
+                    else:
+                        not_applicable(f"{pk}: pitch order and stagger ({mv} has no register)")
                     # The window: a take that has one plays all on the first press; then the loop's span is kept.
                     win0 = js(sid, f"return {S}.plan().clock.play || null")
                     loop0 = js(sid, "return [document.getElementById('loopa').value, document.getElementById('loopb').value]")
@@ -697,7 +705,7 @@ try:
                     print(f"{pk}: S2 controls checked, window {nw} of {nb} bars")
                     # Measures: the stepper, the readout, snapping, notes a measure, one value a measure, undo.
                     doc0 = js(sid, f"return {S}.plan()")
-                    click = lambda label: js(sid, "const b = [...document.querySelectorAll('button')].find((x) => x.getAttribute('aria-label') === arguments[0]); if (!b || b.disabled) return false; b.focus(); b.click(); return true", [label])
+                    click = lambda label, sid=sid: js(sid, "const b = [...document.querySelectorAll('button')].find((x) => x.getAttribute('aria-label') === arguments[0]); if (!b || b.disabled) return false; b.focus(); b.click(); return true", [label])
                     n_ed = 0
                     if "measure_steps" not in doc0["clock"] and nb >= 12:
                         need(js(sid, "return [...document.querySelectorAll('#presets button')].filter((b) => /Measure/.test(b.textContent)).every((b) => b.disabled)"), f"{pk}: measure transforms are off with no measures")
@@ -908,7 +916,7 @@ try:
                         # The domain is the field's middle 90%, inside its extremes.
                         xs = sorted(x for r in js(sid, f"return {S}.fieldValues({json.dumps(fd['bind']['field'])}).rows") for x in r["values"] if x is not None)
                         if len(xs) >= 20:
-                            q = lambda p: xs[min(len(xs) - 1, int(p * (len(xs) - 1)))]
+                            q = lambda p, xs=xs: xs[min(len(xs) - 1, int(p * (len(xs) - 1)))]
                             dm = fd["bind"]["domain"]
                             # A field whose middle 90% is one value keeps its extremes (a domain needs a width).
                             want = [q(0.05), q(0.95)] if q(0.95) > q(0.05) else [xs[0], xs[-1] if xs[-1] > xs[0] else xs[0] + 1]
@@ -1038,7 +1046,7 @@ try:
                         js(sid, "document.getElementById('pt-eda').click()")
                         bi = js(sid, f"return {S}.score().tracks.findIndex((t) => t.id === 'bed_0')")
                         mids = js(sid, f"return {S}.score().drone.filter((d) => d.track === {bi}).map((d) => d.midi)")
-                        ch = sum(1 for a_, b_ in zip(mids, mids[1:]) if a_ != b_)
+                        ch = sum(1 for a_, b_ in zip(mids, mids[1:], strict=False) if a_ != b_)
                         need(ch == 3, f"{pk}: a following bed drone changes note three times ({ch})")
                         # Chord 2 takes the tonic as its bass; a drone that plays the bass moves to
                         # it there, and no note (no data pitch) moves.
@@ -1263,7 +1271,7 @@ try:
                 # stays open through an edit's re-render, Expand lays the dock out as a console (a
                 # column per family, every card open), Escape leaves it; explain-only words follow E.
                 if js(sid, f"return {S}.folds().on"):
-                    sound = lambda: {k: o for k, o, _ in js(sid, f"return {S}.folds()")["cards"]["sound"]}
+                    sound = lambda sid=sid: {k: o for k, o, _ in js(sid, f"return {S}.folds()")["cards"]["sound"]}
                     js(sid, f"{S}.dock('sound')"); time.sleep(0.2)
                     shut = next((k for k, o in sound().items() if not o), None)
                     if shut:
@@ -1316,6 +1324,10 @@ try:
                         title = js(sid, f"return [...document.querySelectorAll('button')].find((b) => b.querySelector('span')?.textContent === {json.dumps(fv)})?.title || ''")
                         need(f"{want:,} values, {len(arr) - want:,} gaps" in title, f"{pk}: {src['id']} {fv} counts its labelled days as values ({title}; want {want:,})")
                     labels =[x for x in js(sid, f"return {S}.weave()") if x.startswith("Add ") or x.startswith("Fuse ")]
+                    # Nothing to weave: the panel folds away and its reason is in the Log, never at the foot of the page.
+                    if not js(sid, "return document.getElementById('srcweave').textContent.trim()"):
+                        hid = js(sid, "return document.getElementById('srcweave').closest('aside').hidden")
+                        need(hid and any(m.startswith(src["title"] + ":") for m in js(sid, f"return {S}.log()")), f"{pk}: {src['id']} has nothing to weave: the panel folds and the Log says why")
                     if not labels:
                         continue
                     before = len(js(sid, f"return {S}.state().tracks"))
@@ -1326,16 +1338,20 @@ try:
                     if need(len(after) == before + 1 and js(sid, f"return {S}.scoreEquals()"), f"{pk}: {src['id']} woven in and laid down ({errs})"):
                         woven += 1
                     js(sid, f"{S}.undo()"); js(sid, f"{S}.undo()")
-                # The Sources tab adds daily series to a daily clock. A pack on another clock offers its
-                # own variables in the catalogue instead.
-                if any(x.get("kind") == "time_series" for x in js(sid, f"return {S}.plan().shapers")[:1]):
+                # The Sources tab adds daily series to a daily clock, and any daily source to a clock by
+                # period, and to a clock by spring year as water years. A pack on
+                # another clock also offers its own variables in the catalogue.
+                ck = js(sid, f"return {S}.plan().shapers")[0]
+                if ck.get("kind") in ("daily_series", "snow_course") or ck.get("bucket"):
+                    need(woven >= 1, f"{pk}: at least one source weaves in ({woven})")
+                if ck.get("kind") == "time_series":
                     # The variables a source has that no shaper of the take reads (flags aside), as the page counts them.
                     ent = next(x for x in CAT["entries"] if x["id"] == pk)
                     urls = {s_["id"]: s_["url"] for s_ in [ent["source"], *ent.get("also", [])] if s_.get("url")}
                     shp = js(sid, f"return {S}.plan().shapers")
                     unused = []
-                    for sid_ in {x["source"] for x in shp}:
-                        if sid_ not in urls or not (WEB / urls[sid_]).exists():
+                    for sid_ in sorted({x["source"] for x in shp}):
+                        if sid_ not in urls or not urls[sid_].endswith(".json") or not (WEB / urls[sid_]).exists():
                             unused.append(f"{sid_}: not read here")  # unknown: the check runs
                             continue
                         dv = json.loads((WEB / urls[sid_]).read_text(encoding="utf-8"))["descriptor"]["variables"]
@@ -1345,8 +1361,6 @@ try:
                         need(js(sid, "return document.querySelectorAll('.morebox .field button').length") >= 1, f"{pk}: the catalogue offers its source's other variables ({unused[:4]})")
                     else:
                         not_applicable(f"{pk}: the catalogue's other variables (the take reads every variable of its sources)")
-                else:
-                    need(woven >= 1, f"{pk}: at least one source weaves in ({woven})")
                 print(f"{pk}: sources woven {woven}", file=sys.stderr)
         call("DELETE", f"/session/{sid}")
 finally:

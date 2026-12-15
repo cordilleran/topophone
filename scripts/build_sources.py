@@ -15,7 +15,7 @@ It opens in QGIS as it stands. Then it checks parity (every value in the file eq
 in the source the page reads, and the counts match) and writes web/data/sources_index.json, the
 page's catalogue of the same file. With --vault it copies the GeoPackage and a README card there.
 Exits 1 on any parity mismatch. Invented values never enter it: the packs' measured sources, and any computed one, whose kind and about say it is modelled."""
-import hashlib, json, math, shutil, sqlite3, struct, subprocess, sys
+import hashlib, json, math, re, shutil, sqlite3, struct, subprocess, sys
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
@@ -91,19 +91,53 @@ def packs_using():
     return use, page
 
 
-def recipes(sid, meta, page, snow, dates):
+def recipes(sid, meta, page, snow, dates, variables):
     """How the Sources tab may weave a source into a take, as data (the page names no shaper
     kind, field or piece word: page neutrality). Each recipe says when it applies (the take's
     clock shaper kind, a kind the take has or lacks), what it adds, and which field it lays down."""
     long_record = (date.fromisoformat(dates[-1]) - date.fromisoformat(dates[0])).days >= 730
     out = []
-    if page.get("format") == "sg-source-json/1":
+    if page.get("format") in ("sg-source-json/1", "sg-source-json/2"):
         out.append({"when": {"clock": "daily_series"}, "action": "add_shaper",
                     "shaper": {"kind": "daily_series", "source": sid, "time_variable": "time", "min_valid": None, "derive": []},
                     "clock_keys": ["year", "start_month"], "pick": {"variable": "variable", "stations": "gauges", "usual": "usual"},
                     "usual": [["record_day", "Usual: same day over the record", "The median of each calendar day over the record's complete years"]] * long_record + [["year", "Usual: this year's median", "The median over the take's year"]],
                     "skip_variables_matching": "_flag$", "lay": "value", "label": "Add {variable} as a layer",
                     "why": "{variable} ({units}) for {a} to {b}, the take's year, one voice per station.", "none": "No station has {variable} in this take's year ({a} to {b})."})
+    if page.get("format") in ("sg-source-json/1", "sg-source-json/2"):
+        # A take whose clock steps by calendar period (a bucket): the source read over the same
+        # periods, from and to, so its steps are the clock's and the engine joins them as they are.
+        # Each period's value is a statistic the listener picks; a total (rain, snowfall, a count)
+        # starts as a sum, a daily low or high as the lowest or highest, the rest as a mean.
+        def stat_for(v):
+            ln = v["long_name"].lower()
+            if re.search(r"\b(total|rain|snowfall|readings)\b", ln) and "held" not in ln:
+                return "sum"
+            return "lowest" if "minimum" in ln else "highest" if "maximum" in ln else "mean"
+        out.append({"when": {"clock": "time_series", "bucket": True}, "action": "add_shaper",
+                    "shaper": {"kind": "time_series", "source": sid, "time_variable": "time", "derive": []},
+                    "clock_keys": ["bucket", "from", "to", "utc_offset_minutes"], "pick": {"fields": "fields", "stations": "sites", "stat": True},
+                    "stats": [["mean", "Mean", "The mean of each step's values"], ["sum", "Sum", "The total over each step; a step with too few values is a rest"],
+                              ["lowest", "Lowest", "The lowest value in each step"], ["highest", "Highest", "The highest value in each step"],
+                              ["median", "Median", "The middle value in each step"], ["last", "Last", "The last value in each step"]],
+                    "stat_default": {v["variable"]: stat_for(v) for v in variables},
+                    # A sum over part of a period is not the period's total: fewer values than this make a rest.
+                    "min_count": {"day": 1, "week": 6, "month": 28, "year": 330},
+                    "skip_variables_matching": "_flag$", "lay": "{variable}", "label": "Add {variable} as a layer",
+                    "why": "{variable} ({units}) for {a} to {b}, read over the take's steps, one voice per station. A step the record only partly covers takes the statistic of the values it has; a sum needs most of them.", "none": "No station has {variable} between {a} and {b}."})
+        # A take that steps by spring year (snow courses): the source read over each water year,
+        # October to September, named by the spring it ends in, so its labels are the clock's
+        # years and the engine joins them by label. from and to come from the clock's years.
+        out.append({"when": {"clock": "snow_course"}, "action": "add_shaper",
+                    "shaper": {"kind": "time_series", "source": sid, "time_variable": "time", "bucket": {"by": "year", "year_start_month": 10}, "derive": []},
+                    "span_keys": ["from", "to"], "pick": {"fields": "fields", "stations": "sites", "stat": True},
+                    "stats": [["mean", "Mean", "The mean over each water year"], ["sum", "Sum", "The total over each water year; a year with too few values is a rest"],
+                              ["lowest", "Lowest", "The lowest value in each water year"], ["highest", "Highest", "The highest value in each water year"],
+                              ["median", "Median", "The middle value in each water year"], ["last", "Last", "The last value in each water year (late September)"]],
+                    "stat_default": {v["variable"]: stat_for(v) for v in variables},
+                    "min_count": {"year": 330},
+                    "skip_variables_matching": "_flag$", "lay": "{variable}", "label": "Add {variable} as a layer",
+                    "why": "{variable} ({units}) for each water year, October to September, named by the spring it ends in ({a} to {b}), one voice per station. A year the record only partly covers takes the statistic of the values it has; a sum needs most of them.", "none": "No station has {variable} between {a} and {b}."})
     if sid in snow:
         t = snow[sid]
         out.append({"when": {"clock": "daily_series", "lacks": "snow_course"}, "action": "add_shaper",
@@ -253,7 +287,7 @@ CREATE TABLE build (key TEXT PRIMARY KEY, value TEXT);
             sys.exit(f"{sid}: no pack reads it, so the page has no reading for it")
         db.execute("INSERT INTO sources VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", (sid, meta["title"], meta["kind"], meta["provider"], meta["licence"], meta["citation"], src["about"], dates[0], dates[-1], len(stations), page["url"], ",".join(use.get(sid, []))))
         index["sources"].append(dict(id=sid, title=meta["title"], kind=meta["kind"], provider=meta["provider"], licence=meta["licence"], citation=meta["citation"], about=src["about"], first_date=dates[0], last_date=dates[-1],
-                                     used_by=use.get(sid, []), page=page, variables=vrows, stations=stations, weave=recipes(sid, meta, page, snow, dates)))
+                                     used_by=use.get(sid, []), page=page, variables=vrows, stations=stations, weave=recipes(sid, meta, page, snow, dates, vrows)))
     lons = [s["lon"] for src in read.values() for s in src["sites"]]
     lats = [s["lat"] for src in read.values() for s in src["sites"]]
     db.execute("INSERT INTO gpkg_contents VALUES ('stations','features','stations','Every station, site or region the starter packs read',?,?,?,?,?,4326)", (stamp, min(lons), min(lats), max(lons), max(lats)))

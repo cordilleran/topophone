@@ -1,7 +1,7 @@
 {
  "schema": "sg-sources-index/1",
  "file": "sg-sources.gpkg",
- "built": "2026-12-15T10:25:32Z",
+ "built": "2026-12-15T19:21:02Z",
  "sources": [
   {
    "id": "canswe",
@@ -394,6 +394,148 @@
      "label": "Add {variable} as a layer",
      "why": "{variable} ({units}) for {a} to {b}, the take's year, one voice per station.",
      "none": "No station has {variable} in this take's year ({a} to {b})."
+    },
+    {
+     "when": {
+      "clock": "time_series",
+      "bucket": true
+     },
+     "action": "add_shaper",
+     "shaper": {
+      "kind": "time_series",
+      "source": "granby",
+      "time_variable": "time",
+      "derive": []
+     },
+     "clock_keys": [
+      "bucket",
+      "from",
+      "to",
+      "utc_offset_minutes"
+     ],
+     "pick": {
+      "fields": "fields",
+      "stations": "sites",
+      "stat": true
+     },
+     "stats": [
+      [
+       "mean",
+       "Mean",
+       "The mean of each step's values"
+      ],
+      [
+       "sum",
+       "Sum",
+       "The total over each step; a step with too few values is a rest"
+      ],
+      [
+       "lowest",
+       "Lowest",
+       "The lowest value in each step"
+      ],
+      [
+       "highest",
+       "Highest",
+       "The highest value in each step"
+      ],
+      [
+       "median",
+       "Median",
+       "The middle value in each step"
+      ],
+      [
+       "last",
+       "Last",
+       "The last value in each step"
+      ]
+     ],
+     "stat_default": {
+      "discharge": "mean",
+      "discharge_flag": "mean",
+      "level": "mean"
+     },
+     "min_count": {
+      "day": 1,
+      "week": 6,
+      "month": 28,
+      "year": 330
+     },
+     "skip_variables_matching": "_flag$",
+     "lay": "{variable}",
+     "label": "Add {variable} as a layer",
+     "why": "{variable} ({units}) for {a} to {b}, read over the take's steps, one voice per station. A step the record only partly covers takes the statistic of the values it has; a sum needs most of them.",
+     "none": "No station has {variable} between {a} and {b}."
+    },
+    {
+     "when": {
+      "clock": "snow_course"
+     },
+     "action": "add_shaper",
+     "shaper": {
+      "kind": "time_series",
+      "source": "granby",
+      "time_variable": "time",
+      "bucket": {
+       "by": "year",
+       "year_start_month": 10
+      },
+      "derive": []
+     },
+     "span_keys": [
+      "from",
+      "to"
+     ],
+     "pick": {
+      "fields": "fields",
+      "stations": "sites",
+      "stat": true
+     },
+     "stats": [
+      [
+       "mean",
+       "Mean",
+       "The mean over each water year"
+      ],
+      [
+       "sum",
+       "Sum",
+       "The total over each water year; a year with too few values is a rest"
+      ],
+      [
+       "lowest",
+       "Lowest",
+       "The lowest value in each water year"
+      ],
+      [
+       "highest",
+       "Highest",
+       "The highest value in each water year"
+      ],
+      [
+       "median",
+       "Median",
+       "The middle value in each water year"
+      ],
+      [
+       "last",
+       "Last",
+       "The last value in each water year (late September)"
+      ]
+     ],
+     "stat_default": {
+      "discharge": "mean",
+      "discharge_flag": "mean",
+      "level": "mean"
+     },
+     "min_count": {
+      "year": 330
+     },
+     "skip_variables_matching": "_flag$",
+     "lay": "{variable}",
+     "label": "Add {variable} as a layer",
+     "why": "{variable} ({units}) for each water year, October to September, named by the spring it ends in ({a} to {b}), one voice per station. A year the record only partly covers takes the statistic of the values it has; a sum needs most of them.",
+     "none": "No station has {variable} between {a} and {b}."
     }
    ]
   },
@@ -529,6 +671,148 @@
      "label": "Add {variable} as a layer",
      "why": "{variable} ({units}) for {a} to {b}, the take's year, one voice per station.",
      "none": "No station has {variable} in this take's year ({a} to {b})."
+    },
+    {
+     "when": {
+      "clock": "time_series",
+      "bucket": true
+     },
+     "action": "add_shaper",
+     "shaper": {
+      "kind": "time_series",
+      "source": "okanagan",
+      "time_variable": "time",
+      "derive": []
+     },
+     "clock_keys": [
+      "bucket",
+      "from",
+      "to",
+      "utc_offset_minutes"
+     ],
+     "pick": {
+      "fields": "fields",
+      "stations": "sites",
+      "stat": true
+     },
+     "stats": [
+      [
+       "mean",
+       "Mean",
+       "The mean of each step's values"
+      ],
+      [
+       "sum",
+       "Sum",
+       "The total over each step; a step with too few values is a rest"
+      ],
+      [
+       "lowest",
+       "Lowest",
+       "The lowest value in each step"
+      ],
+      [
+       "highest",
+       "Highest",
+       "The highest value in each step"
+      ],
+      [
+       "median",
+       "Median",
+       "The middle value in each step"
+      ],
+      [
+       "last",
+       "Last",
+       "The last value in each step"
+      ]
+     ],
+     "stat_default": {
+      "discharge": "mean",
+      "discharge_flag": "mean",
+      "level": "mean"
+     },
+     "min_count": {
+      "day": 1,
+      "week": 6,
+      "month": 28,
+      "year": 330
+     },
+     "skip_variables_matching": "_flag$",
+     "lay": "{variable}",
+     "label": "Add {variable} as a layer",
+     "why": "{variable} ({units}) for {a} to {b}, read over the take's steps, one voice per station. A step the record only partly covers takes the statistic of the values it has; a sum needs most of them.",
+     "none": "No station has {variable} between {a} and {b}."
+    },
+    {
+     "when": {
+      "clock": "snow_course"
+     },
+     "action": "add_shaper",
+     "shaper": {
+      "kind": "time_series",
+      "source": "okanagan",
+      "time_variable": "time",
+      "bucket": {
+       "by": "year",
+       "year_start_month": 10
+      },
+      "derive": []
+     },
+     "span_keys": [
+      "from",
+      "to"
+     ],
+     "pick": {
+      "fields": "fields",
+      "stations": "sites",
+      "stat": true
+     },
+     "stats": [
+      [
+       "mean",
+       "Mean",
+       "The mean over each water year"
+      ],
+      [
+       "sum",
+       "Sum",
+       "The total over each water year; a year with too few values is a rest"
+      ],
+      [
+       "lowest",
+       "Lowest",
+       "The lowest value in each water year"
+      ],
+      [
+       "highest",
+       "Highest",
+       "The highest value in each water year"
+      ],
+      [
+       "median",
+       "Median",
+       "The middle value in each water year"
+      ],
+      [
+       "last",
+       "Last",
+       "The last value in each water year (late September)"
+      ]
+     ],
+     "stat_default": {
+      "discharge": "mean",
+      "discharge_flag": "mean",
+      "level": "mean"
+     },
+     "min_count": {
+      "year": 330
+     },
+     "skip_variables_matching": "_flag$",
+     "lay": "{variable}",
+     "label": "Add {variable} as a layer",
+     "why": "{variable} ({units}) for each water year, October to September, named by the spring it ends in ({a} to {b}), one voice per station. A year the record only partly covers takes the statistic of the values it has; a sum needs most of them.",
+     "none": "No station has {variable} between {a} and {b}."
     }
    ]
   },
@@ -645,6 +929,150 @@
      "label": "Add {variable} as a layer",
      "why": "{variable} ({units}) for {a} to {b}, the take's year, one voice per station.",
      "none": "No station has {variable} in this take's year ({a} to {b})."
+    },
+    {
+     "when": {
+      "clock": "time_series",
+      "bucket": true
+     },
+     "action": "add_shaper",
+     "shaper": {
+      "kind": "time_series",
+      "source": "summerland",
+      "time_variable": "time",
+      "derive": []
+     },
+     "clock_keys": [
+      "bucket",
+      "from",
+      "to",
+      "utc_offset_minutes"
+     ],
+     "pick": {
+      "fields": "fields",
+      "stations": "sites",
+      "stat": true
+     },
+     "stats": [
+      [
+       "mean",
+       "Mean",
+       "The mean of each step's values"
+      ],
+      [
+       "sum",
+       "Sum",
+       "The total over each step; a step with too few values is a rest"
+      ],
+      [
+       "lowest",
+       "Lowest",
+       "The lowest value in each step"
+      ],
+      [
+       "highest",
+       "Highest",
+       "The highest value in each step"
+      ],
+      [
+       "median",
+       "Median",
+       "The middle value in each step"
+      ],
+      [
+       "last",
+       "Last",
+       "The last value in each step"
+      ]
+     ],
+     "stat_default": {
+      "tmean": "mean",
+      "tmin": "lowest",
+      "tmax": "highest",
+      "precip": "sum"
+     },
+     "min_count": {
+      "day": 1,
+      "week": 6,
+      "month": 28,
+      "year": 330
+     },
+     "skip_variables_matching": "_flag$",
+     "lay": "{variable}",
+     "label": "Add {variable} as a layer",
+     "why": "{variable} ({units}) for {a} to {b}, read over the take's steps, one voice per station. A step the record only partly covers takes the statistic of the values it has; a sum needs most of them.",
+     "none": "No station has {variable} between {a} and {b}."
+    },
+    {
+     "when": {
+      "clock": "snow_course"
+     },
+     "action": "add_shaper",
+     "shaper": {
+      "kind": "time_series",
+      "source": "summerland",
+      "time_variable": "time",
+      "bucket": {
+       "by": "year",
+       "year_start_month": 10
+      },
+      "derive": []
+     },
+     "span_keys": [
+      "from",
+      "to"
+     ],
+     "pick": {
+      "fields": "fields",
+      "stations": "sites",
+      "stat": true
+     },
+     "stats": [
+      [
+       "mean",
+       "Mean",
+       "The mean over each water year"
+      ],
+      [
+       "sum",
+       "Sum",
+       "The total over each water year; a year with too few values is a rest"
+      ],
+      [
+       "lowest",
+       "Lowest",
+       "The lowest value in each water year"
+      ],
+      [
+       "highest",
+       "Highest",
+       "The highest value in each water year"
+      ],
+      [
+       "median",
+       "Median",
+       "The middle value in each water year"
+      ],
+      [
+       "last",
+       "Last",
+       "The last value in each water year (late September)"
+      ]
+     ],
+     "stat_default": {
+      "tmean": "mean",
+      "tmin": "lowest",
+      "tmax": "highest",
+      "precip": "sum"
+     },
+     "min_count": {
+      "year": 330
+     },
+     "skip_variables_matching": "_flag$",
+     "lay": "{variable}",
+     "label": "Add {variable} as a layer",
+     "why": "{variable} ({units}) for each water year, October to September, named by the spring it ends in ({a} to {b}), one voice per station. A year the record only partly covers takes the statistic of the values it has; a sum needs most of them.",
+     "none": "No station has {variable} between {a} and {b}."
     }
    ]
   },
@@ -731,6 +1159,144 @@
      "label": "Add {variable} as a layer",
      "why": "{variable} ({units}) for {a} to {b}, the take's year, one voice per station.",
      "none": "No station has {variable} in this take's year ({a} to {b})."
+    },
+    {
+     "when": {
+      "clock": "time_series",
+      "bucket": true
+     },
+     "action": "add_shaper",
+     "shaper": {
+      "kind": "time_series",
+      "source": "daylight",
+      "time_variable": "time",
+      "derive": []
+     },
+     "clock_keys": [
+      "bucket",
+      "from",
+      "to",
+      "utc_offset_minutes"
+     ],
+     "pick": {
+      "fields": "fields",
+      "stations": "sites",
+      "stat": true
+     },
+     "stats": [
+      [
+       "mean",
+       "Mean",
+       "The mean of each step's values"
+      ],
+      [
+       "sum",
+       "Sum",
+       "The total over each step; a step with too few values is a rest"
+      ],
+      [
+       "lowest",
+       "Lowest",
+       "The lowest value in each step"
+      ],
+      [
+       "highest",
+       "Highest",
+       "The highest value in each step"
+      ],
+      [
+       "median",
+       "Median",
+       "The middle value in each step"
+      ],
+      [
+       "last",
+       "Last",
+       "The last value in each step"
+      ]
+     ],
+     "stat_default": {
+      "daylength": "mean"
+     },
+     "min_count": {
+      "day": 1,
+      "week": 6,
+      "month": 28,
+      "year": 330
+     },
+     "skip_variables_matching": "_flag$",
+     "lay": "{variable}",
+     "label": "Add {variable} as a layer",
+     "why": "{variable} ({units}) for {a} to {b}, read over the take's steps, one voice per station. A step the record only partly covers takes the statistic of the values it has; a sum needs most of them.",
+     "none": "No station has {variable} between {a} and {b}."
+    },
+    {
+     "when": {
+      "clock": "snow_course"
+     },
+     "action": "add_shaper",
+     "shaper": {
+      "kind": "time_series",
+      "source": "daylight",
+      "time_variable": "time",
+      "bucket": {
+       "by": "year",
+       "year_start_month": 10
+      },
+      "derive": []
+     },
+     "span_keys": [
+      "from",
+      "to"
+     ],
+     "pick": {
+      "fields": "fields",
+      "stations": "sites",
+      "stat": true
+     },
+     "stats": [
+      [
+       "mean",
+       "Mean",
+       "The mean over each water year"
+      ],
+      [
+       "sum",
+       "Sum",
+       "The total over each water year; a year with too few values is a rest"
+      ],
+      [
+       "lowest",
+       "Lowest",
+       "The lowest value in each water year"
+      ],
+      [
+       "highest",
+       "Highest",
+       "The highest value in each water year"
+      ],
+      [
+       "median",
+       "Median",
+       "The middle value in each water year"
+      ],
+      [
+       "last",
+       "Last",
+       "The last value in each water year (late September)"
+      ]
+     ],
+     "stat_default": {
+      "daylength": "mean"
+     },
+     "min_count": {
+      "year": 330
+     },
+     "skip_variables_matching": "_flag$",
+     "lay": "{variable}",
+     "label": "Add {variable} as a layer",
+     "why": "{variable} ({units}) for each water year, October to September, named by the spring it ends in ({a} to {b}), one voice per station. A year the record only partly covers takes the statistic of the values it has; a sum needs most of them.",
+     "none": "No station has {variable} between {a} and {b}."
     }
    ]
   },
@@ -897,6 +1463,146 @@
      "label": "Add {variable} as a layer",
      "why": "{variable} ({units}) for {a} to {b}, the take's year, one voice per station.",
      "none": "No station has {variable} in this take's year ({a} to {b})."
+    },
+    {
+     "when": {
+      "clock": "time_series",
+      "bucket": true
+     },
+     "action": "add_shaper",
+     "shaper": {
+      "kind": "time_series",
+      "source": "okanagan_pillows",
+      "time_variable": "time",
+      "derive": []
+     },
+     "clock_keys": [
+      "bucket",
+      "from",
+      "to",
+      "utc_offset_minutes"
+     ],
+     "pick": {
+      "fields": "fields",
+      "stations": "sites",
+      "stat": true
+     },
+     "stats": [
+      [
+       "mean",
+       "Mean",
+       "The mean of each step's values"
+      ],
+      [
+       "sum",
+       "Sum",
+       "The total over each step; a step with too few values is a rest"
+      ],
+      [
+       "lowest",
+       "Lowest",
+       "The lowest value in each step"
+      ],
+      [
+       "highest",
+       "Highest",
+       "The highest value in each step"
+      ],
+      [
+       "median",
+       "Median",
+       "The middle value in each step"
+      ],
+      [
+       "last",
+       "Last",
+       "The last value in each step"
+      ]
+     ],
+     "stat_default": {
+      "swe": "mean",
+      "swe_flag": "mean"
+     },
+     "min_count": {
+      "day": 1,
+      "week": 6,
+      "month": 28,
+      "year": 330
+     },
+     "skip_variables_matching": "_flag$",
+     "lay": "{variable}",
+     "label": "Add {variable} as a layer",
+     "why": "{variable} ({units}) for {a} to {b}, read over the take's steps, one voice per station. A step the record only partly covers takes the statistic of the values it has; a sum needs most of them.",
+     "none": "No station has {variable} between {a} and {b}."
+    },
+    {
+     "when": {
+      "clock": "snow_course"
+     },
+     "action": "add_shaper",
+     "shaper": {
+      "kind": "time_series",
+      "source": "okanagan_pillows",
+      "time_variable": "time",
+      "bucket": {
+       "by": "year",
+       "year_start_month": 10
+      },
+      "derive": []
+     },
+     "span_keys": [
+      "from",
+      "to"
+     ],
+     "pick": {
+      "fields": "fields",
+      "stations": "sites",
+      "stat": true
+     },
+     "stats": [
+      [
+       "mean",
+       "Mean",
+       "The mean over each water year"
+      ],
+      [
+       "sum",
+       "Sum",
+       "The total over each water year; a year with too few values is a rest"
+      ],
+      [
+       "lowest",
+       "Lowest",
+       "The lowest value in each water year"
+      ],
+      [
+       "highest",
+       "Highest",
+       "The highest value in each water year"
+      ],
+      [
+       "median",
+       "Median",
+       "The middle value in each water year"
+      ],
+      [
+       "last",
+       "Last",
+       "The last value in each water year (late September)"
+      ]
+     ],
+     "stat_default": {
+      "swe": "mean",
+      "swe_flag": "mean"
+     },
+     "min_count": {
+      "year": 330
+     },
+     "skip_variables_matching": "_flag$",
+     "lay": "{variable}",
+     "label": "Add {variable} as a layer",
+     "why": "{variable} ({units}) for each water year, October to September, named by the spring it ends in ({a} to {b}), one voice per station. A year the record only partly covers takes the statistic of the values it has; a sum needs most of them.",
+     "none": "No station has {variable} between {a} and {b}."
     }
    ]
   },
@@ -994,6 +1700,146 @@
      "label": "Add {variable} as a layer",
      "why": "{variable} ({units}) for {a} to {b}, the take's year, one voice per station.",
      "none": "No station has {variable} in this take's year ({a} to {b})."
+    },
+    {
+     "when": {
+      "clock": "time_series",
+      "bucket": true
+     },
+     "action": "add_shaper",
+     "shaper": {
+      "kind": "time_series",
+      "source": "granby_pillow",
+      "time_variable": "time",
+      "derive": []
+     },
+     "clock_keys": [
+      "bucket",
+      "from",
+      "to",
+      "utc_offset_minutes"
+     ],
+     "pick": {
+      "fields": "fields",
+      "stations": "sites",
+      "stat": true
+     },
+     "stats": [
+      [
+       "mean",
+       "Mean",
+       "The mean of each step's values"
+      ],
+      [
+       "sum",
+       "Sum",
+       "The total over each step; a step with too few values is a rest"
+      ],
+      [
+       "lowest",
+       "Lowest",
+       "The lowest value in each step"
+      ],
+      [
+       "highest",
+       "Highest",
+       "The highest value in each step"
+      ],
+      [
+       "median",
+       "Median",
+       "The middle value in each step"
+      ],
+      [
+       "last",
+       "Last",
+       "The last value in each step"
+      ]
+     ],
+     "stat_default": {
+      "swe": "mean",
+      "swe_flag": "mean"
+     },
+     "min_count": {
+      "day": 1,
+      "week": 6,
+      "month": 28,
+      "year": 330
+     },
+     "skip_variables_matching": "_flag$",
+     "lay": "{variable}",
+     "label": "Add {variable} as a layer",
+     "why": "{variable} ({units}) for {a} to {b}, read over the take's steps, one voice per station. A step the record only partly covers takes the statistic of the values it has; a sum needs most of them.",
+     "none": "No station has {variable} between {a} and {b}."
+    },
+    {
+     "when": {
+      "clock": "snow_course"
+     },
+     "action": "add_shaper",
+     "shaper": {
+      "kind": "time_series",
+      "source": "granby_pillow",
+      "time_variable": "time",
+      "bucket": {
+       "by": "year",
+       "year_start_month": 10
+      },
+      "derive": []
+     },
+     "span_keys": [
+      "from",
+      "to"
+     ],
+     "pick": {
+      "fields": "fields",
+      "stations": "sites",
+      "stat": true
+     },
+     "stats": [
+      [
+       "mean",
+       "Mean",
+       "The mean over each water year"
+      ],
+      [
+       "sum",
+       "Sum",
+       "The total over each water year; a year with too few values is a rest"
+      ],
+      [
+       "lowest",
+       "Lowest",
+       "The lowest value in each water year"
+      ],
+      [
+       "highest",
+       "Highest",
+       "The highest value in each water year"
+      ],
+      [
+       "median",
+       "Median",
+       "The middle value in each water year"
+      ],
+      [
+       "last",
+       "Last",
+       "The last value in each water year (late September)"
+      ]
+     ],
+     "stat_default": {
+      "swe": "mean",
+      "swe_flag": "mean"
+     },
+     "min_count": {
+      "year": 330
+     },
+     "skip_variables_matching": "_flag$",
+     "lay": "{variable}",
+     "label": "Add {variable} as a layer",
+     "why": "{variable} ({units}) for each water year, October to September, named by the spring it ends in ({a} to {b}), one voice per station. A year the record only partly covers takes the statistic of the values it has; a sum needs most of them.",
+     "none": "No station has {variable} between {a} and {b}."
     }
    ]
   },
@@ -1145,6 +1991,144 @@
      "label": "Add {variable} as a layer",
      "why": "{variable} ({units}) for {a} to {b}, the take's year, one voice per station.",
      "none": "No station has {variable} in this take's year ({a} to {b})."
+    },
+    {
+     "when": {
+      "clock": "time_series",
+      "bucket": true
+     },
+     "action": "add_shaper",
+     "shaper": {
+      "kind": "time_series",
+      "source": "okanagan_era5land_snow",
+      "time_variable": "time",
+      "derive": []
+     },
+     "clock_keys": [
+      "bucket",
+      "from",
+      "to",
+      "utc_offset_minutes"
+     ],
+     "pick": {
+      "fields": "fields",
+      "stations": "sites",
+      "stat": true
+     },
+     "stats": [
+      [
+       "mean",
+       "Mean",
+       "The mean of each step's values"
+      ],
+      [
+       "sum",
+       "Sum",
+       "The total over each step; a step with too few values is a rest"
+      ],
+      [
+       "lowest",
+       "Lowest",
+       "The lowest value in each step"
+      ],
+      [
+       "highest",
+       "Highest",
+       "The highest value in each step"
+      ],
+      [
+       "median",
+       "Median",
+       "The middle value in each step"
+      ],
+      [
+       "last",
+       "Last",
+       "The last value in each step"
+      ]
+     ],
+     "stat_default": {
+      "snow_depth": "mean"
+     },
+     "min_count": {
+      "day": 1,
+      "week": 6,
+      "month": 28,
+      "year": 330
+     },
+     "skip_variables_matching": "_flag$",
+     "lay": "{variable}",
+     "label": "Add {variable} as a layer",
+     "why": "{variable} ({units}) for {a} to {b}, read over the take's steps, one voice per station. A step the record only partly covers takes the statistic of the values it has; a sum needs most of them.",
+     "none": "No station has {variable} between {a} and {b}."
+    },
+    {
+     "when": {
+      "clock": "snow_course"
+     },
+     "action": "add_shaper",
+     "shaper": {
+      "kind": "time_series",
+      "source": "okanagan_era5land_snow",
+      "time_variable": "time",
+      "bucket": {
+       "by": "year",
+       "year_start_month": 10
+      },
+      "derive": []
+     },
+     "span_keys": [
+      "from",
+      "to"
+     ],
+     "pick": {
+      "fields": "fields",
+      "stations": "sites",
+      "stat": true
+     },
+     "stats": [
+      [
+       "mean",
+       "Mean",
+       "The mean over each water year"
+      ],
+      [
+       "sum",
+       "Sum",
+       "The total over each water year; a year with too few values is a rest"
+      ],
+      [
+       "lowest",
+       "Lowest",
+       "The lowest value in each water year"
+      ],
+      [
+       "highest",
+       "Highest",
+       "The highest value in each water year"
+      ],
+      [
+       "median",
+       "Median",
+       "The middle value in each water year"
+      ],
+      [
+       "last",
+       "Last",
+       "The last value in each water year (late September)"
+      ]
+     ],
+     "stat_default": {
+      "snow_depth": "mean"
+     },
+     "min_count": {
+      "year": 330
+     },
+     "skip_variables_matching": "_flag$",
+     "lay": "{variable}",
+     "label": "Add {variable} as a layer",
+     "why": "{variable} ({units}) for each water year, October to September, named by the spring it ends in ({a} to {b}), one voice per station. A year the record only partly covers takes the statistic of the values it has; a sum needs most of them.",
+     "none": "No station has {variable} between {a} and {b}."
     }
    ]
   },
@@ -1232,6 +2216,144 @@
      "label": "Add {variable} as a layer",
      "why": "{variable} ({units}) for {a} to {b}, the take's year, one voice per station.",
      "none": "No station has {variable} in this take's year ({a} to {b})."
+    },
+    {
+     "when": {
+      "clock": "time_series",
+      "bucket": true
+     },
+     "action": "add_shaper",
+     "shaper": {
+      "kind": "time_series",
+      "source": "granby_era5land_snow",
+      "time_variable": "time",
+      "derive": []
+     },
+     "clock_keys": [
+      "bucket",
+      "from",
+      "to",
+      "utc_offset_minutes"
+     ],
+     "pick": {
+      "fields": "fields",
+      "stations": "sites",
+      "stat": true
+     },
+     "stats": [
+      [
+       "mean",
+       "Mean",
+       "The mean of each step's values"
+      ],
+      [
+       "sum",
+       "Sum",
+       "The total over each step; a step with too few values is a rest"
+      ],
+      [
+       "lowest",
+       "Lowest",
+       "The lowest value in each step"
+      ],
+      [
+       "highest",
+       "Highest",
+       "The highest value in each step"
+      ],
+      [
+       "median",
+       "Median",
+       "The middle value in each step"
+      ],
+      [
+       "last",
+       "Last",
+       "The last value in each step"
+      ]
+     ],
+     "stat_default": {
+      "snow_depth": "mean"
+     },
+     "min_count": {
+      "day": 1,
+      "week": 6,
+      "month": 28,
+      "year": 330
+     },
+     "skip_variables_matching": "_flag$",
+     "lay": "{variable}",
+     "label": "Add {variable} as a layer",
+     "why": "{variable} ({units}) for {a} to {b}, read over the take's steps, one voice per station. A step the record only partly covers takes the statistic of the values it has; a sum needs most of them.",
+     "none": "No station has {variable} between {a} and {b}."
+    },
+    {
+     "when": {
+      "clock": "snow_course"
+     },
+     "action": "add_shaper",
+     "shaper": {
+      "kind": "time_series",
+      "source": "granby_era5land_snow",
+      "time_variable": "time",
+      "bucket": {
+       "by": "year",
+       "year_start_month": 10
+      },
+      "derive": []
+     },
+     "span_keys": [
+      "from",
+      "to"
+     ],
+     "pick": {
+      "fields": "fields",
+      "stations": "sites",
+      "stat": true
+     },
+     "stats": [
+      [
+       "mean",
+       "Mean",
+       "The mean over each water year"
+      ],
+      [
+       "sum",
+       "Sum",
+       "The total over each water year; a year with too few values is a rest"
+      ],
+      [
+       "lowest",
+       "Lowest",
+       "The lowest value in each water year"
+      ],
+      [
+       "highest",
+       "Highest",
+       "The highest value in each water year"
+      ],
+      [
+       "median",
+       "Median",
+       "The middle value in each water year"
+      ],
+      [
+       "last",
+       "Last",
+       "The last value in each water year (late September)"
+      ]
+     ],
+     "stat_default": {
+      "snow_depth": "mean"
+     },
+     "min_count": {
+      "year": 330
+     },
+     "skip_variables_matching": "_flag$",
+     "lay": "{variable}",
+     "label": "Add {variable} as a layer",
+     "why": "{variable} ({units}) for each water year, October to September, named by the spring it ends in ({a} to {b}), one voice per station. A year the record only partly covers takes the statistic of the values it has; a sum needs most of them.",
+     "none": "No station has {variable} between {a} and {b}."
     }
    ]
   },
@@ -1370,6 +2492,144 @@
      "label": "Add {variable} as a layer",
      "why": "{variable} ({units}) for {a} to {b}, the take's year, one voice per station.",
      "none": "No station has {variable} in this take's year ({a} to {b})."
+    },
+    {
+     "when": {
+      "clock": "time_series",
+      "bucket": true
+     },
+     "action": "add_shaper",
+     "shaper": {
+      "kind": "time_series",
+      "source": "okanagan_wells",
+      "time_variable": "time",
+      "derive": []
+     },
+     "clock_keys": [
+      "bucket",
+      "from",
+      "to",
+      "utc_offset_minutes"
+     ],
+     "pick": {
+      "fields": "fields",
+      "stations": "sites",
+      "stat": true
+     },
+     "stats": [
+      [
+       "mean",
+       "Mean",
+       "The mean of each step's values"
+      ],
+      [
+       "sum",
+       "Sum",
+       "The total over each step; a step with too few values is a rest"
+      ],
+      [
+       "lowest",
+       "Lowest",
+       "The lowest value in each step"
+      ],
+      [
+       "highest",
+       "Highest",
+       "The highest value in each step"
+      ],
+      [
+       "median",
+       "Median",
+       "The middle value in each step"
+      ],
+      [
+       "last",
+       "Last",
+       "The last value in each step"
+      ]
+     ],
+     "stat_default": {
+      "depth": "mean"
+     },
+     "min_count": {
+      "day": 1,
+      "week": 6,
+      "month": 28,
+      "year": 330
+     },
+     "skip_variables_matching": "_flag$",
+     "lay": "{variable}",
+     "label": "Add {variable} as a layer",
+     "why": "{variable} ({units}) for {a} to {b}, read over the take's steps, one voice per station. A step the record only partly covers takes the statistic of the values it has; a sum needs most of them.",
+     "none": "No station has {variable} between {a} and {b}."
+    },
+    {
+     "when": {
+      "clock": "snow_course"
+     },
+     "action": "add_shaper",
+     "shaper": {
+      "kind": "time_series",
+      "source": "okanagan_wells",
+      "time_variable": "time",
+      "bucket": {
+       "by": "year",
+       "year_start_month": 10
+      },
+      "derive": []
+     },
+     "span_keys": [
+      "from",
+      "to"
+     ],
+     "pick": {
+      "fields": "fields",
+      "stations": "sites",
+      "stat": true
+     },
+     "stats": [
+      [
+       "mean",
+       "Mean",
+       "The mean over each water year"
+      ],
+      [
+       "sum",
+       "Sum",
+       "The total over each water year; a year with too few values is a rest"
+      ],
+      [
+       "lowest",
+       "Lowest",
+       "The lowest value in each water year"
+      ],
+      [
+       "highest",
+       "Highest",
+       "The highest value in each water year"
+      ],
+      [
+       "median",
+       "Median",
+       "The middle value in each water year"
+      ],
+      [
+       "last",
+       "Last",
+       "The last value in each water year (late September)"
+      ]
+     ],
+     "stat_default": {
+      "depth": "mean"
+     },
+     "min_count": {
+      "year": 330
+     },
+     "skip_variables_matching": "_flag$",
+     "lay": "{variable}",
+     "label": "Add {variable} as a layer",
+     "why": "{variable} ({units}) for each water year, October to September, named by the spring it ends in ({a} to {b}), one voice per station. A year the record only partly covers takes the statistic of the values it has; a sum needs most of them.",
+     "none": "No station has {variable} between {a} and {b}."
     }
    ]
   },
@@ -1457,6 +2717,144 @@
      "label": "Add {variable} as a layer",
      "why": "{variable} ({units}) for {a} to {b}, the take's year, one voice per station.",
      "none": "No station has {variable} in this take's year ({a} to {b})."
+    },
+    {
+     "when": {
+      "clock": "time_series",
+      "bucket": true
+     },
+     "action": "add_shaper",
+     "shaper": {
+      "kind": "time_series",
+      "source": "granby_wells",
+      "time_variable": "time",
+      "derive": []
+     },
+     "clock_keys": [
+      "bucket",
+      "from",
+      "to",
+      "utc_offset_minutes"
+     ],
+     "pick": {
+      "fields": "fields",
+      "stations": "sites",
+      "stat": true
+     },
+     "stats": [
+      [
+       "mean",
+       "Mean",
+       "The mean of each step's values"
+      ],
+      [
+       "sum",
+       "Sum",
+       "The total over each step; a step with too few values is a rest"
+      ],
+      [
+       "lowest",
+       "Lowest",
+       "The lowest value in each step"
+      ],
+      [
+       "highest",
+       "Highest",
+       "The highest value in each step"
+      ],
+      [
+       "median",
+       "Median",
+       "The middle value in each step"
+      ],
+      [
+       "last",
+       "Last",
+       "The last value in each step"
+      ]
+     ],
+     "stat_default": {
+      "depth": "mean"
+     },
+     "min_count": {
+      "day": 1,
+      "week": 6,
+      "month": 28,
+      "year": 330
+     },
+     "skip_variables_matching": "_flag$",
+     "lay": "{variable}",
+     "label": "Add {variable} as a layer",
+     "why": "{variable} ({units}) for {a} to {b}, read over the take's steps, one voice per station. A step the record only partly covers takes the statistic of the values it has; a sum needs most of them.",
+     "none": "No station has {variable} between {a} and {b}."
+    },
+    {
+     "when": {
+      "clock": "snow_course"
+     },
+     "action": "add_shaper",
+     "shaper": {
+      "kind": "time_series",
+      "source": "granby_wells",
+      "time_variable": "time",
+      "bucket": {
+       "by": "year",
+       "year_start_month": 10
+      },
+      "derive": []
+     },
+     "span_keys": [
+      "from",
+      "to"
+     ],
+     "pick": {
+      "fields": "fields",
+      "stations": "sites",
+      "stat": true
+     },
+     "stats": [
+      [
+       "mean",
+       "Mean",
+       "The mean over each water year"
+      ],
+      [
+       "sum",
+       "Sum",
+       "The total over each water year; a year with too few values is a rest"
+      ],
+      [
+       "lowest",
+       "Lowest",
+       "The lowest value in each water year"
+      ],
+      [
+       "highest",
+       "Highest",
+       "The highest value in each water year"
+      ],
+      [
+       "median",
+       "Median",
+       "The middle value in each water year"
+      ],
+      [
+       "last",
+       "Last",
+       "The last value in each water year (late September)"
+      ]
+     ],
+     "stat_default": {
+      "depth": "mean"
+     },
+     "min_count": {
+      "year": 330
+     },
+     "skip_variables_matching": "_flag$",
+     "lay": "{variable}",
+     "label": "Add {variable} as a layer",
+     "why": "{variable} ({units}) for each water year, October to September, named by the spring it ends in ({a} to {b}), one voice per station. A year the record only partly covers takes the statistic of the values it has; a sum needs most of them.",
+     "none": "No station has {variable} between {a} and {b}."
     }
    ]
   },
@@ -1569,6 +2967,144 @@
      "label": "Add {variable} as a layer",
      "why": "{variable} ({units}) for {a} to {b}, the take's year, one voice per station.",
      "none": "No station has {variable} in this take's year ({a} to {b})."
+    },
+    {
+     "when": {
+      "clock": "time_series",
+      "bucket": true
+     },
+     "action": "add_shaper",
+     "shaper": {
+      "kind": "time_series",
+      "source": "okanagan_gpp",
+      "time_variable": "time",
+      "derive": []
+     },
+     "clock_keys": [
+      "bucket",
+      "from",
+      "to",
+      "utc_offset_minutes"
+     ],
+     "pick": {
+      "fields": "fields",
+      "stations": "sites",
+      "stat": true
+     },
+     "stats": [
+      [
+       "mean",
+       "Mean",
+       "The mean of each step's values"
+      ],
+      [
+       "sum",
+       "Sum",
+       "The total over each step; a step with too few values is a rest"
+      ],
+      [
+       "lowest",
+       "Lowest",
+       "The lowest value in each step"
+      ],
+      [
+       "highest",
+       "Highest",
+       "The highest value in each step"
+      ],
+      [
+       "median",
+       "Median",
+       "The middle value in each step"
+      ],
+      [
+       "last",
+       "Last",
+       "The last value in each step"
+      ]
+     ],
+     "stat_default": {
+      "gpp": "mean"
+     },
+     "min_count": {
+      "day": 1,
+      "week": 6,
+      "month": 28,
+      "year": 330
+     },
+     "skip_variables_matching": "_flag$",
+     "lay": "{variable}",
+     "label": "Add {variable} as a layer",
+     "why": "{variable} ({units}) for {a} to {b}, read over the take's steps, one voice per station. A step the record only partly covers takes the statistic of the values it has; a sum needs most of them.",
+     "none": "No station has {variable} between {a} and {b}."
+    },
+    {
+     "when": {
+      "clock": "snow_course"
+     },
+     "action": "add_shaper",
+     "shaper": {
+      "kind": "time_series",
+      "source": "okanagan_gpp",
+      "time_variable": "time",
+      "bucket": {
+       "by": "year",
+       "year_start_month": 10
+      },
+      "derive": []
+     },
+     "span_keys": [
+      "from",
+      "to"
+     ],
+     "pick": {
+      "fields": "fields",
+      "stations": "sites",
+      "stat": true
+     },
+     "stats": [
+      [
+       "mean",
+       "Mean",
+       "The mean over each water year"
+      ],
+      [
+       "sum",
+       "Sum",
+       "The total over each water year; a year with too few values is a rest"
+      ],
+      [
+       "lowest",
+       "Lowest",
+       "The lowest value in each water year"
+      ],
+      [
+       "highest",
+       "Highest",
+       "The highest value in each water year"
+      ],
+      [
+       "median",
+       "Median",
+       "The middle value in each water year"
+      ],
+      [
+       "last",
+       "Last",
+       "The last value in each water year (late September)"
+      ]
+     ],
+     "stat_default": {
+      "gpp": "mean"
+     },
+     "min_count": {
+      "year": 330
+     },
+     "skip_variables_matching": "_flag$",
+     "lay": "{variable}",
+     "label": "Add {variable} as a layer",
+     "why": "{variable} ({units}) for each water year, October to September, named by the spring it ends in ({a} to {b}), one voice per station. A year the record only partly covers takes the statistic of the values it has; a sum needs most of them.",
+     "none": "No station has {variable} between {a} and {b}."
     }
    ]
   },
@@ -1656,6 +3192,144 @@
      "label": "Add {variable} as a layer",
      "why": "{variable} ({units}) for {a} to {b}, the take's year, one voice per station.",
      "none": "No station has {variable} in this take's year ({a} to {b})."
+    },
+    {
+     "when": {
+      "clock": "time_series",
+      "bucket": true
+     },
+     "action": "add_shaper",
+     "shaper": {
+      "kind": "time_series",
+      "source": "granby_gpp",
+      "time_variable": "time",
+      "derive": []
+     },
+     "clock_keys": [
+      "bucket",
+      "from",
+      "to",
+      "utc_offset_minutes"
+     ],
+     "pick": {
+      "fields": "fields",
+      "stations": "sites",
+      "stat": true
+     },
+     "stats": [
+      [
+       "mean",
+       "Mean",
+       "The mean of each step's values"
+      ],
+      [
+       "sum",
+       "Sum",
+       "The total over each step; a step with too few values is a rest"
+      ],
+      [
+       "lowest",
+       "Lowest",
+       "The lowest value in each step"
+      ],
+      [
+       "highest",
+       "Highest",
+       "The highest value in each step"
+      ],
+      [
+       "median",
+       "Median",
+       "The middle value in each step"
+      ],
+      [
+       "last",
+       "Last",
+       "The last value in each step"
+      ]
+     ],
+     "stat_default": {
+      "gpp": "mean"
+     },
+     "min_count": {
+      "day": 1,
+      "week": 6,
+      "month": 28,
+      "year": 330
+     },
+     "skip_variables_matching": "_flag$",
+     "lay": "{variable}",
+     "label": "Add {variable} as a layer",
+     "why": "{variable} ({units}) for {a} to {b}, read over the take's steps, one voice per station. A step the record only partly covers takes the statistic of the values it has; a sum needs most of them.",
+     "none": "No station has {variable} between {a} and {b}."
+    },
+    {
+     "when": {
+      "clock": "snow_course"
+     },
+     "action": "add_shaper",
+     "shaper": {
+      "kind": "time_series",
+      "source": "granby_gpp",
+      "time_variable": "time",
+      "bucket": {
+       "by": "year",
+       "year_start_month": 10
+      },
+      "derive": []
+     },
+     "span_keys": [
+      "from",
+      "to"
+     ],
+     "pick": {
+      "fields": "fields",
+      "stations": "sites",
+      "stat": true
+     },
+     "stats": [
+      [
+       "mean",
+       "Mean",
+       "The mean over each water year"
+      ],
+      [
+       "sum",
+       "Sum",
+       "The total over each water year; a year with too few values is a rest"
+      ],
+      [
+       "lowest",
+       "Lowest",
+       "The lowest value in each water year"
+      ],
+      [
+       "highest",
+       "Highest",
+       "The highest value in each water year"
+      ],
+      [
+       "median",
+       "Median",
+       "The middle value in each water year"
+      ],
+      [
+       "last",
+       "Last",
+       "The last value in each water year (late September)"
+      ]
+     ],
+     "stat_default": {
+      "gpp": "mean"
+     },
+     "min_count": {
+      "year": 330
+     },
+     "skip_variables_matching": "_flag$",
+     "lay": "{variable}",
+     "label": "Add {variable} as a layer",
+     "why": "{variable} ({units}) for each water year, October to September, named by the spring it ends in ({a} to {b}), one voice per station. A year the record only partly covers takes the statistic of the values it has; a sum needs most of them.",
+     "none": "No station has {variable} between {a} and {b}."
     }
    ]
   },
@@ -1920,6 +3594,154 @@
      "label": "Add {variable} as a layer",
      "why": "{variable} ({units}) for {a} to {b}, the take's year, one voice per station.",
      "none": "No station has {variable} in this take's year ({a} to {b})."
+    },
+    {
+     "when": {
+      "clock": "time_series",
+      "bucket": true
+     },
+     "action": "add_shaper",
+     "shaper": {
+      "kind": "time_series",
+      "source": "superior",
+      "time_variable": "time",
+      "derive": []
+     },
+     "clock_keys": [
+      "bucket",
+      "from",
+      "to",
+      "utc_offset_minutes"
+     ],
+     "pick": {
+      "fields": "fields",
+      "stations": "sites",
+      "stat": true
+     },
+     "stats": [
+      [
+       "mean",
+       "Mean",
+       "The mean of each step's values"
+      ],
+      [
+       "sum",
+       "Sum",
+       "The total over each step; a step with too few values is a rest"
+      ],
+      [
+       "lowest",
+       "Lowest",
+       "The lowest value in each step"
+      ],
+      [
+       "highest",
+       "Highest",
+       "The highest value in each step"
+      ],
+      [
+       "median",
+       "Median",
+       "The middle value in each step"
+      ],
+      [
+       "last",
+       "Last",
+       "The last value in each step"
+      ]
+     ],
+     "stat_default": {
+      "ice": "mean",
+      "sst": "mean",
+      "tmean": "mean",
+      "wind": "highest",
+      "snow": "sum",
+      "ice_median": "mean"
+     },
+     "min_count": {
+      "day": 1,
+      "week": 6,
+      "month": 28,
+      "year": 330
+     },
+     "skip_variables_matching": "_flag$",
+     "lay": "{variable}",
+     "label": "Add {variable} as a layer",
+     "why": "{variable} ({units}) for {a} to {b}, read over the take's steps, one voice per station. A step the record only partly covers takes the statistic of the values it has; a sum needs most of them.",
+     "none": "No station has {variable} between {a} and {b}."
+    },
+    {
+     "when": {
+      "clock": "snow_course"
+     },
+     "action": "add_shaper",
+     "shaper": {
+      "kind": "time_series",
+      "source": "superior",
+      "time_variable": "time",
+      "bucket": {
+       "by": "year",
+       "year_start_month": 10
+      },
+      "derive": []
+     },
+     "span_keys": [
+      "from",
+      "to"
+     ],
+     "pick": {
+      "fields": "fields",
+      "stations": "sites",
+      "stat": true
+     },
+     "stats": [
+      [
+       "mean",
+       "Mean",
+       "The mean over each water year"
+      ],
+      [
+       "sum",
+       "Sum",
+       "The total over each water year; a year with too few values is a rest"
+      ],
+      [
+       "lowest",
+       "Lowest",
+       "The lowest value in each water year"
+      ],
+      [
+       "highest",
+       "Highest",
+       "The highest value in each water year"
+      ],
+      [
+       "median",
+       "Median",
+       "The middle value in each water year"
+      ],
+      [
+       "last",
+       "Last",
+       "The last value in each water year (late September)"
+      ]
+     ],
+     "stat_default": {
+      "ice": "mean",
+      "sst": "mean",
+      "tmean": "mean",
+      "wind": "highest",
+      "snow": "sum",
+      "ice_median": "mean"
+     },
+     "min_count": {
+      "year": 330
+     },
+     "skip_variables_matching": "_flag$",
+     "lay": "{variable}",
+     "label": "Add {variable} as a layer",
+     "why": "{variable} ({units}) for each water year, October to September, named by the spring it ends in ({a} to {b}), one voice per station. A year the record only partly covers takes the statistic of the values it has; a sum needs most of them.",
+     "none": "No station has {variable} between {a} and {b}."
     }
    ]
   },
@@ -1979,9 +3801,183 @@
    ],
    "weave": [
     {
-     "when": {},
-     "action": "none",
-     "why": "No way yet to weave this source into a take."
+     "when": {
+      "clock": "daily_series"
+     },
+     "action": "add_shaper",
+     "shaper": {
+      "kind": "daily_series",
+      "source": "midway_river",
+      "time_variable": "time",
+      "min_valid": null,
+      "derive": []
+     },
+     "clock_keys": [
+      "year",
+      "start_month"
+     ],
+     "pick": {
+      "variable": "variable",
+      "stations": "gauges",
+      "usual": "usual"
+     },
+     "usual": [
+      [
+       "record_day",
+       "Usual: same day over the record",
+       "The median of each calendar day over the record's complete years"
+      ],
+      [
+       "year",
+       "Usual: this year's median",
+       "The median over the take's year"
+      ]
+     ],
+     "skip_variables_matching": "_flag$",
+     "lay": "value",
+     "label": "Add {variable} as a layer",
+     "why": "{variable} ({units}) for {a} to {b}, the take's year, one voice per station.",
+     "none": "No station has {variable} in this take's year ({a} to {b})."
+    },
+    {
+     "when": {
+      "clock": "time_series",
+      "bucket": true
+     },
+     "action": "add_shaper",
+     "shaper": {
+      "kind": "time_series",
+      "source": "midway_river",
+      "time_variable": "time",
+      "derive": []
+     },
+     "clock_keys": [
+      "bucket",
+      "from",
+      "to",
+      "utc_offset_minutes"
+     ],
+     "pick": {
+      "fields": "fields",
+      "stations": "sites",
+      "stat": true
+     },
+     "stats": [
+      [
+       "mean",
+       "Mean",
+       "The mean of each step's values"
+      ],
+      [
+       "sum",
+       "Sum",
+       "The total over each step; a step with too few values is a rest"
+      ],
+      [
+       "lowest",
+       "Lowest",
+       "The lowest value in each step"
+      ],
+      [
+       "highest",
+       "Highest",
+       "The highest value in each step"
+      ],
+      [
+       "median",
+       "Median",
+       "The middle value in each step"
+      ],
+      [
+       "last",
+       "Last",
+       "The last value in each step"
+      ]
+     ],
+     "stat_default": {
+      "flow": "mean",
+      "flow_flag": "mean"
+     },
+     "min_count": {
+      "day": 1,
+      "week": 6,
+      "month": 28,
+      "year": 330
+     },
+     "skip_variables_matching": "_flag$",
+     "lay": "{variable}",
+     "label": "Add {variable} as a layer",
+     "why": "{variable} ({units}) for {a} to {b}, read over the take's steps, one voice per station. A step the record only partly covers takes the statistic of the values it has; a sum needs most of them.",
+     "none": "No station has {variable} between {a} and {b}."
+    },
+    {
+     "when": {
+      "clock": "snow_course"
+     },
+     "action": "add_shaper",
+     "shaper": {
+      "kind": "time_series",
+      "source": "midway_river",
+      "time_variable": "time",
+      "bucket": {
+       "by": "year",
+       "year_start_month": 10
+      },
+      "derive": []
+     },
+     "span_keys": [
+      "from",
+      "to"
+     ],
+     "pick": {
+      "fields": "fields",
+      "stations": "sites",
+      "stat": true
+     },
+     "stats": [
+      [
+       "mean",
+       "Mean",
+       "The mean over each water year"
+      ],
+      [
+       "sum",
+       "Sum",
+       "The total over each water year; a year with too few values is a rest"
+      ],
+      [
+       "lowest",
+       "Lowest",
+       "The lowest value in each water year"
+      ],
+      [
+       "highest",
+       "Highest",
+       "The highest value in each water year"
+      ],
+      [
+       "median",
+       "Median",
+       "The middle value in each water year"
+      ],
+      [
+       "last",
+       "Last",
+       "The last value in each water year (late September)"
+      ]
+     ],
+     "stat_default": {
+      "flow": "mean",
+      "flow_flag": "mean"
+     },
+     "min_count": {
+      "year": 330
+     },
+     "skip_variables_matching": "_flag$",
+     "lay": "{variable}",
+     "label": "Add {variable} as a layer",
+     "why": "{variable} ({units}) for each water year, October to September, named by the spring it ends in ({a} to {b}), one voice per station. A year the record only partly covers takes the statistic of the values it has; a sum needs most of them.",
+     "none": "No station has {variable} between {a} and {b}."
     }
    ]
   },
@@ -2101,9 +4097,195 @@
    ],
    "weave": [
     {
-     "when": {},
-     "action": "none",
-     "why": "No way yet to weave this source into a take."
+     "when": {
+      "clock": "daily_series"
+     },
+     "action": "add_shaper",
+     "shaper": {
+      "kind": "daily_series",
+      "source": "midway_weather",
+      "time_variable": "time",
+      "min_valid": null,
+      "derive": []
+     },
+     "clock_keys": [
+      "year",
+      "start_month"
+     ],
+     "pick": {
+      "variable": "variable",
+      "stations": "gauges",
+      "usual": "usual"
+     },
+     "usual": [
+      [
+       "record_day",
+       "Usual: same day over the record",
+       "The median of each calendar day over the record's complete years"
+      ],
+      [
+       "year",
+       "Usual: this year's median",
+       "The median over the take's year"
+      ]
+     ],
+     "skip_variables_matching": "_flag$",
+     "lay": "value",
+     "label": "Add {variable} as a layer",
+     "why": "{variable} ({units}) for {a} to {b}, the take's year, one voice per station.",
+     "none": "No station has {variable} in this take's year ({a} to {b})."
+    },
+    {
+     "when": {
+      "clock": "time_series",
+      "bucket": true
+     },
+     "action": "add_shaper",
+     "shaper": {
+      "kind": "time_series",
+      "source": "midway_weather",
+      "time_variable": "time",
+      "derive": []
+     },
+     "clock_keys": [
+      "bucket",
+      "from",
+      "to",
+      "utc_offset_minutes"
+     ],
+     "pick": {
+      "fields": "fields",
+      "stations": "sites",
+      "stat": true
+     },
+     "stats": [
+      [
+       "mean",
+       "Mean",
+       "The mean of each step's values"
+      ],
+      [
+       "sum",
+       "Sum",
+       "The total over each step; a step with too few values is a rest"
+      ],
+      [
+       "lowest",
+       "Lowest",
+       "The lowest value in each step"
+      ],
+      [
+       "highest",
+       "Highest",
+       "The highest value in each step"
+      ],
+      [
+       "median",
+       "Median",
+       "The middle value in each step"
+      ],
+      [
+       "last",
+       "Last",
+       "The last value in each step"
+      ]
+     ],
+     "stat_default": {
+      "rain": "sum",
+      "rain_flag": "mean",
+      "snow": "sum",
+      "snow_flag": "mean",
+      "snow_depth": "mean",
+      "tmean": "mean",
+      "tmin": "lowest",
+      "tmax": "highest"
+     },
+     "min_count": {
+      "day": 1,
+      "week": 6,
+      "month": 28,
+      "year": 330
+     },
+     "skip_variables_matching": "_flag$",
+     "lay": "{variable}",
+     "label": "Add {variable} as a layer",
+     "why": "{variable} ({units}) for {a} to {b}, read over the take's steps, one voice per station. A step the record only partly covers takes the statistic of the values it has; a sum needs most of them.",
+     "none": "No station has {variable} between {a} and {b}."
+    },
+    {
+     "when": {
+      "clock": "snow_course"
+     },
+     "action": "add_shaper",
+     "shaper": {
+      "kind": "time_series",
+      "source": "midway_weather",
+      "time_variable": "time",
+      "bucket": {
+       "by": "year",
+       "year_start_month": 10
+      },
+      "derive": []
+     },
+     "span_keys": [
+      "from",
+      "to"
+     ],
+     "pick": {
+      "fields": "fields",
+      "stations": "sites",
+      "stat": true
+     },
+     "stats": [
+      [
+       "mean",
+       "Mean",
+       "The mean over each water year"
+      ],
+      [
+       "sum",
+       "Sum",
+       "The total over each water year; a year with too few values is a rest"
+      ],
+      [
+       "lowest",
+       "Lowest",
+       "The lowest value in each water year"
+      ],
+      [
+       "highest",
+       "Highest",
+       "The highest value in each water year"
+      ],
+      [
+       "median",
+       "Median",
+       "The middle value in each water year"
+      ],
+      [
+       "last",
+       "Last",
+       "The last value in each water year (late September)"
+      ]
+     ],
+     "stat_default": {
+      "rain": "sum",
+      "rain_flag": "mean",
+      "snow": "sum",
+      "snow_flag": "mean",
+      "snow_depth": "mean",
+      "tmean": "mean",
+      "tmin": "lowest",
+      "tmax": "highest"
+     },
+     "min_count": {
+      "year": 330
+     },
+     "skip_variables_matching": "_flag$",
+     "lay": "{variable}",
+     "label": "Add {variable} as a layer",
+     "why": "{variable} ({units}) for each water year, October to September, named by the spring it ends in ({a} to {b}), one voice per station. A year the record only partly covers takes the statistic of the values it has; a sum needs most of them.",
+     "none": "No station has {variable} between {a} and {b}."
     }
    ]
   },
@@ -2163,9 +4345,183 @@
    ],
    "weave": [
     {
-     "when": {},
-     "action": "none",
-     "why": "No way yet to weave this source into a take."
+     "when": {
+      "clock": "daily_series"
+     },
+     "action": "add_shaper",
+     "shaper": {
+      "kind": "daily_series",
+      "source": "midway_well",
+      "time_variable": "time",
+      "min_valid": null,
+      "derive": []
+     },
+     "clock_keys": [
+      "year",
+      "start_month"
+     ],
+     "pick": {
+      "variable": "variable",
+      "stations": "gauges",
+      "usual": "usual"
+     },
+     "usual": [
+      [
+       "record_day",
+       "Usual: same day over the record",
+       "The median of each calendar day over the record's complete years"
+      ],
+      [
+       "year",
+       "Usual: this year's median",
+       "The median over the take's year"
+      ]
+     ],
+     "skip_variables_matching": "_flag$",
+     "lay": "value",
+     "label": "Add {variable} as a layer",
+     "why": "{variable} ({units}) for {a} to {b}, the take's year, one voice per station.",
+     "none": "No station has {variable} in this take's year ({a} to {b})."
+    },
+    {
+     "when": {
+      "clock": "time_series",
+      "bucket": true
+     },
+     "action": "add_shaper",
+     "shaper": {
+      "kind": "time_series",
+      "source": "midway_well",
+      "time_variable": "time",
+      "derive": []
+     },
+     "clock_keys": [
+      "bucket",
+      "from",
+      "to",
+      "utc_offset_minutes"
+     ],
+     "pick": {
+      "fields": "fields",
+      "stations": "sites",
+      "stat": true
+     },
+     "stats": [
+      [
+       "mean",
+       "Mean",
+       "The mean of each step's values"
+      ],
+      [
+       "sum",
+       "Sum",
+       "The total over each step; a step with too few values is a rest"
+      ],
+      [
+       "lowest",
+       "Lowest",
+       "The lowest value in each step"
+      ],
+      [
+       "highest",
+       "Highest",
+       "The highest value in each step"
+      ],
+      [
+       "median",
+       "Median",
+       "The middle value in each step"
+      ],
+      [
+       "last",
+       "Last",
+       "The last value in each step"
+      ]
+     ],
+     "stat_default": {
+      "depth": "mean",
+      "readings": "sum"
+     },
+     "min_count": {
+      "day": 1,
+      "week": 6,
+      "month": 28,
+      "year": 330
+     },
+     "skip_variables_matching": "_flag$",
+     "lay": "{variable}",
+     "label": "Add {variable} as a layer",
+     "why": "{variable} ({units}) for {a} to {b}, read over the take's steps, one voice per station. A step the record only partly covers takes the statistic of the values it has; a sum needs most of them.",
+     "none": "No station has {variable} between {a} and {b}."
+    },
+    {
+     "when": {
+      "clock": "snow_course"
+     },
+     "action": "add_shaper",
+     "shaper": {
+      "kind": "time_series",
+      "source": "midway_well",
+      "time_variable": "time",
+      "bucket": {
+       "by": "year",
+       "year_start_month": 10
+      },
+      "derive": []
+     },
+     "span_keys": [
+      "from",
+      "to"
+     ],
+     "pick": {
+      "fields": "fields",
+      "stations": "sites",
+      "stat": true
+     },
+     "stats": [
+      [
+       "mean",
+       "Mean",
+       "The mean over each water year"
+      ],
+      [
+       "sum",
+       "Sum",
+       "The total over each water year; a year with too few values is a rest"
+      ],
+      [
+       "lowest",
+       "Lowest",
+       "The lowest value in each water year"
+      ],
+      [
+       "highest",
+       "Highest",
+       "The highest value in each water year"
+      ],
+      [
+       "median",
+       "Median",
+       "The middle value in each water year"
+      ],
+      [
+       "last",
+       "Last",
+       "The last value in each water year (late September)"
+      ]
+     ],
+     "stat_default": {
+      "depth": "mean",
+      "readings": "sum"
+     },
+     "min_count": {
+      "year": 330
+     },
+     "skip_variables_matching": "_flag$",
+     "lay": "{variable}",
+     "label": "Add {variable} as a layer",
+     "why": "{variable} ({units}) for each water year, October to September, named by the spring it ends in ({a} to {b}), one voice per station. A year the record only partly covers takes the statistic of the values it has; a sum needs most of them.",
+     "none": "No station has {variable} between {a} and {b}."
     }
    ]
   }

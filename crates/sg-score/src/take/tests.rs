@@ -466,6 +466,52 @@ fn an_annual_shaper_lands_on_daily_steps() {
 }
 
 #[test]
+fn a_shaper_by_the_same_kind_of_period_joins_the_clock_by_label() {
+    // Snow years onto water years read from a daily source: same labels join, a year the
+    // shaper does not reach is a rest, and other kinds of step are refused in words.
+    let years = |ys: &[&str]| ys.iter().map(|y| y.to_string()).collect::<Vec<_>>();
+    let mut clock = part();
+    clock.labels = years(&["2023", "2024", "2025"]);
+    clock.step_fields = BTreeMap::new();
+    clock.voice_fields = BTreeMap::from([(
+        "x".to_string(),
+        vec![vec![Some(1.0), Some(2.0), Some(3.0)]; clock.voices.len()],
+    )]);
+    let other = |labels: Vec<String>| Part {
+        id: "wx".into(),
+        plan_kind: "time_series/1",
+        voice_fields: BTreeMap::from([(
+            "tmean".to_string(),
+            vec![
+                labels
+                    .iter()
+                    .enumerate()
+                    .map(|(i, _)| Some(i as f64 + 10.0))
+                    .collect(),
+            ],
+        )]),
+        labels,
+        voices: vec![voice("s", -117.0, 900.0)],
+        step_fields: BTreeMap::new(),
+        curves: BTreeMap::new(),
+        ..part()
+    };
+    let fv = clock.voices.len();
+    let tabs = |p: &Part| vec![part_table(&clock, 0).unwrap(), part_table(p, fv).unwrap()];
+    let j = fuse(
+        tabs(&other(years(&["2024", "2025", "2026"]))),
+        &[None, None],
+    )
+    .unwrap();
+    let got: Vec<_> = (0..3).map(|i| j.at("wx.tmean", Some(fv), i)).collect();
+    assert_eq!(got, vec![None, Some(10.0), Some(11.0)]);
+    let e = fuse(tabs(&other(years(&["2030", "2031"]))), &[None, None]).unwrap_err();
+    assert!(e.message.contains("share no step"), "{}", e.message);
+    let e = fuse(tabs(&other(years(&["2024-01", "2024-02"]))), &[None, None]).unwrap_err();
+    assert!(e.message.contains("steps differently"), "{}", e.message);
+}
+
+#[test]
 fn second_review_guards_hold() {
     let base = take(
         json!([series(json!({}))]),

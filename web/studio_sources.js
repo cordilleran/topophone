@@ -10,7 +10,7 @@ import { addLayer, edit, uniqueId } from "./studio_edits.js";
 // source the starter packs draw on, its provenance, variables and stations, and a way to weave
 // any of it into the open take as a new shaper, so a take is not limited to its pack's song.
 // The page names no source: all of it comes from the index.
-export const SRC = { sel: null, v: null, staged: new Set(), reads: new Map(), picked: {}, usual: "record_day", month: 3, day: 1 };
+export const SRC = { sel: null, v: null, staged: new Set(), reads: new Map(), picked: {}, stat: {}, told: new Set(), usual: "record_day", month: 3, day: 1 };
 export async function loadSources() {
   if (S.SRCX) return S.SRCX;
   try { S.SRCX = await (await get("data/sources_index.json")).json(); if (S.SRCX?.schema !== "sg-sources-index/1" || !Array.isArray(S.SRCX.sources)) throw new Error("not a sources index"); }
@@ -61,6 +61,15 @@ export function yearSpan(sh) {
   return [`${y0}-${String(m).padStart(2, "0")}-01`, new Date(Date.UTC(y0 + 1, m - 1, 0)).toISOString().slice(0, 10)];
 }
 export const clockOf = () => S.DOC.shapers[0];
+// The dates a clock steps through: one year (a daily clock), or from and to (a clock by period).
+// A clock by spring year spans its record and play years, as the engine's labels do,
+// read as water years: October before the first spring to September of the last.
+function springSpan(ck) {
+  const p = (Array.isArray(S.DOC.clock?.play) ? S.DOC.clock.play : []).filter((x) => x != null && x !== "").map(Number).filter(Number.isFinite);
+  const lo = Math.min(ck.record_first_year, ...p), hi = Math.max(ck.record_last_year, ...p);
+  return [`${lo - 1}-10-01`, `${hi}-09-30`];
+}
+export const clockSpan = (ck) => (ck.year != null ? yearSpan(ck) : ck.record_first_year != null && ck.record_last_year != null ? springSpan(ck) : [ck.from || "", ck.to || ""]);
 export async function stageSource(src) {
   if (SRC.staged.has(src.id) || src.own) return; // an opened file is already in the session
   if (!safeRel(src.page.url)) throw new Error("the index names an unsafe path");
@@ -183,6 +192,7 @@ const fill = (t, o) => String(t || "").replace(/\{(\w+)\}/g, (_, k) => (o[k] ?? 
 function recipeFits(w, src) {
   const ck = clockOf(), kinds = S.DOC.shapers.map((x) => x.kind);
   if (w.clock && ck.kind !== w.clock) return false;
+  if (w.bucket && !ck.bucket) return false;
   if (w.lacks && S.DOC.shapers.some((x) => x.kind === w.lacks && x.source === src.id)) return false;
   if (w.has && !S.DOC.shapers.some((x) => x.kind === w.has && (!w.same_source || x.source === src.id))) return false;
   return !w.kinds || w.kinds.every((k) => kinds.includes(k));
@@ -193,12 +203,22 @@ function chips(label, items, cur, on) {
   return g;
 }
 function renderWeave(src, v) {
+  const side = $("srcweave").closest("aside");
+  if (side) side.hidden = false;
   if (src.own) { $("srcweave").replaceChildren(el("div", { className: "weave" }, el("p", { className: "why", textContent: "This file is open in the take: add its other variables from the field list in the Studio tab." }))); return; }
   const box = el("div", { className: "weave" }), ck = clockOf();
   const r = (src.weave || []).find((w) => recipeFits(w.when || {}, src));
-  const [a, b] = ck.year != null ? yearSpan(ck) : ["", ""];
+  const [a, b] = clockSpan(ck);
   const vars = { variable: v?.variable, units: v?.units, a, b };
-  if (!r || r.action === "none") { box.append(el("p", { className: "why", textContent: r ? r.why : "This take steps differently from this source: reading it at the take's steps is not built yet." })); $("srcweave").replaceChildren(box); return; }
+  // Nothing to weave: the panel folds away and the reason goes to the status bar and the Log,
+  // once per source and take, so a narrow screen does not end on an empty panel.
+  if (!r || r.action === "none") {
+    $("srcweave").replaceChildren();
+    if (side) side.hidden = true;
+    const told = `${src.id}|${S.DOC.id}|${ck.kind}`;
+    if (!SRC.told.has(told)) { SRC.told.add(told); toast(`${src.title}: ${r ? r.why : "this take steps differently from this source, and reading it at the take's steps is not built yet."}`); }
+    return;
+  }
   if (r.fixed_variable && v && v.variable !== r.fixed_variable) box.append(el("p", { className: "why", textContent: `Woven in as ${r.fixed_variable}.` }));
   if (r.action === "add_days") {
     const sh = S.DOC.shapers.find((x) => x.kind === r.when.has && x.source === src.id);
@@ -218,8 +238,8 @@ function renderWeave(src, v) {
       const ops = [{ op: r.key in sh ? "replace" : "add", path: `/shapers/@${sh.id}/${r.key}`, value: [...days, { id, month: SRC.month, day: SRC.day }] }];
       if (edit(ops, `Read day ${MON[SRC.month - 1]} ${SRC.day} added`)) addLayer(`${sh.id}.${id}`);
     });
-    box.append(el("label", { className: "stack" }, "Month", chips("Month", r.months.map((m) => [m, MON[m - 1]]), SRC.month, (m) => { SRC.month = m; renderSourcesTab(); })),
-               el("label", { className: "stack" }, "Day", chips("Day of the month", r.days.map((d) => [d, String(d)]), SRC.day, (d) => { SRC.day = d; renderSourcesTab(); })), add);
+    box.append(el("div", { className: "stack" }, "Month", chips("Month", r.months.map((m) => [m, MON[m - 1]]), SRC.month, (m) => { SRC.month = m; renderSourcesTab(); })),
+               el("div", { className: "stack" }, "Day", chips("Day of the month", r.days.map((d) => [d, String(d)]), SRC.day, (d) => { SRC.day = d; renderSourcesTab(); })), add);
     for (const x of r.extra || []) { const f = `${sh.id}.${x.field}`, bt = el("button", { type: "button", textContent: x.label, disabled: !S.FIELD_LIST.some((q) => q.name === f) }); bt.addEventListener("click", () => addLayer(f)); box.append(bt); }
     $("srcweave").replaceChildren(box); return;
   }
@@ -228,9 +248,9 @@ function renderWeave(src, v) {
   if (a && (src.last_date < a || src.first_date > b)) { box.append(el("p", { className: "why", textContent: `This source runs ${src.first_date} to ${src.last_date}: nothing in this take's year (${a} to ${b}).` })); $("srcweave").replaceChildren(box); return; }
   const pick = r.pick || {};
   let live = src.stations, key = `${src.id}.${v?.variable}`;
-  if (pick.variable) {
+  if (pick.variable || pick.fields) {
     if (!v || (r.skip_variables_matching && new RegExp(r.skip_variables_matching).test(v.variable))) { box.append(el("p", { className: "why", textContent: "Pick a variable on the left." })); $("srcweave").replaceChildren(box); return; }
-    live = src.stations.filter((st) => st.first_date && st.first_date <= b && st.last_date >= a && st.variables.includes(v.variable));
+    live = src.stations.filter((st) => st.first_date && (!b || st.first_date <= b) && (!a || st.last_date >= a) && st.variables.includes(v.variable));
     if (!live.length) { box.append(el("p", { className: "why", textContent: fill(r.none, vars) })); $("srcweave").replaceChildren(box); return; }
   }
   box.append(el("p", { className: "why", textContent: fill(r.why, vars) }));
@@ -242,16 +262,22 @@ function renderWeave(src, v) {
   }
   const usual = pick.usual ? (r.usual.some(([u]) => u === SRC.usual) ? SRC.usual : r.usual[0][0]) : null;
   if (pick.usual && r.usual.length > 1) box.append(chips("The usual day", r.usual, usual, (u) => { SRC.usual = u; renderSourcesTab(); }));
+  // A clock by period: each step's value is a statistic of the source's values in it.
+  const stat = pick.stat ? (r.stats.some(([q]) => q === SRC.stat[key]) ? SRC.stat[key] : r.stat_default?.[v.variable] || r.stats[0][0]) : null;
+  if (pick.stat) box.append(el("div", { className: "stack" }, "Each step's value", chips("Each step's value", r.stats, stat, (q) => { SRC.stat[key] = q; renderSourcesTab(); })));
   const add = el("button", { type: "button", className: "addbtn", textContent: fill(r.label, vars), disabled: !!pick.stations && !SRC.picked[key].size });
   add.addEventListener("click", async () => {
     try { await stageSource(src); } catch (e) { toast(`Not added: ${e.message}`, 8000); return; }
     const value = { ...r.shaper, id: uniqueId(pick.variable ? v.variable : src.id), origin: { pack: null, take: null, by: "studio sources" } };
-    for (const k of r.clock_keys || []) value[k] = ck[k];
+    for (const k of r.clock_keys || []) if (ck[k] != null) value[k] = ck[k];
+    if (r.span_keys) [value[r.span_keys[0]], value[r.span_keys[1]]] = [a, b];
+    const by = (value.bucket || ck.bucket)?.by;
     if (pick.variable) value[pick.variable] = v.variable;
+    if (pick.fields) value[pick.fields] = [{ id: v.variable, variable: v.variable, stat, ...(stat === "sum" ? { min_count: r.min_count[by] ?? 1 } : {}) }];
     if (pick.stations) value[pick.stations] = live.filter((st) => SRC.picked[key].has(st.id)).map((st) => st.id);
     if (pick.usual) value[pick.usual] = usual;
     if (r.align_from_clock) value.align = Object.fromEntries(Object.entries(r.align_from_clock).map(([k, x]) => [k, typeof x === "string" ? ck[x] ?? 10 : x]));
-    if (edit([{ op: "add", path: "/shapers/-", value }], `${src.title} woven in as ${value.id}`)) addLayer(`${value.id}.${r.lay}`);
+    if (edit([{ op: "add", path: "/shapers/-", value }], `${src.title} woven in as ${value.id}`)) addLayer(`${value.id}.${fill(r.lay, vars)}`);
   });
   box.append(add);
   $("srcweave").replaceChildren(box);

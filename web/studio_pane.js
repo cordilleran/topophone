@@ -297,7 +297,9 @@ export function renderDock() {
 // render's in place, so it keeps its place in the console's columns.
 function renderTakeShape() {
   const box = $("ds-transform");
-  for (const card of [faderCard(PACE, "/clock/pace", S.DOC.clock.pace ?? null, "Take"), spanCard()]) {
+  const pc = faderCard(PACE, "/clock/pace", S.DOC.clock.pace ?? null, "Take");
+  pc.id = "takepace"; // the Guide's Pace step points here
+  for (const card of [pc, spanCard()]) {
     const old = box.querySelector(`[data-fold="${card.dataset.fold}"]`);
     if (!old) { box.append(card); continue; }
     if (old.dataset.at != null) card.dataset.at = old.dataset.at;
