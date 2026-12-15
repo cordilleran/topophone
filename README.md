@@ -4,9 +4,9 @@
 
 > **Status: 0.4 preview.** It works for its author in Firefox and Edge on a desktop. Formats will change before 1.0. One maintainer, in spare time. See [Known limits](#known-limits).
 
-[Start](#start) · [Roadmap](ROADMAP.md) · [For developers and agents](AGENTS.md)
+[Hear it](https://cordilleran.github.io/topophone/) · [Start](#start) · [Roadmap](ROADMAP.md) · [For developers and agents](AGENTS.md)
 
-Topophone is a studio for data sonification. Pick a starter pack (a snow course, a river, a lake's ice, a forecast) or open your own data, hear it play, and walk its tutorial. Then change how the data becomes sound, and hear the difference. It uses open data and open code. The engine is Rust, compiled to WebAssembly. There is no account and no server.
+Topophone is a studio for data sonification. Pick a starter pack (a snow course, a river and a well, a lake's ice, a forecast) or open your own data, hear it play, and walk its tutorial. Then change how the data becomes sound, and hear the difference. It uses open data and open code. The engine is Rust, compiled to WebAssembly. There is no account and no server.
 
 ## Why
 
@@ -25,6 +25,8 @@ So this is a place to see and change every step between a measurement and a note
 — Graham Watt. The full text is in [docs/WHY.md](docs/WHY.md).
 
 ## Start
+
+To hear it first, the [demo deck](https://cordilleran.github.io/topophone/) plays five songs in the browser, each with the studio a click away; nothing to download.
 
 1. Download `topophone-0.4.0.zip` from [Releases](https://github.com/cordilleran/topophone/releases), unzip it and follow `START.md`: it is already built, and needs Python 3 and a desktop browser. Or build the page and serve it yourself ([docs/dev/BUILDING.md](docs/dev/BUILDING.md)). There is no hosted demo yet.
 2. Pick a pack from the list at the top. Press Space to play.

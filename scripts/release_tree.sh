@@ -9,6 +9,7 @@ mkdir -p "$OUT"; [ -z "$(ls -A "$OUT")" ] || { echo "release_tree: $OUT is not e
 [ -z "$(git status --porcelain -- .)" ] || { echo "release_tree: commit first (the tree is HEAD)"; exit 1; }
 git archive --format=tar HEAD -- . | tar -x -C "$OUT"
 # The first prototype page, its style and its test stay out of the public tree; nothing may name them.
+# scripts/build_deck.py reads the web/ files on the next line and leaves them out of its studio copy too.
 rm -f "$OUT"/web/spike.html "$OUT"/web/spike.js "$OUT"/scripts/test_spike_page.py "$OUT"/web/style.css
 sed -i 's/, `test_spike_page.py`//' "$OUT/scripts/README.md"
 SHIP=(data/kettle2e.nc data/kettle2e.zarr web/samples web/vendor web/data/basemap.png web/data/basemap_1x.png)

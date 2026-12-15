@@ -68,8 +68,9 @@ async function readMultidim(src, zarr) {
 // and a cap on the elements; the engine checks the descriptor itself.
 const MAX_ELEMENTS = 5e6;
 const NAME = /^[A-Za-z][A-Za-z0-9_.-]{0,63}$/;
-function fromSourceJson(j, id) {
-  if (j?.schema !== "sg-source-json/1") throw new Error("expected schema sg-source-json/1");
+// A file from the picker must be sg-source-json/1; a catalogue entry's source may also be /2.
+function fromSourceJson(j, id, schemas = ["sg-source-json/1"]) {
+  if (!schemas.includes(j?.schema)) throw new Error(`expected schema ${schemas.join(" or ")}`);
   if (!j.descriptor || typeof j.descriptor !== "object" || !j.descriptor.variables || typeof j.descriptor.variables !== "object") throw new Error("no descriptor.variables");
   const d = { ...j.descriptor };
   if (id) d.id = id;
@@ -93,10 +94,11 @@ function fromSourceJson(j, id) {
   return { descriptor: d, arrays };
 }
 
+const CATALOGUE_SCHEMAS = ["sg-source-json/1", "sg-source-json/2"];
 async function readSource(entry, zarr) {
   const src = entry.source;
   if (src.format === "netcdf") return readMultidim(src, zarr && !!src.zarr_url);
-  if (src.format === "sg-source-json/1") { const r = fromSourceJson(await (await get(src.url)).json(), src.id); r.descriptor.path_hint = src.url; return r; }
+  if (CATALOGUE_SCHEMAS.includes(src.format)) { const r = fromSourceJson(await (await get(src.url)).json(), src.id, CATALOGUE_SCHEMAS); r.descriptor.path_hint = src.url; return r; }
   throw new Error(`unknown source format ${src.format}`);
 }
 

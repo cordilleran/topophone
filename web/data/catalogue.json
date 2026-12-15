@@ -910,6 +910,132 @@
    }
   },
   {
+   "id": "midway",
+   "title": "Midway: river, well and weather, 2018 to 2026",
+   "lede": "One place on the Kettle River, across the border: the river's monthly flow near Ferry, Washington, the depth to water in a well at Midway, British Columbia, and the weather at the Midway climate station, from April 2018 to October 2026. A take composed on the data by the project's author, a month to each half second. The station's record here ends in June 2023, so the last three years have no weather.",
+   "source": {
+    "id": "midway_river",
+    "format": "sg-source-json/2",
+    "url": "data/midway_river_2018_2026.json"
+   },
+   "also": [
+    {
+     "id": "midway_weather",
+     "format": "sg-source-json/2",
+     "url": "data/midway_weather_2018_2023.json"
+    },
+    {
+     "id": "midway_well",
+     "format": "sg-source-json/2",
+     "url": "data/midway_well_2018_2026.json"
+    }
+   ],
+   "variable": "flow",
+   "year_start_month": 10,
+   "map": {
+    "crs": "EPSG:3005",
+    "caption": "A plain projected frame (BC Albers) with the river gauge near Ferry, the Midway climate station and observation well OW444, all within about 3.5 km of each other; no basemap is drawn."
+   },
+   "credits": "Data: US Geological Survey, 12401500 Kettle River near Ferry, Washington, daily mean discharge (USGS Water Data for the Nation), US public domain; values from February 2026 on are mostly provisional. Environment and Climate Change Canada, daily climate at station 1135126 Midway. Data Source: Environment and Climate Change Canada, under the ECCC Data Services End-use Licence 2.1.1. Groundwater: BC Provincial Groundwater Observation Well Network, observation well OW444; contains information licensed under the Open Government Licence – British Columbia. The three files were converted outside this repository. Samples: VSCO 2 Community Edition, the Versilian Community Sample Library and Karoryfer Samples' Big Rusty Drums (CC0).",
+   "test_bar": 60,
+   "plans": [
+    {
+     "name": "take_midway_cut",
+     "label": "The author's take: Midway, 2018 to 2026",
+     "kind": "take/1",
+     "url": "data/take_midway_cut.json"
+    }
+   ],
+   "tutorial": {
+    "take": "take_midway_cut",
+    "steps": [
+     {
+      "say": "Press Play, or Space. Each month from April 2018 to October 2026 lasts half a second. A drone bed on A and a drum pattern run throughout. The well at Midway is played twice: the tuba follows each month's rank among all the months, the wine glasses its depth, and each holds while its pitch stays the same. A deeper water table plays higher.",
+      "at": "play"
+     },
+     {
+      "say": "The other voices sound only when the data turn. The cajon strikes when the river's monthly flow falls below its median; the congas when the month's highest temperature rises to its median; the triangle at a low in the month's lowest temperature; the bowed bass at a peak in snow on the ground; the violins when snow on the ground changes as much as in its largest tenth of changes.",
+      "at": "laydown"
+     },
+     {
+      "say": "The weather file ends on 10 June 2023, so the weather voices stop there. The last three years are the river, the well, the drums and the drone alone: a silence for want of measurements, not a dry sky. The well's record ends on 7 August 2026, so the tuba and the wine glasses stop for the last two months. The river's months from February 2026 on are mostly provisional and may still be revised.",
+      "at": "laydown"
+     },
+     {
+      "say": "The Map tab places the river gauge near Ferry, Washington, the Midway climate station and the well, all within about 3.5 km of each other across the border.",
+      "at": "map"
+     },
+     {
+      "say": "Strike, Carry and Swell in Sound (press 2) set how each note starts. Carry holds a note while its pitch stays the same, so a steady stretch becomes one long tone; Swell lets each note rise.",
+      "at": "sound"
+     },
+     {
+      "say": "The chord lane under the ruler holds a progression. In Harmony, pick a starter such as I IV V I: every pitched track follows the chords, and drones follow when Drones follow the chords is on.",
+      "at": "harmony"
+     },
+     {
+      "say": "Regions let a track play only part of the take. Set the loop, then press Region from loop in Sound; select the region to give it its own key, voice or level. S splits a track at the playhead.",
+      "at": "sound"
+     },
+     {
+      "say": "The EDA's Style button sets how its charts draw (a log scale, bins by pitch level) without touching the take, and Table lists the same numbers.",
+      "at": "eda"
+     },
+     {
+      "say": "The Drums pane (press 5) holds a drum lane: a grid of cells that repeats under the take. Arrows move between cells, Enter or Space turns a hit on or off, and A marks it as an accent.",
+      "at": "panes",
+      "try": {
+       "label": "Add a drum track",
+       "ops": [
+        {
+         "op": "add",
+         "path": "/tracks/-",
+         "value": {
+          "id": "drums_guide",
+          "name": "Drums",
+          "kind": "kit",
+          "emitter": {
+           "type": "drums",
+           "rows": [
+            {
+             "id": "kick",
+             "drum": "kick",
+             "steps": "x...x...x...x..."
+            },
+            {
+             "id": "snare",
+             "drum": "snare",
+             "steps": "....X.......X..."
+            },
+            {
+             "id": "hat",
+             "drum": "hat",
+             "steps": "x.x.x.x.x.x.x.x."
+            }
+           ]
+          },
+          "strip": {
+           "level": 1,
+           "mute": false,
+           "solo": false
+          }
+         }
+        }
+       ]
+      }
+     },
+     {
+      "say": "Select the drum track and open its Sound. Hit chance can follow a layer, so the data thins the plain hits or fills them in; accents always sound. Shuffle draws again.",
+      "at": "sound"
+     },
+     {
+      "say": "The Drones pane (press 6) holds the drone bed and every drone. Breathing makes the drones swell and ease back every few steps, on the take's own clock.",
+      "at": "panes"
+     }
+    ]
+   }
+  },
+  {
    "id": "godbout",
    "title": "Godbout Outlook, a 15-day forecast",
    "lede": "One run of ECMWF's AI weather model, from 16 October 2026, read at Godbout on the north shore of the St Lawrence, Quebec. Every six hours of the forecast is one bar. Snow opens the run and rain closes it, with dry, sunny days between. Every value is a forecast; none was measured.",

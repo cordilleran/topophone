@@ -39,6 +39,19 @@ MAN = json.loads((WEB / "samples/manifest.json").read_text(encoding="utf-8"))
 LAZY = [k for k, v in MAN.items() if isinstance(v, list) and k != "core" and k not in MAN["core"]]
 LAZY_DONE = []  # the pack where the sampled-voice check ran
 TIMES, LAST = [], [time.time()]
+NA = []  # checks a take cannot have, by name: counted in the results and the printout, never silent
+def not_applicable(what):
+    NA.append(what); print(f"not applicable: {what}", file=sys.stderr)
+
+
+# The drones as the page moves them on a root change: a bed drone (bed_<interval>) keeps its
+# interval to the root; every other drone moves to the root's pitch class.
+HOLDS = "return window.__studio.plan().tracks.filter((t) => t.emitter.type === 'hold').map((t) => [t.id, t.emitter.midi])"
+def drone_ok(tid, midi, root):
+    m = re.fullmatch(r"bed_(\d{1,2})", tid)
+    return (midi - root) % 12 == (int(m.group(1)) % 12 if m else 0)
+
+
 def need(ok, what):
     t = time.time(); TIMES.append((round(t - LAST[0], 2), what[:90])); LAST[0] = t
     if not ok:
@@ -137,7 +150,8 @@ try:
                 h = js(sid, f"return {S}.state()")
                 r["harmony"] = {"before": h0, "after": h["harmony"], "drones": h["drones"]}
                 need(h["harmony"]["root_midi"] == h0 + 2 and h["harmony"]["scale"] == [0, 3, 5, 7, 10], f"{key}: harmony set")
-                need(all((m - (h0 + 2)) % 12 == 0 for m in h["drones"]), f"{key}: drones follow the root ({h['drones']})")
+                hd = js(sid, HOLDS)
+                need([m for _, m in hd] == h["drones"] and all(drone_ok(i, m, h0 + 2) for i, m in hd), f"{key}: drones follow the root, a bed drone keeping its interval ({hd})")
                 # Undo the harmony change.
                 js(sid, f"{S}.undo()")
                 need(js(sid, f"return {S}.state()")["harmony"]["root_midi"] == h0, f"{key}: undo puts the root back")
@@ -157,10 +171,13 @@ try:
                 for up_ in (1, 2):
                     js(sid, f"{S}.harmony({h0 + up_}, null)")
                     hh = js(sid, f"return {S}.state()")
-                    need(all(abs(m - o) <= 6 and (m - (h0 + up_)) % 12 == 0 for m, o in zip(hh["drones"], d0)), f"{key}: drones follow a root rise of {up_} nearby ({d0} -> {hh['drones']})")
+                    hd = js(sid, HOLDS)
+                    need([m for _, m in hd] == hh["drones"] and len(hd) == len(d0) and all(abs(m - o) <= 6 and drone_ok(i, m, h0 + up_) for (i, m), o in zip(hd, d0)), f"{key}: drones follow a root rise of {up_} nearby, a bed drone keeping its interval ({d0} -> {hd})")
                 # a step field becomes a layer, and the transforms work on it.
                 step = next((f["name"] for f in js(sid, f"return {S}.fieldInfo()") if f["voices"] is None), None)
-                if need(step is not None, f"{key}: the take has a step field"):
+                if step is None:
+                    not_applicable(f"{key}: a step field as a layer (the take has no step field)")
+                else:
                     nl = len(js(sid, f"return {S}.state()")["layers"])
                     js(sid, f"{S}.add('{step}')")
                     st2 = js(sid, f"return {S}.state()")
@@ -305,15 +322,35 @@ try:
                 js(sid, "document.querySelector('#layers input[type=checkbox]').click()")
                 # The drone bed: root and fifth, under the whole take; it follows a root change; off again.
                 n_tr = len(js(sid, f"return {S}.state().tracks"))
-                js(sid, f"{S}.bed('0,7')")
-                bd = js(sid, f"return {S}.state()")
-                bed_midis = sorted(js(sid, "return window.__studio.plan().tracks.filter((t) => /^bed_/.test(t.id)).map((t) => t.emitter.midi)"))
-                need(len(bd["tracks"]) == n_tr + 2 and len(bed_midis) == 2 and bed_midis[1] - bed_midis[0] == 7 and (bed_midis[0] - bd["harmony"]["root_midi"]) % 12 == 0, f"{key}: drone bed root and fifth ({bed_midis}, root {bd['harmony']['root_midi']})")
-                js(sid, f"{S}.harmony({bd['harmony']['root_midi'] + 3}, null)")
-                bm2 = sorted(js(sid, "return window.__studio.plan().tracks.filter((t) => /^bed_/.test(t.id)).map((t) => t.emitter.midi)"))
-                need(bm2 and bm2[1] - bm2[0] == 7 and (bm2[0] - bd["harmony"]["root_midi"] - 3) % 12 == 0, f"{key}: the bed follows the root, fifth kept ({bm2})")
-                js(sid, f"{S}.bed('')")
-                need(len(js(sid, f"return {S}.state().tracks")) == n_tr, f"{key}: drone bed off")
+                BEDJS = "return window.__studio.plan().tracks.filter((t) => /^bed_\\d{1,2}$/.test(t.id))"
+                own_bed = js(sid, BEDJS)
+                if own_bed:
+                    # The take has its own bed: its level, its following the root, and off and back by Undo.
+                    bid, lv0 = own_bed[0]["id"], own_bed[0]["strip"]["level"]
+                    lv1 = round(lv0 / 2, 3) if lv0 >= 0.3 else round(lv0 + 0.2, 3)  # never the level it had
+                    js(sid, f"{S}.setLevel('{bid}', {lv1})")
+                    need(js(sid, f"return {S}.track('{bid}').strip.level") == lv1 and js(sid, f"return {S}.scoreEquals()"), f"{key}: the take's drone bed takes a level ({bid}: {lv0} -> {lv1})")
+                    js(sid, f"{S}.undo()")
+                    need(js(sid, f"return {S}.track('{bid}').strip.level") == lv0, f"{key}: undo puts the bed's level back")
+                    r0 = js(sid, f"return {S}.state()")["harmony"]["root_midi"]
+                    js(sid, f"{S}.harmony({r0 + 3}, null)")
+                    moved = js(sid, BEDJS)
+                    need(len(moved) == len(own_bed) and all((t["emitter"]["midi"] - r0 - 3) % 12 == int(t["id"][4:]) % 12 for t in moved) and js(sid, f"return {S}.scoreEquals()"), f"{key}: the take's bed follows the root, each keeping its interval ({[t['emitter']['midi'] for t in own_bed]} -> {[t['emitter']['midi'] for t in moved]})")
+                    js(sid, f"{S}.undo()")
+                    js(sid, f"{S}.bed('')")
+                    need(not js(sid, BEDJS) and len(js(sid, f"return {S}.state().tracks")) == n_tr - len(own_bed) and js(sid, f"return {S}.scoreEquals()"), f"{key}: the take's drone bed off")
+                    js(sid, f"{S}.undo()")
+                    need(js(sid, BEDJS) == own_bed and len(js(sid, f"return {S}.state().tracks")) == n_tr, f"{key}: undo restores the take's drone bed")
+                else:
+                  js(sid, f"{S}.bed('0,7')")
+                  bd = js(sid, f"return {S}.state()")
+                  bed_midis = sorted(js(sid, "return window.__studio.plan().tracks.filter((t) => /^bed_/.test(t.id)).map((t) => t.emitter.midi)"))
+                  need(len(bd["tracks"]) == n_tr + 2 and len(bed_midis) == 2 and bed_midis[1] - bed_midis[0] == 7 and (bed_midis[0] - bd["harmony"]["root_midi"]) % 12 == 0, f"{key}: drone bed root and fifth ({bed_midis}, root {bd['harmony']['root_midi']})")
+                  js(sid, f"{S}.harmony({bd['harmony']['root_midi'] + 3}, null)")
+                  bm2 = sorted(js(sid, "return window.__studio.plan().tracks.filter((t) => /^bed_/.test(t.id)).map((t) => t.emitter.midi)"))
+                  need(bm2 and bm2[1] - bm2[0] == 7 and (bm2[0] - bd["harmony"]["root_midi"] - 3) % 12 == 0, f"{key}: the bed follows the root, fifth kept ({bm2})")
+                  js(sid, f"{S}.bed('')")
+                  need(len(js(sid, f"return {S}.state().tracks")) == n_tr, f"{key}: drone bed off")
                 # Blind mode: no value line, number or field stays on the page; edits and play go on.
                 v_open = js(sid, f"return {S}.values()")
                 need(js(sid, f"return {S}.blind(true)"), f"{key}: blind on")
@@ -426,12 +463,13 @@ try:
                     # Notes per step 3 through the Sound select raises the sub-steps.
                     js(sid, f"{S}.selectTrack('{t0}')")
                     who0 = js(sid, f"return {S}.track('{t0}').name") or t0
-                    ct = js(sid, f"return {S}.pick({json.dumps(who0 + ' notes per step')}, '3') || null")
-                    if need(ct or "count" not in tr0["emitter"] or "fixed" not in tr0["emitter"]["count"], f"{key}: the Sound section offers notes per step"):
+                    per = "measure" if js(sid, f"return !!{S}.plan().clock.measure_steps") else "step"
+                    ct = js(sid, f"return {S}.pick({json.dumps(who0 + ' notes per ' + per)}, '3') || null")
+                    if need(ct or "count" not in tr0["emitter"] or "fixed" not in tr0["emitter"]["count"], f"{key}: the Sound section offers notes per {per}"):
                       if ct:
                         need(js(sid, f"return {S}.track('{t0}').emitter.count.fixed") == 3, f"{key}: three notes per step accepted ({js(sid, f'return {S}.diag.errors')[-1:]})")
                         js(sid, f"{S}.undo()")
-                        print(f"{key}: notes-per-step check ran", file=sys.stderr)
+                        print(f"{key}: notes-per-{per} check ran", file=sys.stderr)
                 # no channels on a texture track, no pan on a drone.
                 for t in js(sid, f"return {S}.state().tracks"):
                     ty = js(sid, f"return {S}.track('{t}').emitter.type")
@@ -619,16 +657,26 @@ try:
                             js(sid, f"{S}.undo()")
                         need(js(sid, f"return {S}.track('{ser}')") == tr, f"{pk}: Undo restores the track after the voice pick")
                     # S2 controls: pitch order, stagger, the take's play window, a slower pace.
-                    if js(sid, f"return {S}.score().voices.length") > 1 and js(sid, f"return !!{S}.track('{ser}').emitter.register"):
-                        js(sid, f"{S}.selectTrack('{ser}')"); js(sid, f"{S}.dock('sound')")
-                        o0 = js(sid, f"return {S}.track('{ser}').emitter.register.order")
+                    # On a series track with more than one voice (the studio offers both only there):
+                    # the first series track when it has several, else the first that does.
+                    fvoices = {f["name"]: f["voices"] for f in js(sid, f"return {S}.fieldInfo()")}
+                    nvo = lambda tid: fvoices.get(js(sid, f"return {S}.track('{tid}').emitter.gate || null")) or 1
+                    sers = [t for t in st["tracks"] if js(sid, f"return {S}.track('{t}').emitter.type") == "series"]
+                    mv = ser if nvo(ser) > 1 else next((t for t in sers if nvo(t) > 1), None)
+                    if mv is None:
+                        not_applicable(f"{pk}: pitch order and stagger (no multi-voice track)")
+                    elif js(sid, f"return !!{S}.track('{mv}').emitter.register"):
+                        trm = js(sid, f"return {S}.track('{mv}')"); whom = trm.get("name") or trm["id"]
+                        js(sid, f"{S}.selectTrack('{mv}')"); js(sid, f"{S}.dock('sound')")
+                        o0 = js(sid, f"return {S}.track('{mv}').emitter.register.order")
                         want = "lat" if o0 != "lat" else "lon"
-                        need(js(sid, f"return {S}.pick({json.dumps(who + ' pitch order')}, {json.dumps('South to north' if want == 'lat' else 'West to east')})")
-                             and js(sid, f"return {S}.track('{ser}').emitter.register.order") == want and js(sid, f"return {S}.scoreEquals()"), f"{pk}: pitch order picks {want}")
-                        ok = js(sid, f"const r = document.querySelector('[aria-label={json.dumps(who + ' stagger')}]'); if (!r) return false; r.value = '0.5'; r.dispatchEvent(new Event('change')); return true")
-                        need(ok and abs(js(sid, f"return {S}.track('{ser}').emitter.stagger") - 0.5) < 1e-9 and js(sid, f"return {S}.scoreEquals()"), f"{pk}: Stagger sets 0.5")
+                        need(js(sid, f"return {S}.pick({json.dumps(whom + ' pitch order')}, {json.dumps('South to north' if want == 'lat' else 'West to east')})")
+                             and js(sid, f"return {S}.track('{mv}').emitter.register.order") == want and js(sid, f"return {S}.scoreEquals()"), f"{pk}: pitch order picks {want}")
+                        ok = js(sid, f"const r = document.querySelector('[aria-label={json.dumps(whom + ' stagger')}]'); if (!r) return false; r.value = '0.5'; r.dispatchEvent(new Event('change')); return true")
+                        need(ok and abs(js(sid, f"return {S}.track('{mv}').emitter.stagger") - 0.5) < 1e-9 and js(sid, f"return {S}.scoreEquals()"), f"{pk}: Stagger sets 0.5")
                         for _ in range(2): js(sid, f"{S}.undo()")
-                        need(js(sid, f"return {S}.track('{ser}')") == tr, f"{pk}: Undo restores the track after pitch order and stagger")
+                        need(js(sid, f"return {S}.track('{mv}')") == trm, f"{pk}: Undo restores the track after pitch order and stagger")
+                        print(f"{pk}: pitch order and stagger checked on {mv}", file=sys.stderr)
                     # The window: a take that has one plays all on the first press; then the loop's span is kept.
                     win0 = js(sid, f"return {S}.plan().clock.play || null")
                     loop0 = js(sid, "return [document.getElementById('loopa').value, document.getElementById('loopb').value]")
@@ -714,11 +762,15 @@ try:
                     oct0 = js(sid, f"return {S}.plan()")
                     js(sid, f"{S}.selectTrack('{ser}')"); js(sid, f"{S}.dock('sound')")
                     nm = js(sid, f"return {S}.plan().tracks.find((t) => t.id === '{ser}').name") or ser
-                    moved = js(sid, f"return {S}.pick({json.dumps(nm + ' octave')}, '+1')")
+                    # One octave from where the track starts (up, or down from the top), then back.
+                    ov0 = js(sid, f"return {S}.plan().tracks.find((t) => t.id === '{ser}').octave ?? 0")
+                    ov1 = ov0 + 1 if ov0 < 4 else ov0 - 1
+                    cap_ = lambda k: f"+{k}" if k > 0 else str(k).replace("-", "\u2212")
+                    moved = js(sid, f"return {S}.pick({json.dumps(nm + ' octave')}, {json.dumps(cap_(ov1))})")
                     got = js(sid, f"return {S}.plan().tracks.find((t) => t.id === '{ser}').octave ?? null")
-                    need(moved and got == 1 and js(sid, f"return {S}.scoreEquals()"), f"{pk}: Octave +1 moves the track ({moved}, {got})")
-                    js(sid, f"{S}.pick({json.dumps(nm + ' octave')}, '0')")
-                    need(js(sid, f"return {S}.plan()") == oct0, f"{pk}: Octave 0 leaves no key behind")
+                    need(moved and got == (ov1 or None) and js(sid, f"return {S}.scoreEquals()"), f"{pk}: Octave {cap_(ov1)} moves the track from {ov0} ({moved}, {got})")
+                    js(sid, f"{S}.pick({json.dumps(nm + ' octave')}, {json.dumps(cap_(ov0))})")
+                    need(js(sid, f"return {S}.plan()") == oct0, f"{pk}: Octave {cap_(ov0)} (where it started) leaves no key behind")
                     js(sid, f"{S}.undo()"); js(sid, f"{S}.undo()")
                     need(js(sid, f"return {S}.plan()") == oct0, f"{pk}: Undo restores the take after Octave")
                     print(f"{pk}: octave checked")
@@ -979,7 +1031,10 @@ try:
                         need(old != new or not old, f"{pk}: block 2 moves pitches against one chord ({old[:4]} / {new[:4]})")
                         js(sid, f"{S}.bed('0')")
                         js(sid, "document.getElementById('pt-drones').click()"); time.sleep(0.3)
-                        js(sid, "[...document.querySelectorAll('#dronespane button')].find((b) => b.textContent === 'Drones follow the chords').click()"); time.sleep(0.4)
+                        # Pressed only when the drones do not follow yet (a bed the take had keeps its following).
+                        fol_on = js(sid, "return [...document.querySelectorAll('#dronespane button')].find((b) => b.textContent === 'Drones follow the chords')?.getAttribute('aria-pressed') === 'true'")
+                        if not fol_on:
+                            js(sid, "[...document.querySelectorAll('#dronespane button')].find((b) => b.textContent === 'Drones follow the chords').click()"); time.sleep(0.4)
                         js(sid, "document.getElementById('pt-eda').click()")
                         bi = js(sid, f"return {S}.score().tracks.findIndex((t) => t.id === 'bed_0')")
                         mids = js(sid, f"return {S}.score().drone.filter((d) => d.track === {bi}).map((d) => d.midi)")
@@ -1010,7 +1065,9 @@ try:
                         need(em.get("bass") is True and not em.get("follow") and dm and len(set(dm)) == 1 and (dm[0] - em["midi"]) % 12 == 0 and js(sid, f"return JSON.stringify({S}.score().notes)") == nb and js(sid, f"return {S}.scoreEquals()"), f"{pk}: a bass drone sits on the block's bass and no note moves ({em}, {dm[:3]})")
                         js(sid, f"{S}.undo()"); js(sid, f"{S}.undo()")
                         js(sid, f"{S}.dock('harmony')")
-                        js(sid, f"{S}.undo()"); js(sid, f"{S}.undo()")
+                        js(sid, f"{S}.undo()")
+                        if not fol_on:
+                            js(sid, f"{S}.undo()")
                     # an in-key chord keeps the take's notes (vi and V sit in every
                     # starter scale here, so their blocks sound only the take's pitch classes).
                     js(sid, "[...document.querySelectorAll('[aria-label=\"Progression starters\"] button')].find((b) => b.textContent === 'I vi IV V').click()"); time.sleep(0.5)
@@ -1272,15 +1329,31 @@ try:
                 # The Sources tab adds daily series to a daily clock. A pack on another clock offers its
                 # own variables in the catalogue instead.
                 if any(x.get("kind") == "time_series" for x in js(sid, f"return {S}.plan().shapers")[:1]):
-                    need(js(sid, "return document.querySelectorAll('.morebox .field button').length") >= 1, f"{pk}: the catalogue offers its source's other variables")
+                    # The variables a source has that no shaper of the take reads (flags aside), as the page counts them.
+                    ent = next(x for x in CAT["entries"] if x["id"] == pk)
+                    urls = {s_["id"]: s_["url"] for s_ in [ent["source"], *ent.get("also", [])] if s_.get("url")}
+                    shp = js(sid, f"return {S}.plan().shapers")
+                    unused = []
+                    for sid_ in {x["source"] for x in shp}:
+                        if sid_ not in urls or not (WEB / urls[sid_]).exists():
+                            unused.append(f"{sid_}: not read here")  # unknown: the check runs
+                            continue
+                        dv = json.loads((WEB / urls[sid_]).read_text(encoding="utf-8"))["descriptor"]["variables"]
+                        used = {f["variable"] for x in shp if x["source"] == sid_ for f in (x.get("fields") or [{"variable": x.get("variable")}])}
+                        unused += [f"{sid_}.{v}" for v, m in dv.items() if len(m.get("dims", [])) == 2 and "flag_values" not in m.get("attributes", {}) and v not in used]
+                    if unused:
+                        need(js(sid, "return document.querySelectorAll('.morebox .field button').length") >= 1, f"{pk}: the catalogue offers its source's other variables ({unused[:4]})")
+                    else:
+                        not_applicable(f"{pk}: the catalogue's other variables (the take reads every variable of its sources)")
                 else:
                     need(woven >= 1, f"{pk}: at least one source weaves in ({woven})")
                 print(f"{pk}: sources woven {woven}", file=sys.stderr)
         call("DELETE", f"/session/{sid}")
 finally:
     res["assert_failures"] = fails
+    res["not_applicable"] = NA
     (OUT / "timings.json").write_text(json.dumps(TIMES), encoding="utf-8")
     (OUT / "results.json").write_text(json.dumps(res, indent=1, default=str), encoding="utf-8")
     gd.terminate(); srv.terminate()
-print(json.dumps({"failures": fails}, indent=1))
+print(json.dumps({"failures": fails, "not_applicable": NA}, indent=1))
 sys.exit(1 if fails else 0)

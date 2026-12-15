@@ -3,7 +3,7 @@ packs draw on, so a take can weave in any of it, not only what a pack's song use
 
   python3 -I scripts/build_sources.py <out.gpkg> [--vault <dir>]
 
-Reads the packs' own source files under data/ (sg-source-json/1, and the CanSWE Zarr store,
+Reads the packs' own source files under data/ (sg-source-json/1 and /2, and the CanSWE Zarr store,
 which is uncompressed) and writes, with the standard library only:
   stations      a point layer (EPSG:4326): every station, site or region, with its record span
   sources       one row per source: title, provider, licence, citation, the file the page reads
@@ -67,6 +67,15 @@ SOURCES = {
                        kind="satellite-modelled productivity (8-day totals, held)", file="granby_gpp_2010_2024.json"),
     "superior": dict(title="Lake Superior ice year 2025/26, by region", provider="NOAA GLERL and CoastWatch Great Lakes Node (GLSEA ice and surface temperature; lake-average ice); ERA5 via Open-Meteo (weather)",
                      licence="US public domain (NOAA); CC BY 4.0 (ERA5, Copernicus Climate Change Service)", citation="NOAA GLERL GLSEA; Hersbach et al. (2020) ERA5, QJRMS 146, 1999-2049", kind="lake regions", file="superior_2025_26.json"),
+    "midway_river": dict(title="Kettle River near Ferry, daily", provider="US Geological Survey (USGS 12401500, Water Data for the Nation); converted outside this repository",
+                         licence="US public domain", citation="U.S. Geological Survey, 12401500 Kettle River near Ferry, WA, daily mean discharge; values from 2026-02-05 mostly provisional",
+                         kind="river gauge", file="midway_river_2018_2026.json"),
+    "midway_weather": dict(title="Midway climate, daily", provider="ECCC daily climate, station 1135126 Midway; converted outside this repository",
+                           licence="Environment and Climate Change Canada Data Services End-use Licence 2.1.1", citation="Environment and Climate Change Canada, daily climate data, station 1135126",
+                           kind="climate station", file="midway_weather_2018_2023.json"),
+    "midway_well": dict(title="Midway observation well OW444, daily", provider="BC Provincial Groundwater Observation Well Network; converted outside this repository",
+                        licence="Open Government Licence - British Columbia", citation="BC Provincial Groundwater Observation Well Network, observation well OW444",
+                        kind="observation well (depth to water)", file="midway_well_2018_2026.json"),
 }
 
 
@@ -137,11 +146,14 @@ def decode_time(units, offsets):
 
 def read_json_source(sid, file):
     j = json.loads((DATA / file).read_text(encoding="utf-8"))
-    if j.get("schema") != "sg-source-json/1":
-        sys.exit(f"{file}: not sg-source-json/1")
+    if j.get("schema") not in ("sg-source-json/1", "sg-source-json/2"):
+        sys.exit(f"{file}: not sg-source-json/1 or /2")
     d, arrays = j["descriptor"], j["arrays"]
     dates = decode_time(d["variables"]["time"]["units"], arrays["time"])
     sites = d["sites"]
+    # A /2 place may go without lat and lon; the stations layer needs both, so such a file is refused here.
+    if any(s.get("lat") is None or s.get("lon") is None for s in sites):
+        sys.exit(f"{file}: a place without lat and lon cannot go on the stations layer")
     vs = {}
     for name, v in d["variables"].items():
         if name == "time" or v.get("dims") != [d["site_dim"], "time"]:

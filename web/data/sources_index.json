@@ -1,7 +1,7 @@
 {
  "schema": "sg-sources-index/1",
  "file": "sg-sources.gpkg",
- "built": "2026-12-04T13:32:46Z",
+ "built": "2026-12-15T10:25:32Z",
  "sources": [
   {
    "id": "canswe",
@@ -1922,8 +1922,254 @@
      "none": "No station has {variable} in this take's year ({a} to {b})."
     }
    ]
+  },
+  {
+   "id": "midway_river",
+   "title": "Kettle River near Ferry, daily",
+   "kind": "river gauge",
+   "provider": "US Geological Survey (USGS 12401500, Water Data for the Nation); converted outside this repository",
+   "licence": "US public domain",
+   "citation": "U.S. Geological Survey, 12401500 Kettle River near Ferry, WA, daily mean discharge; values from 2026-02-05 mostly provisional",
+   "about": "USGS 12401500 Kettle River near Ferry, Washington, daily mean discharge, 2018-04-10 to 2026-10-18, with the publisher's approval codes (most days from 2026-02-05 on are provisional and may be revised; one day, 2026-06-03, has no value). US public domain. Converted from USGS data by a script outside this repository; the values are those the Midway take was composed on.",
+   "first_date": "2018-04-10",
+   "last_date": "2026-10-18",
+   "used_by": [
+    "midway"
+   ],
+   "page": {
+    "id": "midway_river",
+    "format": "sg-source-json/2",
+    "url": "data/midway_river_2018_2026.json"
+   },
+   "variables": [
+    {
+     "variable": "flow",
+     "units": "m3 s-1",
+     "long_name": "daily mean discharge",
+     "n_values": 3113,
+     "n_gaps": 1,
+     "min": 1.733,
+     "max": 622.9696
+    },
+    {
+     "variable": "flow_flag",
+     "units": "1",
+     "long_name": "flow_flag",
+     "n_values": 3113,
+     "n_gaps": 1,
+     "min": 1.0,
+     "max": 5.0
+    }
+   ],
+   "stations": [
+    {
+     "id": "12401500",
+     "name": "Kettle River near Ferry",
+     "lat": 48.98128428,
+     "lon": -118.7664259,
+     "elevation_m": null,
+     "first_date": "2018-04-10",
+     "last_date": "2026-10-18",
+     "n_values": 6227,
+     "variables": [
+      "flow",
+      "flow_flag"
+     ]
+    }
+   ],
+   "weave": [
+    {
+     "when": {},
+     "action": "none",
+     "why": "No way yet to weave this source into a take."
+    }
+   ]
+  },
+  {
+   "id": "midway_weather",
+   "title": "Midway climate, daily",
+   "kind": "climate station",
+   "provider": "ECCC daily climate, station 1135126 Midway; converted outside this repository",
+   "licence": "Environment and Climate Change Canada Data Services End-use Licence 2.1.1",
+   "citation": "Environment and Climate Change Canada, daily climate data, station 1135126",
+   "about": "ECCC daily climate, station 1135126 Midway (British Columbia), 2018-04-10 to 2023-06-10, the last day the file holds: rain, snowfall, snow on the ground and air temperature, with the publisher's trace code. Data Source: Environment and Climate Change Canada, under the Environment and Climate Change Canada Data Services End-use Licence 2.1.1. Converted by a script outside this repository; the values are those the Midway take was composed on.",
+   "first_date": "2018-04-10",
+   "last_date": "2023-06-10",
+   "used_by": [
+    "midway"
+   ],
+   "page": {
+    "id": "midway_weather",
+    "format": "sg-source-json/2",
+    "url": "data/midway_weather_2018_2023.json"
+   },
+   "variables": [
+    {
+     "variable": "rain",
+     "units": "mm",
+     "long_name": "daily rain",
+     "n_values": 1801,
+     "n_gaps": 87,
+     "min": 0.0,
+     "max": 34.2
+    },
+    {
+     "variable": "rain_flag",
+     "units": "1",
+     "long_name": "rain_flag",
+     "n_values": 39,
+     "n_gaps": 1849,
+     "min": 1.0,
+     "max": 1.0
+    },
+    {
+     "variable": "snow",
+     "units": "cm",
+     "long_name": "daily snowfall",
+     "n_values": 1801,
+     "n_gaps": 87,
+     "min": 0.0,
+     "max": 27.0
+    },
+    {
+     "variable": "snow_flag",
+     "units": "1",
+     "long_name": "snow_flag",
+     "n_values": 35,
+     "n_gaps": 1853,
+     "min": 1.0,
+     "max": 1.0
+    },
+    {
+     "variable": "snow_depth",
+     "units": "cm",
+     "long_name": "snow on the ground",
+     "n_values": 1801,
+     "n_gaps": 87,
+     "min": 0.0,
+     "max": 54.0
+    },
+    {
+     "variable": "tmean",
+     "units": "degC",
+     "long_name": "daily mean air temperature",
+     "n_values": 1801,
+     "n_gaps": 87,
+     "min": -27.0,
+     "max": 30.5
+    },
+    {
+     "variable": "tmin",
+     "units": "degC",
+     "long_name": "daily minimum air temperature",
+     "n_values": 1801,
+     "n_gaps": 87,
+     "min": -34.0,
+     "max": 20.5
+    },
+    {
+     "variable": "tmax",
+     "units": "degC",
+     "long_name": "daily maximum air temperature",
+     "n_values": 1801,
+     "n_gaps": 87,
+     "min": -20.0,
+     "max": 43.5
+    }
+   ],
+   "stations": [
+    {
+     "id": "1135126",
+     "name": "Midway",
+     "lat": 49.0036844,
+     "lon": -118.7718075,
+     "elevation_m": null,
+     "first_date": "2018-04-10",
+     "last_date": "2023-06-10",
+     "n_values": 14582,
+     "variables": [
+      "rain",
+      "rain_flag",
+      "snow",
+      "snow_flag",
+      "snow_depth",
+      "tmean",
+      "tmin",
+      "tmax"
+     ]
+    }
+   ],
+   "weave": [
+    {
+     "when": {},
+     "action": "none",
+     "why": "No way yet to weave this source into a take."
+    }
+   ]
+  },
+  {
+   "id": "midway_well",
+   "title": "Midway observation well OW444, daily",
+   "kind": "observation well (depth to water)",
+   "provider": "BC Provincial Groundwater Observation Well Network; converted outside this repository",
+   "licence": "Open Government Licence - British Columbia",
+   "citation": "BC Provincial Groundwater Observation Well Network, observation well OW444",
+   "about": "BC Provincial Groundwater Observation Well Network, observation well OW444 at Midway, daily mean depth to water and the logger's readings in each day, 2018-04-10 to 2026-08-07. A larger depth is a lower water table. Open Government Licence - British Columbia. Converted from the provincial record by a script outside this repository; the values are those the Midway take was composed on.",
+   "first_date": "2018-04-10",
+   "last_date": "2026-08-07",
+   "used_by": [
+    "midway"
+   ],
+   "page": {
+    "id": "midway_well",
+    "format": "sg-source-json/2",
+    "url": "data/midway_well_2018_2026.json"
+   },
+   "variables": [
+    {
+     "variable": "depth",
+     "units": "m",
+     "long_name": "depth to water",
+     "n_values": 3042,
+     "n_gaps": 0,
+     "min": 7.897271339448024,
+     "max": 10.111872202581338
+    },
+    {
+     "variable": "readings",
+     "units": "1",
+     "long_name": "readings in the day",
+     "n_values": 3042,
+     "n_gaps": 0,
+     "min": 8.0,
+     "max": 33.0
+    }
+   ],
+   "stations": [
+    {
+     "id": "OW444",
+     "name": "Midway well OW444",
+     "lat": 49.0101,
+     "lon": -118.7812,
+     "elevation_m": null,
+     "first_date": "2018-04-10",
+     "last_date": "2026-08-07",
+     "n_values": 6084,
+     "variables": [
+      "depth",
+      "readings"
+     ]
+    }
+   ],
+   "weave": [
+    {
+     "when": {},
+     "action": "none",
+     "why": "No way yet to weave this source into a take."
+    }
+   ]
   }
  ],
- "observations": 265907,
- "sha256": "87c081825a18695097acf2c5cdbbcf90333f9327f51c2a7003354f6f860aa69b"
+ "observations": 292800,
+ "sha256": "45022394674b59486edfff1e10279585a3560f25bc4b14988b13ee68b22d8c0d"
 }

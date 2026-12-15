@@ -22,5 +22,8 @@ web/data/granby_pillow_2010_2024.json
 web/data/okanagan_wells_2010_2024.json
 web/data/okanagan_era5land_snow_2010_2024.json
 web/data/okanagan_pillows_2010_2024.json
+web/data/midway_river_2018_2026.json
+web/data/midway_weather_2018_2023.json
+web/data/midway_well_2018_2026.json
 # Invented fixtures for the data utility (utility/scripts/make_fixtures.py), small and needed by its tests.
 !utility/tests/fixtures/*.nc

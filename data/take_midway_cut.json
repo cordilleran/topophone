@@ -1,0 +1,1075 @@
+{
+ "bars": {
+  "baselines": null,
+  "coverage": "midway_river.flow",
+  "summary": null,
+  "values": "midway_river.flow"
+ },
+ "clock": {
+  "lead_in_seconds": 1,
+  "measure_steps": 5,
+  "play": null,
+  "step_seconds": 0.5
+ },
+ "derive": [],
+ "exhibit": {},
+ "harmony": {
+  "progression": [
+   {
+    "from": "2018-04",
+    "id": "c1",
+    "root_offset": 0
+   }
+  ],
+  "root_midi": 45,
+  "scale": [
+   0,
+   2,
+   4,
+   7,
+   9
+  ]
+ },
+ "id": "blank",
+ "layers": [
+  {
+   "color": 0,
+   "id": "midway_well_depth",
+   "loaded": true,
+   "name": "midway_well.depth",
+   "of": "midway_well.depth",
+   "steps": [
+    {
+     "op": "rank",
+     "over": "all"
+    }
+   ]
+  },
+  {
+   "color": 1,
+   "id": "midway_weather_tmax",
+   "loaded": true,
+   "name": "midway_weather.tmax",
+   "of": "midway_weather.tmax",
+   "steps": [
+    {
+     "log": false,
+     "op": "fit",
+     "over": "all"
+    }
+   ]
+  },
+  {
+   "color": 2,
+   "id": "midway_river_flow",
+   "loaded": true,
+   "name": "midway_river.flow",
+   "of": "midway_river.flow",
+   "steps": [
+    {
+     "op": "rank",
+     "over": "all"
+    }
+   ]
+  },
+  {
+   "color": 3,
+   "id": "midway_weather_tmin",
+   "loaded": true,
+   "name": "midway_weather.tmin",
+   "of": "midway_weather.tmin",
+   "steps": []
+  },
+  {
+   "color": 4,
+   "id": "midway_weather_tmean",
+   "loaded": true,
+   "name": "midway_weather.tmean",
+   "of": "midway_weather.tmean",
+   "steps": [
+    {
+     "log": false,
+     "op": "fit",
+     "over": "all"
+    }
+   ]
+  },
+  {
+   "color": 5,
+   "id": "midway_well_depth_copy",
+   "loaded": true,
+   "name": "midway_well.depth (copy)",
+   "of": "midway_well.depth",
+   "steps": [
+    {
+     "log": false,
+     "op": "fit",
+     "over": "all"
+    }
+   ]
+  },
+  {
+   "color": 0,
+   "id": "midway_weather_snow_depth",
+   "loaded": true,
+   "name": "midway_weather.snow_depth",
+   "of": "midway_weather.snow_depth",
+   "steps": [
+    {
+     "log": false,
+     "op": "fit",
+     "over": "all"
+    }
+   ]
+  },
+  {
+   "color": 1,
+   "id": "midway_weather_snow_depth_copy",
+   "loaded": true,
+   "name": "midway_weather.snow_depth (copy)",
+   "of": "midway_weather.snow_depth",
+   "steps": [
+    {
+     "log": false,
+     "op": "fit",
+     "over": "all"
+    }
+   ]
+  },
+  {
+   "color": 2,
+   "id": "midway_weather_rain",
+   "loaded": true,
+   "name": "midway_weather.rain",
+   "of": "midway_weather.rain",
+   "steps": [
+    {
+     "log": false,
+     "op": "fit",
+     "over": "all"
+    }
+   ]
+  }
+ ],
+ "made_with": "Topophone 0.2.3",
+ "schema": "sg-take/3",
+ "shapers": [
+  {
+   "bucket": {
+    "by": "month"
+   },
+   "derive": [],
+   "fields": [
+    {
+     "id": "flow",
+     "stat": "mean",
+     "variable": "flow"
+    }
+   ],
+   "from": "2018-04-10",
+   "id": "midway_river",
+   "kind": "time_series",
+   "sites": [
+    "12401500"
+   ],
+   "source": "midway_river",
+   "time_variable": "time",
+   "to": "2026-10-18"
+  },
+  {
+   "bucket": {
+    "by": "month"
+   },
+   "derive": [],
+   "fields": [
+    {
+     "id": "rain",
+     "min_count": 28,
+     "stat": "sum",
+     "variable": "rain"
+    },
+    {
+     "id": "snow",
+     "min_count": 28,
+     "stat": "sum",
+     "variable": "snow"
+    },
+    {
+     "id": "snow_depth",
+     "stat": "mean",
+     "variable": "snow_depth"
+    },
+    {
+     "id": "tmax",
+     "stat": "highest",
+     "variable": "tmax"
+    },
+    {
+     "id": "tmean",
+     "stat": "mean",
+     "variable": "tmean"
+    },
+    {
+     "id": "tmin",
+     "stat": "lowest",
+     "variable": "tmin"
+    }
+   ],
+   "from": "2018-04-10",
+   "id": "midway_weather",
+   "kind": "time_series",
+   "sites": [
+    "1135126"
+   ],
+   "source": "midway_weather",
+   "time_variable": "time",
+   "to": "2026-10-18"
+  },
+  {
+   "bucket": {
+    "by": "month"
+   },
+   "derive": [],
+   "fields": [
+    {
+     "id": "depth",
+     "stat": "mean",
+     "variable": "depth"
+    },
+    {
+     "id": "readings",
+     "min_count": 28,
+     "stat": "sum",
+     "variable": "readings"
+    }
+   ],
+   "from": "2018-04-10",
+   "id": "midway_well",
+   "kind": "time_series",
+   "sites": [
+    "OW444"
+   ],
+   "source": "midway_well",
+   "time_variable": "time",
+   "to": "2026-10-18"
+  }
+ ],
+ "title": "Midway: river, well and weather, 2018 to 2026",
+ "tracks": [
+  {
+   "cap": null,
+   "emitter": {
+    "bright": null,
+    "count": {
+     "fixed": 1
+    },
+    "degree": {
+     "bind": {
+      "curve": 0.7,
+      "domain": [
+       0,
+       1
+      ],
+      "field": "midway_weather_rain",
+      "flip": false,
+      "range": [
+       0,
+       10
+      ],
+      "round": true
+     }
+    },
+    "gate": "midway_weather_rain",
+    "register": {
+     "order": "listed",
+     "spacing_degrees": 2
+    },
+    "ring_slots": 1.5,
+    "stagger": 0.25,
+    "sub_steps": 2,
+    "type": "series",
+    "variants": [],
+    "velocity": {
+     "bind": {
+      "domain": [
+       0,
+       1
+      ],
+      "field": "midway_weather_rain",
+      "flip": false,
+      "range": [
+       0.25,
+       0.75
+      ],
+      "round": false
+     }
+    },
+    "walk_down_when": null
+   },
+   "id": "midway_weather_rain_t",
+   "kind": "course",
+   "layer": "midway_weather_rain",
+   "name": "midway_weather.rain",
+   "octave": 1,
+   "strip": {
+    "level": 1,
+    "mute": false,
+    "pan": null,
+    "solo": false
+   },
+   "when": null
+  },
+  {
+   "cap": null,
+   "emitter": {
+    "bright": {
+     "bind": {
+      "curve": 0.5,
+      "domain": [
+       0,
+       1
+      ],
+      "field": "midway_well_depth",
+      "flip": false,
+      "range": [
+       0.45,
+       0.9
+      ],
+      "round": false
+     }
+    },
+    "count": {
+     "fixed": 1
+    },
+    "degree": {
+     "bind": {
+      "domain": [
+       0,
+       1
+      ],
+      "field": "midway_well_depth",
+      "flip": false,
+      "range": [
+       0,
+       10
+      ],
+      "round": true
+     }
+    },
+    "gate": "midway_well_depth",
+    "glide": true,
+    "register": {
+     "order": "listed",
+     "spacing_degrees": 2
+    },
+    "ring_slots": 1,
+    "stagger": 0.25,
+    "sub_steps": 1,
+    "tie": true,
+    "type": "series",
+    "variants": [],
+    "velocity": {
+     "fixed": 0.5
+    },
+    "walk_down_when": null
+   },
+   "id": "midway_well_depth_t",
+   "kind": "tuba",
+   "layer": "midway_well_depth",
+   "name": "midway_well.depth",
+   "strip": {
+    "level": 0.55,
+    "mute": false,
+    "pan": null,
+    "solo": false
+   },
+   "when": null
+  },
+  {
+   "cap": null,
+   "emitter": {
+    "bright": {
+     "bind": {
+      "curve": 0.7,
+      "domain": [
+       0,
+       1
+      ],
+      "field": "midway_well_depth_copy",
+      "flip": false,
+      "levels": 7,
+      "range": [
+       0.1,
+       1
+      ],
+      "round": false
+     }
+    },
+    "count": {
+     "fixed": 1
+    },
+    "degree": {
+     "bind": {
+      "domain": [
+       0,
+       1
+      ],
+      "field": "midway_well_depth_copy",
+      "flip": false,
+      "range": [
+       0,
+       10
+      ],
+      "round": true
+     }
+    },
+    "gate": "midway_well_depth_copy",
+    "register": {
+     "order": "listed",
+     "spacing_degrees": 2
+    },
+    "ring_slots": 1,
+    "stagger": 0.25,
+    "sub_steps": 1,
+    "tie": true,
+    "type": "series",
+    "variants": [],
+    "velocity": {
+     "fixed": 0.5
+    },
+    "walk_down_when": null
+   },
+   "id": "midway_well_depth_t_copy",
+   "kind": "wineglass",
+   "layer": "midway_well_depth_copy",
+   "name": "midway_well.depth (copy)",
+   "strip": {
+    "level": 0.6,
+    "mute": false,
+    "pan": null,
+    "solo": false
+   },
+   "when": null
+  },
+  {
+   "cap": null,
+   "emitter": {
+    "bright": {
+     "bind": {
+      "curve": 0.5,
+      "domain": [
+       0,
+       1
+      ],
+      "field": "midway_weather_snow_depth",
+      "flip": false,
+      "range": [
+       0.2,
+       0.9
+      ],
+      "round": false
+     }
+    },
+    "count": {
+     "fixed": 1
+    },
+    "degree": {
+     "bind": {
+      "domain": [
+       0,
+       1
+      ],
+      "field": "midway_weather_snow_depth_copy",
+      "flip": false,
+      "levels": 7,
+      "range": [
+       0,
+       10
+      ],
+      "round": true
+     }
+    },
+    "gate": "midway_weather_snow_depth_copy",
+    "register": {
+     "order": "listed",
+     "spacing_degrees": 2
+    },
+    "ring_slots": 2.25,
+    "stagger": 0.25,
+    "sub_steps": 1,
+    "type": "series",
+    "variants": [],
+    "velocity": {
+     "bind": {
+      "domain": [
+       0,
+       1
+      ],
+      "field": "midway_weather_snow_depth_copy",
+      "flip": false,
+      "range": [
+       0.25,
+       0.75
+      ],
+      "round": false
+     }
+    },
+    "walk_down_when": null
+   },
+   "id": "midway_weather_snow_depth_t_copy",
+   "kind": "violins",
+   "layer": "midway_weather_snow_depth_copy",
+   "name": "midway_weather.snow_depth (copy)",
+   "octave": -2,
+   "sampler": {
+    "between": "hold",
+    "by": {
+     "kind": "event",
+     "on": {
+      "jumps": 0.9
+     }
+    }
+   },
+   "strip": {
+    "level": 0.6,
+    "mute": false,
+    "pan": null,
+    "solo": false
+   },
+   "when": null
+  },
+  {
+   "cap": null,
+   "emitter": {
+    "bright": null,
+    "count": {
+     "fixed": 1
+    },
+    "degree": {
+     "bind": {
+      "domain": [
+       0,
+       1
+      ],
+      "field": "midway_weather_snow_depth",
+      "flip": false,
+      "range": [
+       0,
+       15
+      ],
+      "round": true
+     }
+    },
+    "gate": "midway_weather_snow_depth",
+    "register": {
+     "order": "listed",
+     "spacing_degrees": 2
+    },
+    "ring_slots": 2.25,
+    "stagger": 0.25,
+    "sub_steps": 1,
+    "type": "series",
+    "variants": [],
+    "velocity": {
+     "bind": {
+      "domain": [
+       0,
+       1
+      ],
+      "field": "midway_weather_snow_depth",
+      "flip": false,
+      "range": [
+       0.25,
+       0.75
+      ],
+      "round": false
+     }
+    },
+    "walk_down_when": null
+   },
+   "id": "midway_weather_snow_depth_t",
+   "kind": "bass",
+   "layer": "midway_weather_snow_depth",
+   "name": "midway_weather.snow_depth",
+   "octave": -2,
+   "sampler": {
+    "between": "hold",
+    "by": {
+     "kind": "event",
+     "on": "peak"
+    }
+   },
+   "strip": {
+    "level": 0.2,
+    "mute": false,
+    "pan": null,
+    "solo": false
+   },
+   "when": null
+  },
+  {
+   "cap": null,
+   "emitter": {
+    "attack": 0.5,
+    "bright": {
+     "bind": {
+      "domain": [
+       0,
+       1
+      ],
+      "field": "midway_weather_tmax",
+      "flip": false,
+      "range": [
+       0.2,
+       1
+      ],
+      "round": false
+     }
+    },
+    "count": {
+     "fixed": 1
+    },
+    "degree": {
+     "bind": {
+      "curve": 0.7,
+      "domain": [
+       0,
+       1
+      ],
+      "field": "midway_weather_tmax",
+      "flip": false,
+      "range": [
+       0,
+       10
+      ],
+      "round": true
+     }
+    },
+    "gate": "midway_weather_tmean",
+    "register": {
+     "order": "listed",
+     "spacing_degrees": 2
+    },
+    "ring_slots": 2,
+    "stagger": 0.25,
+    "sub_steps": 1,
+    "type": "series",
+    "variants": [],
+    "velocity": {
+     "bind": {
+      "curve": 0.7,
+      "domain": [
+       0,
+       1
+      ],
+      "field": "midway_weather_tmax",
+      "flip": false,
+      "range": [
+       0.25,
+       0.8
+      ],
+      "round": false
+     }
+    },
+    "walk_down_when": null
+   },
+   "id": "midway_weather_tmean_t",
+   "kind": "bass",
+   "layer": "midway_weather_tmean",
+   "name": "midway_weather.tmean",
+   "octave": -1,
+   "sampler": {
+    "between": "hold",
+    "by": {
+     "kind": "event",
+     "on": {
+      "rises": 0.5
+     }
+    }
+   },
+   "strip": {
+    "level": 0.25,
+    "mute": false,
+    "pan": null,
+    "solo": false
+   },
+   "when": null
+  },
+  {
+   "cap": null,
+   "emitter": {
+    "bright": {
+     "bind": {
+      "domain": [
+       0,
+       1
+      ],
+      "field": "midway_weather_tmean",
+      "flip": false,
+      "range": [
+       0.2,
+       0.9
+      ],
+      "round": false
+     }
+    },
+    "count": {
+     "fixed": 2
+    },
+    "degree": {
+     "bind": {
+      "domain": [
+       0,
+       1
+      ],
+      "field": "midway_weather_tmin",
+      "flip": false,
+      "range": [
+       0,
+       10
+      ],
+      "round": true
+     }
+    },
+    "gate": "midway_weather_tmin",
+    "register": {
+     "order": "listed",
+     "spacing_degrees": 2
+    },
+    "ring_slots": 2,
+    "stagger": 0.25,
+    "sub_steps": 2,
+    "type": "series",
+    "variants": [],
+    "velocity": {
+     "bind": {
+      "domain": [
+       0,
+       1
+      ],
+      "field": "midway_weather_tmin",
+      "flip": false,
+      "range": [
+       0.5,
+       1
+      ],
+      "round": false
+     }
+    },
+    "walk_down_when": null
+   },
+   "id": "midway_weather_tmin_t",
+   "kind": "triangle",
+   "layer": "midway_weather_tmin",
+   "name": "midway_weather.tmin",
+   "sampler": {
+    "by": {
+     "kind": "event",
+     "on": "trough"
+    }
+   },
+   "strip": {
+    "level": 1.8,
+    "mute": false,
+    "pan": null,
+    "solo": false
+   },
+   "when": null
+  },
+  {
+   "cap": null,
+   "emitter": {
+    "bright": {
+     "bind": {
+      "domain": [
+       0,
+       1
+      ],
+      "field": "midway_river_flow",
+      "flip": false,
+      "range": [
+       0.2,
+       0.95
+      ],
+      "round": false
+     }
+    },
+    "count": {
+     "fixed": 1
+    },
+    "degree": {
+     "bind": {
+      "curve": 0.5,
+      "domain": [
+       0,
+       1
+      ],
+      "field": "midway_river_flow",
+      "flip": false,
+      "range": [
+       0,
+       10
+      ],
+      "round": true
+     }
+    },
+    "gate": "midway_river_flow",
+    "register": {
+     "order": "listed",
+     "spacing_degrees": 2
+    },
+    "ring_slots": 1.75,
+    "stagger": 0.25,
+    "sub_steps": 2,
+    "type": "series",
+    "variants": [],
+    "velocity": {
+     "bind": {
+      "curve": 0.5,
+      "domain": [
+       0,
+       1
+      ],
+      "field": "midway_river_flow",
+      "flip": false,
+      "range": [
+       0.25,
+       0.75
+      ],
+      "round": false
+     }
+    },
+    "walk_down_when": null
+   },
+   "id": "midway_river_flow_t",
+   "kind": "cajon",
+   "layer": "midway_river_flow",
+   "name": "midway_river.flow",
+   "sampler": {
+    "by": {
+     "kind": "event",
+     "on": {
+      "falls": 0.5
+     }
+    }
+   },
+   "strip": {
+    "level": 0.95,
+    "mute": false,
+    "pan": {
+     "spread": {
+      "order": "lon",
+      "width": 0.7
+     }
+    },
+    "solo": false
+   },
+   "when": null
+  },
+  {
+   "cap": null,
+   "emitter": {
+    "bright": null,
+    "count": {
+     "fixed": 1
+    },
+    "degree": {
+     "bind": {
+      "domain": [
+       0,
+       1
+      ],
+      "field": "midway_weather_tmax",
+      "flip": false,
+      "range": [
+       0,
+       10
+      ],
+      "round": true
+     }
+    },
+    "gate": "midway_weather_tmax",
+    "register": {
+     "order": "listed",
+     "spacing_degrees": 2
+    },
+    "ring_slots": 2.25,
+    "stagger": 0.25,
+    "sub_steps": 1,
+    "type": "series",
+    "variants": [],
+    "velocity": {
+     "bind": {
+      "domain": [
+       0,
+       1
+      ],
+      "field": "midway_weather_tmax",
+      "flip": false,
+      "range": [
+       0.25,
+       0.75
+      ],
+      "round": false
+     }
+    },
+    "walk_down_when": null
+   },
+   "id": "midway_weather_tmax_t",
+   "kind": "conga",
+   "layer": "midway_weather_tmax",
+   "name": "midway_weather.tmax",
+   "sampler": {
+    "by": {
+     "kind": "event",
+     "on": {
+      "rises": 0.5
+     }
+    }
+   },
+   "strip": {
+    "level": 0.5,
+    "mute": false,
+    "pan": null,
+    "solo": false
+   },
+   "when": null
+  },
+  {
+   "cap": null,
+   "emitter": {
+    "cell": {
+     "per_step": 2
+    },
+    "kit": "sampled",
+    "rows": [
+     {
+      "drum": "kick",
+      "id": "kick",
+      "level_db": -12,
+      "steps": "x...x.......x..."
+     },
+     {
+      "drum": "kick",
+      "id": "snare",
+      "level_db": -8,
+      "pan": 0.05,
+      "steps": "...x.x.........."
+     },
+     {
+      "drum": "hat",
+      "id": "hat",
+      "steps": "x...x..........."
+     }
+    ],
+    "type": "drums"
+   },
+   "id": "drums1",
+   "kind": "kit",
+   "name": "Drums",
+   "strip": {
+    "level": 1,
+    "mute": false,
+    "pan": null,
+    "solo": false
+   },
+   "when": null
+  },
+  {
+   "cap": null,
+   "emitter": {
+    "bright": null,
+    "follow": true,
+    "level": {
+     "fixed": 0.06
+    },
+    "midi": 45,
+    "sway": {
+     "depth": 0.5,
+     "steps": 32
+    },
+    "type": "hold",
+    "variants": []
+   },
+   "id": "bed_12",
+   "kind": "drone",
+   "name": "Drone bed, octave",
+   "origin": {
+    "by": "studio drone bed",
+    "pack": null,
+    "take": null
+   },
+   "strip": {
+    "level": 1.05,
+    "mute": false,
+    "pan": null,
+    "solo": false
+   },
+   "when": null
+  },
+  {
+   "cap": null,
+   "emitter": {
+    "bright": null,
+    "follow": true,
+    "level": {
+     "fixed": 0.06
+    },
+    "midi": 33,
+    "sway": {
+     "depth": 0.5,
+     "steps": 32
+    },
+    "type": "hold",
+    "variants": []
+   },
+   "id": "bed_0",
+   "kind": "drone",
+   "name": "Drone bed, root",
+   "origin": {
+    "by": "studio drone bed",
+    "pack": null,
+    "take": null
+   },
+   "strip": {
+    "level": 1.75,
+    "mute": false,
+    "pan": null,
+    "solo": false
+   },
+   "when": null
+  },
+  {
+   "cap": null,
+   "emitter": {
+    "bright": null,
+    "follow": true,
+    "level": {
+     "fixed": 0.06
+    },
+    "midi": 40,
+    "sway": {
+     "depth": 0.5,
+     "steps": 32
+    },
+    "type": "hold",
+    "variants": []
+   },
+   "id": "bed_7",
+   "kind": "drone",
+   "name": "Drone bed, fifth",
+   "origin": {
+    "by": "studio drone bed",
+    "pack": null,
+    "take": null
+   },
+   "strip": {
+    "level": 1.05,
+    "mute": false,
+    "pan": null,
+    "solo": false
+   },
+   "when": null
+  }
+ ]
+}

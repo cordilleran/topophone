@@ -31,7 +31,7 @@ All Python runs with `python3 -I`. The data scripts need a geospatial environmen
 | `fetch_covariates.py` | Fetches the raw snow pillow, observation well, ERA5-Land and MODIS files (and the station locations) from the public services, for `covariates_to_source.py`. |
 | `covariates_to_source.py` | Snow pillows, observation wells, ERA5-Land snow depth (modelled) and MODIS productivity to `sg-source-json/1`, over any window; reads every value back against the values read from its raw files. |
 | `midway_fetch.py` | Fetches the raw files for the Midway pack from public services: the Kettle near Ferry (USGS), Boundary Creek (WSC HYDAT and real time), well OW444, ERA5-Land and ERA5 at Midway, and the CanDCS-U6 monthly projections (GeoMet-Climate WCS). |
-| `midway_to_source.py` | The Midway pack's seven sources (`sg-source-json/2`): river, creek, well, modelled weather, projections, streamflow normals and day length; reads every file back and checks it. |
+| `midway_to_source.py` | Seven Midway sources (`sg-source-json/2`): river, creek, well, modelled weather, projections, streamflow normals and day length; reads every file back and checks it. The Midway starter pack does not ship these: its three files were converted earlier, outside this repository, and are kept as its take was composed on them (`DATA-LICENSES.md`). |
 | `make_godbout_take.py` | The Godbout count take: the song's hit counts read by take settings alone. |
 | `make_awkward_tables.py`, `make_import_tables.py` | Invented tables written badly on purpose, with the truth each cell must equal, for the table reader and the import. |
 | `prepare_map_data.py`, `build_map.sh`, `fit_basemap.py` | The Snow Course basemap (RustGIS), cropped to the map extent. |

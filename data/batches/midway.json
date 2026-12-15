@@ -1,0 +1,38 @@
+{
+  "about": "Starter pack: Midway, on the Kettle River at the border. The river near Ferry (USGS), the Midway climate station (ECCC) and observation well OW444 (BC), with the take the project's author composed on them. Run: sg batch data/batches/midway.json <outdir>",
+  "sources": [
+    {
+      "id": "midway_river",
+      "path": "../midway_river_2018_2026.json"
+    },
+    {
+      "id": "midway_weather",
+      "path": "../midway_weather_2018_2023.json"
+    },
+    {
+      "id": "midway_well",
+      "path": "../midway_well_2018_2026.json"
+    }
+  ],
+  "commands": [
+    {
+      "id": "plan.set",
+      "params": {
+        "name": "take_midway_cut",
+        "plan": {
+          "$file": "../take_midway_cut.json",
+          "$merge": {
+            "kind": "take/1"
+          }
+        }
+      }
+    },
+    {
+      "id": "score.build",
+      "params": {
+        "plan": "take_midway_cut"
+      },
+      "out": "take_midway_cut_score.json"
+    }
+  ]
+}

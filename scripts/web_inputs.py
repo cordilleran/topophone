@@ -2,7 +2,7 @@
 Each entry's batch file (data/batches/<entry>.json, or named by the entry's "batch" key in
 web/data/catalogue.json) is run with the native sg, and each plan's score.build output is
 copied to web/data/cli/<entry>__<plan>.json for the page's parity check. A source in
-sg-source-json/1 (the entry's own or one in "also") is copied into web/data/ when the catalogue names it there.
+sg-source-json/1 or /2 (the entry's own or one in "also") is copied into web/data/ when the catalogue names it there.
 Usage: python3 -I scripts/web_inputs.py <path to sg> (build_web.sh runs it). Scratch goes to $SG_WORK."""
 import json, os, shutil, subprocess, sys
 from pathlib import Path
@@ -17,9 +17,9 @@ for e in cat["entries"]:
     if not batch.exists():
         sys.exit(f"{e['id']}: no batch file {batch.relative_to(ROOT)}")
     b = json.loads(batch.read_text(encoding="utf-8"))
-    # The entry's source and each source it names in "also", when in sg-source-json/1.
+    # The entry's source and each source it names in "also", when in sg-source-json/1 or /2.
     for s_ in [e["source"], *e.get("also", [])]:
-        if s_.get("format") == "sg-source-json/1":
+        if s_.get("format") in ("sg-source-json/1", "sg-source-json/2"):
             src = next(x for x in b["sources"] if x["id"] == s_["id"])
             shutil.copyfile((batch.parent / src["path"]).resolve(), ROOT / "web" / s_["url"])
     work = Path(os.environ.get("SG_WORK") or "out") / "web_cli" / e["id"]

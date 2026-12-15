@@ -67,6 +67,12 @@ T = {
              ("Hear only the top quarter", steps_of("region_ice", [{"op": "slice", "above": 0.75}, {"op": "fit"}]))),
         step("The Map tab places the regions; each lights as it sounds, and its size follows its ice.", "map"),
     ]},
+    "midway": {"take": "take_midway_cut", "steps": [
+        step("Press Play, or Space. Each month from April 2018 to October 2026 lasts half a second. A drone bed on A and a drum pattern run throughout. The well at Midway is played twice: the tuba follows each month's rank among all the months, the wine glasses its depth, and each holds while its pitch stays the same. A deeper water table plays higher.", "play"),
+        step("The other voices sound only when the data turn. The cajon strikes when the river's monthly flow falls below its median; the congas when the month's highest temperature rises to its median; the triangle at a low in the month's lowest temperature; the bowed bass at a peak in snow on the ground; the violins when snow on the ground changes as much as in its largest tenth of changes.", "laydown"),
+        step("The weather file ends on 10 June 2023, so the weather voices stop there. The last three years are the river, the well, the drums and the drone alone: a silence for want of measurements, not a dry sky. The well's record ends on 7 August 2026, so the tuba and the wine glasses stop for the last two months. The river's months from February 2026 on are mostly provisional and may still be revised.", "laydown"),
+        step("The Map tab places the river gauge near Ferry, Washington, the Midway climate station and the well, all within about 3.5 km of each other across the border.", "map"),
+    ]},
     "godbout": {"take": "take_godbout_starter", "steps": [
         step("Press Play, or Space. Each bar is six hours of a 15-day weather forecast made on 16 October 2026. Nothing here was measured: you hear what the model expected.", "play"),
         step("The sun is the pulse. Sunshine sets how hard the first drum kit hits and how many of its plain hits sound, so it swells by day and thins at night.", "laydown"),

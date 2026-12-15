@@ -98,6 +98,29 @@
     "licence": "CC BY 4.0",
     "licence_url": "https://creativecommons.org/licenses/by/4.0/"
    }
+  ],
+  "midway_river": [
+   {
+    "name": "US Geological Survey, 12401500 Kettle River near Ferry, Washington, daily mean discharge",
+    "url": "https://waterdata.usgs.gov/monitoring-location/12401500/",
+    "licence": "US public domain"
+   }
+  ],
+  "midway_weather": [
+   {
+    "name": "Environment and Climate Change Canada, daily climate, station 1135126 Midway",
+    "url": "https://climate.weather.gc.ca/",
+    "licence": "Environment and Climate Change Canada Data Services End-use Licence 2.1.1",
+    "licence_url": "https://eccc-msc.github.io/open-data/licence/readme_en/"
+   }
+  ],
+  "midway_well": [
+   {
+    "name": "BC Provincial Groundwater Observation Well Network, observation well OW444",
+    "url": "https://www2.gov.bc.ca/gov/content/environment/air-land-water/water/groundwater-wells-aquifers/groundwater-observation-well-network",
+    "licence": "Open Government Licence – British Columbia",
+    "licence_url": "https://www2.gov.bc.ca/gov/content/data/open-data/open-government-licence-bc"
+   }
   ]
  }
 }
