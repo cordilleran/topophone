@@ -2230,6 +2230,25 @@ fn a_sampler_or_kit_that_cannot_play_is_refused_in_words() {
         serde_json::to_value(&build(&t).unwrap().hits[0]).unwrap()["kit"].clone()
     };
     assert_eq!(kit_of("sampled", "kick"), json!("sampled"));
+    // A row's level reaches +12 dB (0.4.2), and an accented hit is held to +12 dB.
+    let lv = |db: f64| {
+        drums_take(
+            json!({"type": "drums", "length": 1, "kit": "drawn", "accent": {"fixed": 0.0},
+        "rows": [{"id": "r", "drum": "kick", "steps": "X", "level_db": db}]}),
+        )
+    };
+    assert!(lv(12.0).validate().is_ok());
+    assert!(
+        lv(12.5)
+            .validate()
+            .unwrap_err()
+            .path
+            .ends_with(".rows[0].level_db")
+    );
+    let amp = serde_json::to_value(&build(&lv(12.0)).unwrap().hits[0]).unwrap()["amp"]
+        .as_f64()
+        .unwrap();
+    assert!((amp - 10f64.powf(12.0 / 20.0)).abs() < 1e-6, "amp {amp}");
     // The woodblock and the shaker are drawn in both kits, and a drawn hit says nothing.
     assert_eq!(kit_of("sampled", "block"), Value::Null);
     assert_eq!(kit_of("drawn", "kick"), Value::Null);

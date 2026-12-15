@@ -4,6 +4,27 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-12-15
+
+More voices and a louder kick. Takes are still `sg-take/4`; a drum row's level now reaches +12 dB.
+
+**Listened to:** by the author: the six new voices and the kick in both kits, before and after, on a listening page. The kick is better. Not listened to: the choir's change for low notes (measured within 2 dB of the deck from A1 to C5), and the `sgu` changes (data only).
+
+### Added
+
+- Six synth voices, each after a standard voice in another open-source deck and written as our own code: Supersaw (Sonic Pi, Strudel), Acid bass (Sonic Pi's tb303, Tone.js's MonoSynth), Chip lead (Sonic Pi's chiplead), FM bass (Tone.js's FMSynth), Choir (Strudel's vowel filter) and Kalimba (Sonic Pi). Each is levelled to the deck at middle C. The choir's vowel follows the note a third of the way and its level rises as the note falls, to +6 dB at most: measured within 2 dB of the deck from A1 to C5.
+
+### Changed
+
+- The kick is louder again in both kits: the drawn kick has more drive and a short knock an octave up, about 3 dB over the snare on a small speaker; the sampled kick is 3 dB up.
+- A drum row's level reaches +12 dB (it stopped at +6), and an accented hit is held to +12 dB.
+- `sgu sun` computes the sun's position once a time step, not once a site and step.
+- `scripts/check.sh release` pins Playwright for its accessibility step (`SG_PLAYWRIGHT` names another version).
+
+### Fixed
+
+- `sgu sun` refuses an unknown flag or a flag without its value; it ignored them.
+
 ## [0.4.1] - 2026-12-15
 
 Weave any source into any take in the browser, and fixes. Takes are still `sg-take/4`.

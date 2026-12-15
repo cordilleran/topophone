@@ -31,6 +31,6 @@ Contributions are licensed under the project's licences: Apache-2.0 for code, CC
 ## Releases (for the maintainer)
 
 1. All gates pass, `CHANGELOG.md` has the release section, and the workspace version in `Cargo.toml` is bumped.
-2. `bash scripts/check.sh release` passes, and the changelog says what was listened to.
+2. `bash scripts/check.sh release` passes, and the changelog says what was listened to. Its accessibility step pins Playwright; set `SG_PLAYWRIGHT` to the version whose browsers you have installed.
 
 Everyone who takes part follows the [code of conduct](CODE_OF_CONDUCT.md).

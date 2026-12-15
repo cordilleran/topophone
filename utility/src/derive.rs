@@ -145,6 +145,9 @@ pub fn day_phases(q: &[f64], ice: &[bool], doy: &[i64]) -> Vec<Option<usize>> {
 /// `min_run` absorbed into the run before. A bar with a gap day is a gap, and ends a stretch: the
 /// rule runs on each stretch of bars with none.
 pub fn bar_phases(days: &[Option<usize>], bar_days: usize, min_run: usize) -> Vec<Option<usize>> {
+    // The phases in alphabetical order of their names, sorted once: a tie goes to the first.
+    let mut by_name: [usize; PHASES.len()] = std::array::from_fn(|p| p);
+    by_name.sort_by_key(|p| PHASES[*p]);
     let bars = days.chunks(bar_days).map(|c| {
         if c.iter().any(Option::is_none) {
             return None;
@@ -154,10 +157,8 @@ pub fn bar_phases(days: &[Option<usize>], bar_days: usize, min_run: usize) -> Ve
             count[*p] += 1;
         }
         // The first most-common phase in alphabetical order of the names.
-        let mut by_name: Vec<usize> = (0..5).collect();
-        by_name.sort_by_key(|p| PHASES[*p]);
         let best = by_name.iter().map(|p| count[*p]).max().unwrap_or(0);
-        by_name.into_iter().find(|p| count[*p] == best)
+        by_name.iter().copied().find(|p| count[*p] == best)
     });
     let bars: Vec<Option<usize>> = bars.collect();
     let mut out = vec![None; bars.len()];

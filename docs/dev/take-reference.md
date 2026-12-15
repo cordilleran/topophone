@@ -113,6 +113,8 @@ An agent does not yet edit a pace, a fade, brightness, a bass, a region's octave
 
 A drum track's `kit` is `drawn` (the default) or `sampled`. The drums `crash`, `ride`, `china` and `tom` need the sampled kit; `block` and `shaker` are drawn in both. A sampled hit picks one of three loudness layers, plays at the hit's own loudness, and is cut short when `decay` is under 0.15 s; from there it rings whole. In the score a sampled hit has `kit: "sampled"`.
 
+Each drum row has a `level_db`, -24 to +12 dB (0.4.2; to +6 before). A hit's loudness is the track's accent, 6 dB more for an accented cell (`X`), and the row's level, held to +12 dB.
+
 ## Versions
 
 `sg-take/2` (0.2) adds a slice's `below`, a track's `sampler` and `octave`, a drum track's `kit` and the shaper `time_series`, all optional. A `sg-take/1` take opens unchanged.

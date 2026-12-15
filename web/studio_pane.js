@@ -111,7 +111,7 @@ function rowStrip(tr, em) {
   const drum = picker(`${lbl} row drum`, drumsOf(em).map((d) => ({ value: d.id, label: d.label, hint: d.hint })), r.drum, (v) => edit([{ op: "replace", path: `${rp}/drum`, value: v }], `row is now ${S.KIT.drums.find((d) => d.id === v)?.label || v}`), { kind: "seg" });
   const rng = (label, v, lo, hi, st, words, write) => { const x = el("input", { type: "range", min: String(lo), max: String(hi), step: String(st), value: String(v) }); x.setAttribute("aria-label", `${lbl} ${label.toLowerCase()}`); x.setAttribute("aria-valuetext", words(v)); const o = el("output", { className: "mono", textContent: words(v) }); x.addEventListener("input", () => { o.textContent = words(Number(x.value)); x.setAttribute("aria-valuetext", o.textContent); }); x.addEventListener("change", () => write(Number(x.value))); return el("label", { className: "rng" }, el("span", { textContent: label }), o, x); };
   const dbw = (x) => `${x > 0 ? "+" : x < 0 ? "−" : ""}${Math.abs(x)} dB`, panw = (x) => (Math.abs(x) < 0.01 ? "centre" : `${Math.round(Math.abs(x) * 100)}% ${x < 0 ? "left" : "right"}`);
-  const lvl = rng("Level", r.level_db ?? 0, -24, 6, 1, dbw, (x) => put("level_db", x, 0, `level ${dbw(x)}`));
+  const lvl = rng("Level", r.level_db ?? 0, -24, 12, 1, dbw, (x) => put("level_db", x, 0, `level ${dbw(x)}`));
   const pan = rng("Pan", r.pan ?? 0, -1, 1, 0.05, panw, (x) => put("pan", Math.round(x * 100) / 100, 0, `pan ${panw(x)}`));
   const mute = el("button", { type: "button", textContent: r.mute ? "Unmute" : "Mute" }); mute.setAttribute("aria-pressed", String(!!r.mute));
   mute.addEventListener("click", () => put("mute", !r.mute, false, r.mute ? "unmuted" : "muted"));

@@ -1151,3 +1151,31 @@ fn river_phase_refusals_are_in_words() {
             .contains("beside the recipe")
     );
 }
+
+#[test]
+fn sgu_sun_refuses_an_unknown_flag_or_a_flag_without_a_value() {
+    let a = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+    assert!(
+        crate::sun::check_flags(&a(&[
+            "--sites",
+            "49,-118",
+            "--start",
+            "2026-01-01",
+            "--daylength",
+            "d.json"
+        ]))
+        .is_ok()
+    );
+    assert_eq!(
+        crate::sun::check_flags(&a(&["--sites", "49,-118", "--day-length", "d.json"])).unwrap_err(),
+        "sgu sun does not take --day-length"
+    );
+    assert_eq!(
+        crate::sun::check_flags(&a(&["--out", "--id", "x"])).unwrap_err(),
+        "--out needs a value"
+    );
+    assert_eq!(
+        crate::sun::check_flags(&a(&["--out"])).unwrap_err(),
+        "--out needs a value"
+    );
+}

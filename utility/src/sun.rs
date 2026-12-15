@@ -50,7 +50,12 @@ fn jd(minutes: f64) -> f64 {
 
 /// The sun's altitude in degrees at a site and a UTC instant (minutes since 1970).
 pub fn altitude(lat: f64, lon: f64, minutes: f64) -> f64 {
-    let (decl, eot) = position(jd(minutes));
+    altitude_from(lat, lon, minutes, position(jd(minutes)))
+}
+
+/// The altitude from the sun's declination and equation of time at that instant, so a run over
+/// many sites computes the sun's position once a time step, not once a site and step.
+fn altitude_from(lat: f64, lon: f64, minutes: f64, (decl, eot): (f64, f64)) -> f64 {
     let tst = (minutes.rem_euclid(1440.0) + eot + 4.0 * lon).rem_euclid(1440.0);
     let h = (tst / 4.0 - 180.0).to_radians();
     let (la, de) = (lat.to_radians(), decl.to_radians());
@@ -237,6 +242,33 @@ pub fn sites(arg: &str) -> Result<Vec<Site>, String> {
     Ok(out)
 }
 
+/// The flags `sgu sun` takes, each followed by its value.
+const FLAGS: [&str; 7] = [
+    "--sites",
+    "--start",
+    "--end",
+    "--step",
+    "--out",
+    "--id",
+    "--daylength",
+];
+
+/// Every argument after `sun` is a known flag followed by its value: an unknown flag, or a flag
+/// with no value, is an error naming it.
+pub fn check_flags(args: &[String]) -> Result<(), String> {
+    let mut k = 0;
+    while k < args.len() {
+        if !FLAGS.contains(&args[k].as_str()) {
+            return Err(format!("sgu sun does not take {}", args[k]));
+        }
+        if args.get(k + 1).is_none_or(|v| v.starts_with("--")) {
+            return Err(format!("{} needs a value", args[k]));
+        }
+        k += 2;
+    }
+    Ok(())
+}
+
 /// A UTC instant `YYYY-MM-DD` or `YYYY-MM-DDTHH:MM` to minutes since 1970.
 pub fn parse_time(s: &str) -> Result<i64, String> {
     let bad = || format!("{s:?} is not a time like 2026-06-21 or 2026-06-21T06:30 (UTC)");
@@ -309,14 +341,17 @@ pub fn sun(r: &Request) -> Result<Vec<Value>, String> {
         fmt(r.end),
         r.step
     );
-    // Site-major, flat: the file's [site, time] layout.
+    // Site-major, flat: the file's [site, time] layout. The sun's position depends on the time
+    // only, so it is computed once a step.
+    let pos: Vec<(f64, f64)> = times.iter().map(|t| position(jd(*t as f64))).collect();
     let alt: Vec<Value> = r
         .sites
         .iter()
         .flat_map(|s| {
             times
                 .iter()
-                .map(|t| json!(r4(altitude(s.lat, s.lon, *t as f64))))
+                .zip(&pos)
+                .map(|(t, p)| json!(r4(altitude_from(s.lat, s.lon, *t as f64, *p))))
         })
         .collect();
     let site_json: Vec<Value> = r

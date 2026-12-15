@@ -2858,7 +2858,7 @@ fn drum_hits(
                 if c != b'X' && u >= chance {
                     continue;
                 }
-                let db = (accent + if c == b'X' { 6.0 } else { 0.0 } + r.level_db).min(6.0);
+                let db = (accent + if c == b'X' { 6.0 } else { 0.0 } + r.level_db).min(12.0);
                 out.push(Hit {
                     kit: match r.drum {
                         sg_core::take::Drum::Block | sg_core::take::Drum::Shaker => {

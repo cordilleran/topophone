@@ -1158,6 +1158,7 @@ pub struct DrumRow {
     pub drum: Drum,
     /// One character a cell: '.' rest, 'x' hit, 'X' accented hit.
     pub steps: String,
+    /// The row's level, -24 to +12 dB (to +6 before 0.4.2: a kick at its loudest was still quiet).
     #[serde(default, skip_serializing_if = "is_zero_f64")]
     pub level_db: f64,
     #[serde(default, skip_serializing_if = "is_zero_f64")]
@@ -2026,7 +2027,7 @@ fn check_drums(e: &str, d: &Drums) -> Result<(), Error> {
                 format!("'{c}' is not a cell: use '.' rest, 'x' hit or 'X' accent"),
             ));
         }
-        check_range(&format!("{q}.level_db"), r.level_db, -24.0, 6.0)?;
+        check_range(&format!("{q}.level_db"), r.level_db, -24.0, 12.0)?;
         check_range(&format!("{q}.pan"), r.pan, -1.0, 1.0)?;
     }
     for (k, n, lo, hi) in [

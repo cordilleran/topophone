@@ -7,10 +7,12 @@
 // bar (marimba), a Karplus-Strong string (pluck) and bowed glass (glass), each with the deck's trim in dB and its
 // envelope (soft for the held voices; the struck ones ring down on their own).
 
-export const DECK = ["sine", "soft", "reed", "hollow", "pad", "bell", "epiano", "marimba", "pluck", "glass", "drop"];
+export const DECK = ["sine", "soft", "reed", "hollow", "pad", "bell", "epiano", "marimba", "pluck", "glass", "drop",
+  "supersaw", "acid", "chip", "fmbass", "choir", "kalimba"];
 // The deck's trims, except pluck: 9 dB on a peak-normalised burst drove the compressor on every
 // attack, so the string sits at +3 dB here.
-const TRIM_DB = { sine: -3, soft: -2, reed: 0, hollow: -3, pad: 1, epiano: -1, marimba: -2.5, bell: 0, pluck: 3, glass: -3, drop: 0 };
+const TRIM_DB = { sine: -3, soft: -2, reed: 0, hollow: -3, pad: 1, epiano: -1, marimba: -2.5, bell: 0, pluck: 3, glass: -3, drop: 0,
+  supersaw: 5.5, acid: 3, chip: -0.5, fmbass: -2.5, choir: 6.5, kalimba: -1.5 };
 const PLUCK_CACHE = 64;
 const H = 20;
 const upTo = (step = 1) => { const o = []; for (let h = 1; h <= H; h += step) o.push(h); return o; };
@@ -20,6 +22,8 @@ const SPECTRA = {
   reed: upTo().map((h) => [h, 1 / h]),
   hollow: upTo(2).map((h) => [h, 1 / h]),
 };
+// A pulse a quarter of the period wide (the chip lead's wave), as cosine and sine parts.
+const PULSE = upTo().map((h) => [h, Math.sin(2 * Math.PI * h * 0.25) / (h * Math.PI), (1 - Math.cos(2 * Math.PI * h * 0.25)) / (h * Math.PI)]);
 
 // An exponential ring-down from `v0` at `t0` (time constant `tau`), then a 20 ms ramp to silence
 // ending at `end`, so a source never stops while still audible.
@@ -35,7 +39,8 @@ export class Deck {
   wave(name) {
     if (!this.waves[name]) {
       const real = new Float32Array(H + 1), imag = new Float32Array(H + 1);
-      for (const [h, a] of SPECTRA[name]) imag[h] = a;
+      if (name === "pulse") for (const [h, a, b] of PULSE) { real[h] = a; imag[h] = b; }
+      else for (const [h, a] of SPECTRA[name]) imag[h] = a;
       this.waves[name] = this.ctx.createPeriodicWave(real, imag);
     }
     return this.waves[name];
@@ -164,6 +169,101 @@ export class Deck {
       s.connect(g); s.start(when); s.stop(end + 0.01); stops.push(s);
       return { srcs: stops, nodes: [g] };
     }
+    // The voices below follow standard voices in other open-source decks (named on each), as our
+    // own code: none of their code is used.
+    // A held envelope: attack `a`, hold to the note's end, release `rel`. Returns the end time.
+    const held = (a, rel) => {
+      a = Math.min(a, d / 2);
+      g.gain.setValueAtTime(0, when); g.gain.linearRampToValueAtTime(amp, when + a);
+      g.gain.setValueAtTime(amp, when + d); g.gain.linearRampToValueAtTime(0, when + d + rel);
+      return when + d + rel + 0.02;
+    };
+    const top = 0.42 * c.sampleRate;
+    if (voice === "supersaw") {
+      // Seven saws spread over 44 cents (Sonic Pi's supersaw, Strudel's supersaw), under a gentle low-pass.
+      const end = held(0.04, release ?? 0.25), lp = c.createBiquadFilter(), nodes = [g, lp];
+      lp.type = "lowpass"; lp.frequency.value = Math.min(top, Math.max(1200, freq * 6)); lp.Q.value = 0.5; lp.connect(g);
+      // Each saw starts 1 ms after the one before, so no two begin in phase.
+      for (const [i, [cents, k]] of [[0, 1], [-7, 0.7], [7, 0.7], [-14, 0.55], [14, 0.55], [-22, 0.4], [22, 0.4]].entries()) {
+        const o = c.createOscillator(), mg = c.createGain(); o.type = "sawtooth";
+        o.frequency.value = freq * 2 ** (cents / 1200);
+        mg.gain.value = k / 4.3; o.connect(mg).connect(lp); o.start(when + 0.001 * i); o.stop(end); stops.push(o); nodes.push(mg);
+      }
+      return { srcs: stops, nodes };
+    }
+    if (voice === "acid") {
+      // A saw through a resonant low-pass whose cutoff falls from high to near the note (Sonic Pi's
+      // tb303, Tone.js's MonoSynth).
+      const end = held(0.005, release ?? 0.08), lp = c.createBiquadFilter(), o = c.createOscillator();
+      o.type = "sawtooth"; o.frequency.value = freq;
+      lp.type = "lowpass"; lp.Q.value = 9;
+      lp.frequency.setValueAtTime(Math.min(top, freq * 10), when);
+      lp.frequency.setTargetAtTime(Math.min(top, freq * 1.6), when, 0.12);
+      const pre = c.createGain(); pre.gain.value = 0.5;
+      o.connect(pre).connect(lp).connect(g); o.start(when); o.stop(end); stops.push(o);
+      return { srcs: stops, nodes: [g, lp, pre] };
+    }
+    if (voice === "chip") {
+      // A quarter-width pulse with a late vibrato (Sonic Pi's chiplead, the NES pulse channel).
+      const end = held(0.004, release ?? 0.04), o = osc(freq, this.wave("pulse"));
+      o.connect(g); o.start(when); o.stop(end); stops.push(o);
+      // The vibrato comes in after 0.18 s, so a note shorter than 0.4 s plays steady.
+      if (d < 0.4) return { srcs: stops, nodes: [g] };
+      const lfo = c.createOscillator(), dep = c.createGain(); lfo.frequency.value = 5.5;
+      dep.gain.setValueAtTime(0, when + 0.18); dep.gain.linearRampToValueAtTime(freq * 0.006, when + 0.4);
+      lfo.connect(dep).connect(o.frequency); lfo.start(when); lfo.stop(end); stops.push(lfo);
+      return { srcs: stops, nodes: [g, dep] };
+    }
+    if (voice === "fmbass") {
+      // Two-operator FM at a 1:1 ratio, bright at the attack and rounder as it holds (Tone.js's
+      // FMSynth, Sonic Pi's fm). No octave below: a pitch test heard that as the note an octave low.
+      const end = held(0.006, release ?? 0.1), car = osc(freq), nodes = [g];
+      if (freq < top / 6) {
+        const mod = osc(freq), dev = c.createGain();
+        dev.gain.setValueAtTime(4 * freq, when); dev.gain.setTargetAtTime(0.7 * freq, when, 0.09);
+        mod.connect(dev).connect(car.frequency); mod.start(when); mod.stop(end); stops.push(mod); nodes.push(dev);
+      }
+      car.connect(g); car.start(when); car.stop(end); stops.push(car);
+      return { srcs: stops, nodes };
+    }
+    if (voice === "choir") {
+      // Two slightly detuned saws with a slow vibrato through the formants of an open "ah"
+      // (Strudel's vowel filter).
+      const end = held(0.18, release ?? 0.45), src = c.createGain(), nodes = [g, src];
+      const lfo = c.createOscillator(), dep = c.createGain(); lfo.frequency.value = 4.8; dep.gain.value = freq * 0.004;
+      lfo.connect(dep); lfo.start(when); lfo.stop(end); stops.push(lfo); nodes.push(dep);
+      for (const cents of [-5, 5]) {
+        const o = c.createOscillator(); o.type = "sawtooth"; o.frequency.value = freq * 2 ** (cents / 1200);
+        dep.connect(o.frequency); o.connect(src); o.start(when); o.stop(end); stops.push(o);
+      }
+      // The formants move a third of the way with the note (in octaves, from middle C, within
+      // a 0.6 to 1.4 shift): fixed, a low note fell under them and sounded 7 dB quieter.
+      const shift = Math.min(1.4, Math.max(0.6, (freq / 261.63) ** (1 / 3)));
+      // Even so, a saw's partials under the formants weaken as the note falls: a level that
+      // rises as the note falls (to +6 dB at most) keeps the choir within 2 dB of the deck from A1 to C5.
+      src.gain.value = 0.5 * Math.min(2, Math.max(0.6, (261.63 / freq) ** 0.65));
+      for (const [f0, q, k] of [[800, 9, 1], [1150, 10, 0.5], [2900, 12, 0.3], [3900, 14, 0.12]]) {
+        const f = f0 * shift;
+        if (f >= top) continue;
+        const bp = c.createBiquadFilter(), fg = c.createGain(); bp.type = "bandpass"; bp.frequency.value = f; bp.Q.value = q;
+        fg.gain.value = k * 2.2; src.connect(bp).connect(fg).connect(g); nodes.push(bp, fg);
+      }
+      return { srcs: stops, nodes };
+    }
+    if (voice === "kalimba") {
+      // A plucked metal tine: a fundamental and two inharmonic modes that die fast (Sonic Pi's
+      // kalimba). Each mode stops when it has died away, not with the fundamental.
+      const modes = [[1, 1, 0.9], [5.9, 0.28, 0.07], [16.2, 0.08, 0.025]].filter(([m]) => m * freq < top);
+      const nodes = [g];
+      g.gain.value = 1;
+      for (const [m, a, dk] of modes) {
+        const o = osc(freq * m), mg = c.createGain(), end = when + 6 * dk + 0.05;
+        mg.gain.setValueAtTime(0, when); mg.gain.linearRampToValueAtTime(a * amp, when + 0.0015);
+        decayTo(mg.gain, a * amp, when + 0.0015, dk, end);
+        o.connect(mg).connect(g); o.start(when); o.stop(end); stops.push(o); nodes.push(mg);
+      }
+      return { srcs: stops, nodes };
+    }
     throw new Error(`the synth deck has no voice ${voice}`);
   }
 }
@@ -175,10 +275,11 @@ export class Deck {
 // and no random number is drawn at play time.
 // The kick is a low sine that small speakers (a phone, earbuds, a car door) barely play, so at the
 // same RMS it sounded far under the rest: it is driven for harmonics above 100 Hz, has a
-// short beater click, and is trimmed 3 dB up, which brings it level with the snare above 120 Hz.
-const KIT_TRIM_DB = { kick: 3, snare: 1, hat: 13, block: 0, shaker: 3 };
+// short beater click and a second-harmonic knock in its first 50 ms, and is trimmed 6 dB up, which
+// puts it about 3 dB over the snare above 120 Hz (0.4.1 had it level, and it still sounded quiet).
+const KIT_TRIM_DB = { kick: 6, snare: 1, hat: 13, block: 0, shaker: 3 };
 const KIT_CACHE = 256;
-const KICK_NORM = 1 / Math.tanh(2.5);
+const KICK_NORM = 1 / Math.tanh(3.5);
 function seeded(seed) { let s = seed >>> 0 || 1; return () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 function hashKey(s) { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193); return h >>> 0; }
 export function drumHit(kind, tune, decay, sr, r) {
@@ -190,7 +291,7 @@ export function drumHit(kind, tune, decay, sr, r) {
   for (let i = 0; i < len; i++) {
     const t = i / sr, atk = Math.min(1, t / (kind === "shaker" ? 0.015 : 0.001));
     let y;
-    if (kind === "kick") { ph += (2 * Math.PI * 52 * tune * (1 + 2.5 * Math.exp(-t / 0.03))) / sr; y = Math.tanh(2.5 * Math.sin(ph) * Math.exp(-t / decay)) * KICK_NORM + (t < 0.06 ? 0.3 * hpA(noise()) * Math.exp(-t / 0.004) : 0); }
+    if (kind === "kick") { ph += (2 * Math.PI * 52 * tune * (1 + 2.5 * Math.exp(-t / 0.03))) / sr; y = Math.tanh(3.5 * (Math.sin(ph) + 0.35 * Math.sin(2 * ph) * Math.exp(-t / 0.05)) * Math.exp(-t / decay)) * KICK_NORM + (t < 0.06 ? 0.35 * hpA(noise()) * Math.exp(-t / 0.004) : 0); }
     else if (kind === "snare") y = 0.55 * Math.sin(2 * Math.PI * 190 * tune * t) * Math.exp(-t / Math.min(decay, 0.08)) + 0.8 * hpA(noise()) * Math.exp(-t / decay);
     else if (kind === "hat") y = hpB(hpA(noise())) * Math.exp(-t / (0.5 * decay));
     else if (kind === "block") { const e = Math.exp(-t / (0.4 * decay)); y = (Math.sin(2 * Math.PI * 820 * tune * t) + 0.45 * Math.sin(2 * Math.PI * 820 * 2.7 * tune * t)) * e; }

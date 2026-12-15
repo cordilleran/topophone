@@ -41,5 +41,7 @@ for g in "${packs[@]}"; do
   if [ "${#pids[@]}" -ge 4 ]; then for p in "${pids[@]}"; do wait "$p" || bad=1; done; pids=(); fi
 done
 for p in "${pids[@]}"; do wait "$p" || bad=1; done; pids=()
-if [ "$tier" = release ]; then run axe uv run -q --no-project --with playwright --with axe-playwright-python python scripts/axe_studio.py web "$O/axe.json" || bad=1; fi
+# Playwright is pinned: an unpinned run takes the newest, whose browsers may not be installed
+# (0.4.1's release check). SG_PLAYWRIGHT names another version, one whose browsers you have.
+if [ "$tier" = release ]; then run axe uv run -q --no-project --with "playwright==${SG_PLAYWRIGHT:-1.65.3}" --with axe-playwright-python python scripts/axe_studio.py web "$O/axe.json" || bad=1; fi
 exit $bad

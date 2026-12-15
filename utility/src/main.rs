@@ -76,6 +76,8 @@ fn main() -> ExitCode {
             };
             let made = (|| -> Result<_, String> {
                 let need = |f: &str| opt(f).ok_or_else(|| format!("{f} is needed\n{usage}"));
+                // A mistyped flag is refused, not ignored.
+                sgu::sun::check_flags(&args[1..]).map_err(|e| format!("{e}\n{usage}"))?;
                 let req = sgu::sun::Request {
                     sites: sgu::sun::sites(&need("--sites")?)?,
                     start: sgu::sun::parse_time(&need("--start")?)?,

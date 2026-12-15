@@ -1,5 +1,6 @@
 # Python packages the scripts in scripts/ use. The page and the CLI need none of them.
-# Not pinned: no lock was recorded for 0.1. GDAL itself comes from the system.
+# Not pinned (no lock was recorded for 0.1), except Playwright, at the version whose browsers the
+# release check uses (see scripts/check.sh). GDAL itself comes from the system.
 # Not here: `dsp_core` and `sampler`, for the offline WAV render (see docs/dev/BUILDING.md).
 numpy
 pandas
@@ -13,4 +14,4 @@ scipy
 soundfile
 Pillow
 axe-playwright-python
-playwright
+playwright==1.65.3

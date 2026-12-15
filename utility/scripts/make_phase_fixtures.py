@@ -3,49 +3,13 @@ winter bump, a freshet, ice-flag days and planted gaps, and the phase of each da
 expects, computed here with numpy (an implementation separate from the Rust one; the rule is the
 song's, `pilot_granby_wy2024.py`, with the gaps kept). Needs numpy. From utility/:
   python3 -I scripts/make_phase_fixtures.py tests/fixtures"""
-import datetime as dt, json, sys
+import datetime as dt
+import json
+import sys
 from pathlib import Path
+
 import numpy as np
 
-out = Path(sys.argv[1]); out.mkdir(parents=True, exist_ok=True)
-start = dt.date(2001, 9, 15); n = 396                       # 2001-09-15 to 2002-10-14
-days = [start + dt.timedelta(i) for i in range(n)]
-t = np.arange(n)
-fresh = 180 * np.exp(-0.5 * ((t - 255) / 22.0) ** 2)         # a freshet near 2002-05-27
-bump = 22 * np.exp(-0.5 * ((t - 150) / 4.0) ** 2)           # a winter bump near 2002-02-11
-q = 8 + 3 * np.sin(t / 30.0) + fresh + bump + (t * 37 % 11) / 10
-q = np.round(q, 3)
-flag = np.zeros(n); flag[40:75] = 1; flag[300:304] = 2      # ice conditions, then estimated
-q[200:203] = np.nan                                         # a gap in the recession
-q[20] = np.nan                                              # a gap in the window's first weeks
-vals = [None if np.isnan(x) else float(x) for x in q]
-src = {"schema": "sg-source-json/2", "descriptor": {"id": "invented_river", "kind": "sg-source-json", "dims": {"site": 1, "time": n},
-       "variables": {"time": {"dims": ["time"], "dtype": "f64", "units": "days since 2001-09-15", "attributes": {"calendar": "standard"}},
-                     "discharge": {"dims": ["site", "time"], "dtype": "f64", "units": "m3/s", "attributes": {"long_name": "invented discharge", "licence": "Invented Licence 1.0", "credit": "Invented Survey"}},
-                     "discharge_flag": {"dims": ["site", "time"], "dtype": "f64", "units": "1", "attributes": {"flag_values": "1 2 3", "flag_meanings": "ice_conditions estimated partial_day"}}},
-       "site_dim": "site", "sites": [{"id": "X1", "name": "Invented River"}]},
-       "arrays": {"time": list(range(n)), "discharge": vals, "discharge_flag": [float(x) for x in flag]}}
-(out / "river.src.json").write_text(json.dumps(src))
-
-# Window 2001-10-01 to 2002-09-30.
-a = (dt.date(2001, 10, 1) - start).days; z = (dt.date(2002, 9, 30) - start).days + 1
-w = q[a:z]; ice = flag[a:z] == 1
-doy = np.array([d.timetuple().tm_yday for d in days[a:z]])
-top = np.nanmax(w); k = np.ones(9) / 9
-xp = np.concatenate([np.full(9, (w / top)[0]), w / top, np.full(9, (w / top)[-1])])
-sm = np.convolve(xp, k, mode="same")[9:-9]                  # NaN spreads over the nine days around a gap
-dq = np.gradient(sm)
-NAMES = ["dormant", "rising", "peak", "recession", "low"]
-day = []
-for i in range(len(w)):
-    if ice[i]: day.append("dormant")
-    elif np.isnan(sm[i]): day.append(None)
-    elif sm[i] < 0.1 and (doy[i] > 300 or doy[i] < 60): day.append("dormant")
-    elif sm[i] > 0.5: day.append("peak")
-    elif np.isnan(dq[i]): day.append(None)
-    elif dq[i] > 0.004 and sm[i] > 0.1: day.append("rising")
-    elif dq[i] < -0.003 and sm[i] > 0.15: day.append("recession")
-    else: day.append("low")
 
 def phase_bars(phase_day, min_run=6, per=3):                # harmony.phase_bars, verbatim in effect
     n_bars = -(-len(phase_day) // per)
@@ -64,17 +28,65 @@ def phase_bars(phase_day, min_run=6, per=3):                # harmony.phase_bars
         else: merged.append(r)
     return [ph for ph, s, e in merged for _ in range(s, e)]
 
-nb = -(-len(day) // 3); bars = [None] * nb
-gap_bar = [any(d is None for d in day[b * 3:(b + 1) * 3]) for b in range(nb)]
-b = 0
-while b < nb:
-    if gap_bar[b]: b += 1; continue
-    e = b
-    while e < nb and not gap_bar[e]: e += 1
-    seg = np.array([d for bb in range(b, e) for d in day[bb * 3:(bb + 1) * 3]])
-    for bb, ph in zip(range(b, e), phase_bars(seg), strict=True): bars[bb] = ph
-    b = e
-code = lambda p: None if p is None else NAMES.index(p) + 1
-exp = {"day": [code(p) for p in day], "bar": [code(p) for p in bars], "bar_days": 3}
-(out / "river_phase_expected.json").write_text(json.dumps(exp))
-print("gap days", sum(p is None for p in day), "gap bars", sum(p is None for p in bars), sorted(set(p for p in day if p)))
+
+def main(out: Path) -> None:
+    out.mkdir(parents=True, exist_ok=True)
+    start = dt.date(2001, 9, 15); n = 396                       # 2001-09-15 to 2002-10-14
+    days = [start + dt.timedelta(i) for i in range(n)]
+    t = np.arange(n)
+    fresh = 180 * np.exp(-0.5 * ((t - 255) / 22.0) ** 2)         # a freshet near 2002-05-27
+    bump = 22 * np.exp(-0.5 * ((t - 150) / 4.0) ** 2)           # a winter bump near 2002-02-11
+    q = 8 + 3 * np.sin(t / 30.0) + fresh + bump + (t * 37 % 11) / 10
+    q = np.round(q, 3)
+    flag = np.zeros(n); flag[40:75] = 1; flag[300:304] = 2      # ice conditions, then estimated
+    q[200:203] = np.nan                                         # a gap in the recession
+    q[20] = np.nan                                              # a gap in the window's first weeks
+    vals = [None if np.isnan(x) else float(x) for x in q]
+    src = {"schema": "sg-source-json/2", "descriptor": {"id": "invented_river", "kind": "sg-source-json", "dims": {"site": 1, "time": n},
+           "variables": {"time": {"dims": ["time"], "dtype": "f64", "units": "days since 2001-09-15", "attributes": {"calendar": "standard"}},
+                         "discharge": {"dims": ["site", "time"], "dtype": "f64", "units": "m3/s", "attributes": {"long_name": "invented discharge", "licence": "Invented Licence 1.0", "credit": "Invented Survey"}},
+                         "discharge_flag": {"dims": ["site", "time"], "dtype": "f64", "units": "1", "attributes": {"flag_values": "1 2 3", "flag_meanings": "ice_conditions estimated partial_day"}}},
+           "site_dim": "site", "sites": [{"id": "X1", "name": "Invented River"}]},
+           "arrays": {"time": list(range(n)), "discharge": vals, "discharge_flag": [float(x) for x in flag]}}
+    (out / "river.src.json").write_text(json.dumps(src))
+
+    # Window 2001-10-01 to 2002-09-30.
+    a = (dt.date(2001, 10, 1) - start).days; z = (dt.date(2002, 9, 30) - start).days + 1
+    w = q[a:z]; ice = flag[a:z] == 1
+    doy = np.array([d.timetuple().tm_yday for d in days[a:z]])
+    top = np.nanmax(w); k = np.ones(9) / 9
+    xp = np.concatenate([np.full(9, (w / top)[0]), w / top, np.full(9, (w / top)[-1])])
+    sm = np.convolve(xp, k, mode="same")[9:-9]                  # NaN spreads over the nine days around a gap
+    dq = np.gradient(sm)
+    NAMES = ["dormant", "rising", "peak", "recession", "low"]
+    day = []
+    for i in range(len(w)):
+        if ice[i]: day.append("dormant")
+        elif np.isnan(sm[i]): day.append(None)
+        elif sm[i] < 0.1 and (doy[i] > 300 or doy[i] < 60): day.append("dormant")
+        elif sm[i] > 0.5: day.append("peak")
+        elif np.isnan(dq[i]): day.append(None)
+        elif dq[i] > 0.004 and sm[i] > 0.1: day.append("rising")
+        elif dq[i] < -0.003 and sm[i] > 0.15: day.append("recession")
+        else: day.append("low")
+
+    nb = -(-len(day) // 3); bars = [None] * nb
+    gap_bar = [any(d is None for d in day[b * 3:(b + 1) * 3]) for b in range(nb)]
+    b = 0
+    while b < nb:
+        if gap_bar[b]: b += 1; continue
+        e = b
+        while e < nb and not gap_bar[e]: e += 1
+        seg = np.array([d for bb in range(b, e) for d in day[bb * 3:(bb + 1) * 3]])
+        for bb, ph in zip(range(b, e), phase_bars(seg), strict=True): bars[bb] = ph
+        b = e
+    code = lambda p: None if p is None else NAMES.index(p) + 1
+    exp = {"day": [code(p) for p in day], "bar": [code(p) for p in bars], "bar_days": 3}
+    (out / "river_phase_expected.json").write_text(json.dumps(exp))
+    print("gap days", sum(p is None for p in day), "gap bars", sum(p is None for p in bars), sorted(set(p for p in day if p)))
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 2:
+        sys.exit("usage: python3 -I scripts/make_phase_fixtures.py <out folder>")
+    main(Path(sys.argv[1]))

@@ -49,6 +49,12 @@
   "cajon": {"label": "Cajon", "family": "percussion", "sustains": false, "hint": "three sampled cajon strokes (VCSL): low, middle and high notes pick the stroke"},
   "oceandrum": {"label": "Ocean drum", "family": "percussion", "sustains": true, "hint": "a sampled ocean drum (VCSL): beads that wash, held as long as the note; every note sounds the same"},
   "drone": {"label": "Cello, bowed", "family": "held", "sustains": true, "hint": "a sampled cello, bowed with vibrato (VSCO 2): the drone's voice"},
-  "texture": {"label": "Noise band", "family": "noise", "sustains": true, "hint": "a band of noise from 900 Hz to 3.2 kHz"}
+  "texture": {"label": "Noise band", "family": "noise", "sustains": true, "hint": "a band of noise from 900 Hz to 3.2 kHz"},
+  "supersaw": {"label": "Supersaw", "family": "held", "sustains": true, "hint": "seven detuned saws, wide and bright (after Sonic Pi's and Strudel's supersaw)"},
+  "acid": {"label": "Acid bass", "family": "held", "sustains": true, "hint": "a saw through a resonant filter that closes as the note sounds (after Sonic Pi's tb303 and Tone.js's MonoSynth)"},
+  "chip": {"label": "Chip lead", "family": "held", "sustains": true, "hint": "a narrow pulse with a late vibrato, as in old game consoles (after Sonic Pi's chiplead)"},
+  "fmbass": {"label": "FM bass", "family": "held", "sustains": true, "hint": "frequency modulation, bright at the start and round as it holds (after Tone.js's FMSynth)"},
+  "choir": {"label": "Choir", "family": "held", "sustains": true, "hint": "an open \"ah\" vowel: two saws through voice formants, slow to start (after Strudel's vowel filter)"},
+  "kalimba": {"label": "Kalimba", "family": "struck", "sustains": false, "hint": "a plucked metal tine: high modes die first (after Sonic Pi's kalimba)"}
  }
 }

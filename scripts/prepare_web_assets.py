@@ -154,11 +154,10 @@ for kind, (files, keep, loop, fixed) in extra.items():
 # The sampled drum kit: Karoryfer Samples' Big Rusty Drums, CC0 1.0. A file name is in each microphone's
 # folder, and the microphones are summed. Three loudness layers, spread over the set's own; each is
 # levelled to the drum's target (RMS of the first 0.3 s, dB), so a hit's loudness is the take's alone.
-# Kick and snare sit 6 dB under the drawn kit (its RMS at decay 0.15 s), the hi-hat 10 dB, because a
-# recorded hit peaks far above its RMS; the rest are set by them.
-# The kick is 3 dB up from -15.2 (too quiet at its loudest): RMS counts its low end, which
-# small speakers barely play; above 120 Hz it sat 3.6 dB under the snare.
-KICK, SNARE, HAT = -12.2, -17.6, -24.2
+# The snare sits 6 dB under the drawn kit (its RMS at decay 0.15 s) and the hi-hat 10 dB, because a
+# recorded hit peaks far above its RMS; the rest are set by them. The kick is 6 dB over that rule,
+# because RMS counts its low end, which small speakers barely play (CHANGELOG 0.4.1 and 0.4.2).
+KICK, SNARE, HAT = -9.2, -17.6, -24.2
 DRUMS = VSCO.parent / "rockkit/karoryfer.big-rusty-drums/Samples"
 kit = {  # drum: (folder, seconds kept, takes a layer, target dB)
     "kick": ("kick_24/kick", 1.0, 2, KICK), "snare": ("snare_14/center", 1.0, 2, SNARE), "hat": ("hihat_14/cl", 0.6, 2, HAT),
