@@ -8,7 +8,7 @@ fn main() -> ExitCode {
     let mut args: Vec<String> = std::env::args().skip(1).collect();
     let as_json = args.iter().any(|a| a == "--json");
     args.retain(|a| a != "--json");
-    let usage = "usage: sgu check <source files> [--json] | sgu reduce <recipe.json> [--json] | sgu table <csv or tsv> [--decimal point|comma] [--json] | sgu import <table> <answers.json> <out.json>";
+    let usage = "usage: sgu check <source files> [--json] | sgu reduce <recipe.json> [--json] | sgu table <csv or tsv> [--decimal point|comma] [--json] | sgu import <table> <answers.json> <out.json> | sgu pack <out.sgpack.json> --title <title> <source files>";
     match args.first().map(String::as_str) {
         Some("check") => {
             let r = sgu::check::check(&args[1..]);
@@ -98,6 +98,39 @@ fn main() -> ExitCode {
                 ExitCode::FAILURE
             }
         },
+        Some("pack") => {
+            let ti = args.iter().position(|a| a == "--title");
+            let title = ti.and_then(|i| args.get(i + 1)).cloned();
+            let rest: Vec<String> = args
+                .iter()
+                .enumerate()
+                .skip(1)
+                .filter(|(i, _)| Some(*i) != ti && Some(*i) != ti.map(|t| t + 1))
+                .map(|(_, a)| a.clone())
+                .collect();
+            let (Some(title), Some((out, files))) = (title, rest.split_first()) else {
+                eprintln!("{usage}");
+                return ExitCode::FAILURE;
+            };
+            match sgu::pack::pack(out, &title, files) {
+                Ok((p, r)) => {
+                    if as_json {
+                        println!("{}", serde_json::to_string_pretty(&r).unwrap_or_default());
+                    } else {
+                        println!(
+                            "Wrote {} ({} sources); open it on its own with Open your data",
+                            p.display(),
+                            files.len()
+                        );
+                    }
+                    ExitCode::SUCCESS
+                }
+                Err(e) => {
+                    eprintln!("{e}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
         _ => {
             eprintln!("{usage}");
             ExitCode::FAILURE

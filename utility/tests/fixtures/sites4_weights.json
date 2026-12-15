@@ -1,0 +1,36 @@
+{
+ "schema": "sg-weights/1",
+ "method": "pca",
+ "words": "fixed weights for the projection test",
+ "prepared": "anomalies of daily means of logs (day-of-year climatology over a 31-day window, base 2001-01-01 to 2010-12-31), seasonal-correlation scale, equal area weights of flow, 4 series",
+ "series": [
+  "A",
+  "B",
+  "C",
+  "D"
+ ],
+ "components": [
+  {
+   "name": "pc1",
+   "weights": [
+    0.5,
+    0.5,
+    0.5,
+    0.5
+   ],
+   "fit": "fixed weights: all four together",
+   "sign": "positive when all four are above their usual"
+  },
+  {
+   "name": "pc2",
+   "weights": [
+    0.5,
+    0.5,
+    -0.5,
+    -0.5
+   ],
+   "fit": "fixed weights: A and B against C and D",
+   "sign": "positive when A and B are above their usual and C and D below"
+  }
+ ]
+}

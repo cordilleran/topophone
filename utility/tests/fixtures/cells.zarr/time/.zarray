@@ -1,0 +1,1 @@
+{"zarr_format": 2, "shape": [4383], "chunks": [4383], "dtype": "<f8", "compressor": null, "fill_value": "NaN", "order": "C", "filters": null}

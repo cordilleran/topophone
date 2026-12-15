@@ -31,6 +31,10 @@ pub struct Recipe {
     #[serde(default = "one")]
     pub min_count: usize,
     pub output: Output,
+    /// Principal components or groups of many series (`components.rs`); `by` and `stats` then
+    /// summarise each component's scores.
+    #[serde(default)]
+    pub components: Option<crate::components::Components>,
 }
 fn one() -> usize {
     1
@@ -110,21 +114,21 @@ pub struct Output {
 }
 
 /// A variable: its name, units, attributes, and per place a value per step (NaN a gap).
-type Var = (String, String, Map<String, Value>, Vec<Vec<f64>>);
+pub(crate) type Var = (String, String, Map<String, Value>, Vec<Vec<f64>>);
 /// A place: its cells and weights, its coverage floor, and in words.
 type Cells = (Vec<(usize, f64)>, f64, String);
 
 /// The input as steps: one day number per step, and per variable and place a value per step
 /// (NaN a gap), with each variable's units and attributes.
-struct Series {
-    days: Vec<i64>,
-    sites: Vec<Value>,
-    vars: Vec<Var>,
-    notes: Vec<String>,
-    step_words: String,
+pub(crate) struct Series {
+    pub(crate) days: Vec<i64>,
+    pub(crate) sites: Vec<Value>,
+    pub(crate) vars: Vec<Var>,
+    pub(crate) notes: Vec<String>,
+    pub(crate) step_words: String,
 }
 
-fn f64s(b: &Buffer) -> Result<Vec<f64>, String> {
+pub(crate) fn f64s(b: &Buffer) -> Result<Vec<f64>, String> {
     let w = b.data_type.size_bytes();
     let le = |c: &[u8]| -> f64 {
         match b.data_type {
@@ -143,7 +147,7 @@ fn f64s(b: &Buffer) -> Result<Vec<f64>, String> {
     Ok(b.bytes.chunks_exact(w).map(le).collect())
 }
 
-fn attr_f64(a: &Value, k: &str) -> Option<f64> {
+pub(crate) fn attr_f64(a: &Value, k: &str) -> Option<f64> {
     match a.get(k)? {
         Value::Number(n) => n.as_f64(),
         Value::Array(v) => v.first().and_then(Value::as_f64),
@@ -151,16 +155,20 @@ fn attr_f64(a: &Value, k: &str) -> Option<f64> {
         _ => None,
     }
 }
-fn attr_str(a: &Value, k: &str) -> Option<String> {
+pub(crate) fn attr_str(a: &Value, k: &str) -> Option<String> {
     a.get(k).and_then(Value::as_str).map(str::to_string)
 }
 
-fn norm_lon(x: f64) -> f64 {
+pub(crate) fn norm_lon(x: f64) -> f64 {
     (x + 180.0).rem_euclid(360.0) - 180.0
 }
 
 /// Steps whose day falls in the window, as an index range; time must increase.
-fn window(days: &[i64], from: Option<i64>, to: Option<i64>) -> Result<(usize, usize), String> {
+pub(crate) fn window(
+    days: &[i64],
+    from: Option<i64>,
+    to: Option<i64>,
+) -> Result<(usize, usize), String> {
     if days.windows(2).any(|w| w[1] < w[0]) {
         return Err("time goes backwards: the utility reads increasing time only".into());
     }
@@ -392,7 +400,7 @@ pub(crate) fn grid_step_words(gap_hours: f64) -> String {
     }
 }
 
-fn read_source(
+pub(crate) fn read_source(
     r: &Recipe,
     base: &Path,
     from: Option<i64>,
@@ -526,6 +534,9 @@ pub fn reduce(recipe_path: &str) -> Result<(PathBuf, Value), String> {
         .parent()
         .unwrap_or(Path::new("."))
         .to_path_buf();
+    if r.components.is_some() {
+        return crate::components::run(&r, &base);
+    }
     let by = By::parse(&r.by)?;
     let stats: Vec<Stat> = r
         .stats
@@ -715,11 +726,16 @@ pub fn reduce(recipe_path: &str) -> Result<(PathBuf, Value), String> {
     let file = json!({"schema": "sg-source-json/2", "about": about, "descriptor": {
         "id": r.output.id, "kind": "sg-source-json", "dims": {"site": s.sites.len(), "time": steps},
         "variables": variables, "site_dim": "site", "sites": s.sites}, "arrays": arrays});
-    let out = base.join(&r.output.path);
+    write_checked(&file, base.join(&r.output.path))
+}
+
+/// Writes a source file only if the engine accepts it, as the studio would open it; returns the
+/// path and the check report.
+pub(crate) fn write_checked(file: &Value, out: PathBuf) -> Result<(PathBuf, Value), String> {
     let tmp = out.with_extension("checking.json");
     std::fs::write(
         &tmp,
-        serde_json::to_string(&file).map_err(|e| e.to_string())?,
+        serde_json::to_string(file).map_err(|e| e.to_string())?,
     )
     .map_err(|e| format!("{}: {e}", tmp.display()))?;
     let report = check::check(&[tmp.to_string_lossy().to_string()]);

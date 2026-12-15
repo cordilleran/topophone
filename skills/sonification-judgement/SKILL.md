@@ -26,34 +26,46 @@ Topophone's code checks what can be checked: formats, limits, byte parity, gaps 
 - **One question per piece.** A listener follows one or two relations at a time. Choose the question first and let it decide which fields become voices.
 - **Quantise pitch to a scale.** Chromatic steps from raw values sound like a laboratory. Diatonic or pentatonic quantisation keeps the data's order and makes it bearable to hear twice.
 
-## 3. Form: songs, not lab stimuli
+## 3. Before reducing many series, ask
+
+Reducing many series to a few voices (principal components, groups, a zone mean) is a choice about what the piece says. The person usually cannot judge a reduction by ear alone: they need the picture beside the sound. Before running one, put these questions to the person, and offer the answers as choices rather than defaults:
+
+- **What question does the piece ask?** Whether the whole basin is wetter or drier together, how one part moves against another, or what each place did. The first suits a first component, the second a later component or a contrast, and the third no reduction at all.
+- **Must each voice stay a real place?** If yes, use groups named by a real series (k-medoids) or a short list of sites, not components, which blend every place.
+- **Which scale?** Raw anomalies (covariance) let the biggest rivers lead. Standardised anomalies (correlation) give every series one vote. Standardising by time of year stops one season, such as a spring freshet, from setting the pattern. Each tells a different story, and the later components can change between them.
+- **Which base period, and fitted on what?** Fit the patterns on a named normal and apply them to later years, so the present is heard against patterns found before it, and adding a year does not rewrite the past.
+- **What does a listener need to hear the sign?** Name an anchor (a place that rises when the score rises), or say in words that the sign is arbitrary.
+- **Which components stand alone?** Two whose shares are close may trade places. Voice them as a pair, or not at all.
+- **What else should sit beside it?** Offer at least two reductions side by side in one pack (each place on its own, and the patterns), with a page of plots: correlations, loadings, the shares with their intervals, and the scores over time. The person chooses by exploring, not by being told.
+
+## 4. Form: songs, not lab stimuli
 
 - **Even a test piece is a song.** A short, consonant, minimal piece with a steady pulse, warm timbres and the one question inside the music teaches the listener far more than a click track that grates.
 - **Relief before complexity.** Fatigue comes from the absence of release, not from repetition. Give each cycle (a year, a season) tension and release. Carry a rising trend in what weakens (resolution less solid, space emptying, a clash sharpening), not in more notes.
 - **Space.** Hold notes, keep struck notes rare, leave silence. Edginess and ambivalence can stay; an emergency in the data should not be masked to make the piece pleasant.
 - **Repetition against engagement.** Predictable iteration loses listeners. Vary orchestration across cycles while the mapping stays fixed.
 
-## 4. Offer choices, do not make them silently
+## 5. Offer choices, do not make them silently
 
 - **Pairs.** Before locking a look or a mix, render the cheap pair (two short stems, two stills) and ask. Name every default as a choice in the decision log, with what it trades away.
 - **Benches show the data.** While a person compares two options, the data must be visible on the audio clock: the whole record, a close-up and the current values. Keep both options switchable at the same position, and let notes attach to a time and an option.
 - **Keep the interesting losers.** Show trade-offs side by side, not only the winner.
 - **Interactive pages export their state** (a JSON copy of the settings), so a person can say exactly what they heard.
 
-## 5. Words beside the sound
+## 6. Words beside the sound
 
 - **Write for a listener who cannot see the page.** A science-loving screen-reader user at general-interest level is the test. Give words for every picture and a keyboard route to every control, and never write "as you can see".
 - **No signpost phrases** ("In plain terms", "Simply put") in narration or explainer boxes. Say the thing.
 - **Values hidden is a mode, not a bug.** When values are hidden, the words carry structure and no value; a made field's method may show, its share may not.
 - **Licence and credit travel with every variable** into the words, the roll and the exported audio.
 
-## 6. Checking what you cannot hear
+## 7. Checking what you cannot hear
 
 - **Measure what stands in for hearing:** levels in dB, clipping, checksums of renders, plots of what drives each voice, screenshots zoomed in. Say which you measured.
 - **Test where the person listens.** Firefox, a phone, and a 2x pixel ratio as well as the headless default. Say plainly which devices were not tested.
 - **"It works" is a moving target.** At every publish give a short block: tested, not tested, limits. Never claim a piece sounds good. Listening is a person's step: write "not listened to" until it has been, and keep a list of open listens.
 
-## 7. How the work runs
+## 8. How the work runs
 
 - **Slices, each with a check that can fail.** Break a check on purpose (a planted fault) to show it can fail before trusting it.
 - **A second reader for hard choices.** For a design or format decision, a second model or a person reads the artefact and the rules, not your conclusion. Check each finding against the code before fixing it.
@@ -62,7 +74,7 @@ Topophone's code checks what can be checked: formats, limits, byte parity, gaps 
 
 ## Where the data side lives
 
-`sgu check` says whether the studio will open a file and how. `sgu reduce` makes points, box means and calendar statistics (median, percentiles, trimmed mean and others) from a grid or a source file, with each made field's making written in it. Use them instead of a one-off script, so every agent's data work is checked the same way.
+`sgu check` says whether the studio will open a file and how. `sgu reduce` makes points, box means and calendar statistics (median, percentiles, trimmed mean and others) from a grid or a source file, and principal components or groups of many series with their shares, separation and sign in words, each made field's making written in it. `sgu pack` puts several sources (several reductions side by side) into one pack the studio opens. Use them instead of a one-off script, so every agent's data work is checked the same way.
 
 ## A local addendum
 

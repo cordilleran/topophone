@@ -288,6 +288,572 @@ fn a_folder_input_hashes_and_a_changed_byte_changes_it() {
     );
 }
 
+// ---- Components. Fixtures: `scripts/make_component_fixtures.py`, invented, with a numpy
+// implementation of the preparation separate from the Rust one.
+
+fn comp_recipe(extra: Value) -> Value {
+    let mut r = json!({"id": "comp_test", "input": {"path": "sites4.src.json", "variables": ["flow"]}, "by": "month",
+        "stats": ["mean", "p90"], "min_count": 20,
+        "components": {"of": "sites", "series": ["A", "B", "C", "D"], "transform": "log", "fit_step": "day",
+            "anomaly": {"against": "day-of-year", "window_days": 31, "base": ["2001-01-01", "2010-12-31"]},
+            "method": "pca", "keep": 2},
+        "output": {"id": "comp_test", "path": "out.json"}});
+    for (k, v) in extra.as_object().unwrap() {
+        if k == "components" {
+            for (a, b) in v.as_object().unwrap() {
+                r["components"][a] = b.clone();
+            }
+        } else {
+            r[k] = v.clone();
+        }
+    }
+    r
+}
+
+/// Runs a components recipe with the fixtures' weights copied beside it.
+fn run_comp(tag: &str, extra: Value) -> Result<(Value, PathBuf), String> {
+    let d = scratch(tag);
+    std::fs::copy(
+        fixtures().join("sites4_weights.json"),
+        d.join("sites4_weights.json"),
+    )
+    .unwrap();
+    let mut recipe = comp_recipe(extra);
+    recipe["input"]["path"] = json!(fixtures().join("sites4.src.json").to_string_lossy());
+    recipe["schema"] = json!("sg-recipe/1");
+    let p = d.join("recipe.json");
+    std::fs::write(&p, recipe.to_string()).unwrap();
+    let (out, _) = reduce::reduce(&p.to_string_lossy())?;
+    Ok((
+        serde_json::from_str(&std::fs::read_to_string(out).unwrap()).unwrap(),
+        d,
+    ))
+}
+
+#[test]
+fn components_prepare_and_project_as_numpy_does() {
+    let exp: Value = serde_json::from_str(
+        &std::fs::read_to_string(fixtures().join("sites4_expected.json")).unwrap(),
+    )
+    .unwrap();
+    let (out, d) = run_comp(
+        "comp-proj",
+        json!({"components": {"fitted": "sites4_weights.json", "keep_anomalies": true}}),
+    )
+    .unwrap();
+    // The prepared anomalies, value for value (a gap where numpy has one).
+    let head: Value =
+        serde_json::from_str(&std::fs::read_to_string(d.join("out.anomalies.json")).unwrap())
+            .unwrap();
+    let bytes = std::fs::read(d.join("out.anomalies.f64")).unwrap();
+    let vals: Vec<f64> = bytes
+        .as_chunks::<8>()
+        .0
+        .iter()
+        .map(|c| f64::from_le_bytes(*c))
+        .collect();
+    let t = head["shape"][1].as_u64().unwrap() as usize;
+    for (k, row) in exp["anomalies"].as_array().unwrap().iter().enumerate() {
+        let got: Vec<Value> = vals[k * t..(k + 1) * t]
+            .iter()
+            .map(|x| if x.is_finite() { json!(x) } else { Value::Null })
+            .collect();
+        close(&json!(got), row, &format!("anomalies of series {k}"));
+    }
+    // Scores summarised by month: the fixed weights applied, a gap where any series has one.
+    for (c, name) in [("c1", "pc1"), ("c2", "pc2")] {
+        close(
+            &out["arrays"][format!("{name}_mean")],
+            &exp[format!("{c}_mean")],
+            &format!("{name} monthly mean"),
+        );
+        close(
+            &out["arrays"][format!("{name}_p90")],
+            &exp[format!("{c}_p90")],
+            &format!("{name} monthly 90th percentile"),
+        );
+    }
+    let a = &out["descriptor"]["variables"]["pc2_mean"]["attributes"];
+    for k in [
+        "made", "method", "inputs", "fit", "sign", "licence", "credit",
+    ] {
+        assert!(
+            a[k].as_str().is_some_and(|s| !s.is_empty()),
+            "pc2_mean has no {k}"
+        );
+    }
+    assert!(
+        a["method"]
+            .as_str()
+            .unwrap()
+            .contains("seasonal-correlation")
+    );
+    assert_eq!(out["descriptor"]["variables"]["pc1_mean"]["units"], "1");
+    assert!(
+        a["method"]
+            .as_str()
+            .unwrap()
+            .contains("weights from sites4_weights.json"),
+        "the method names the weights file it applied: {}",
+        a["method"]
+    );
+}
+
+#[test]
+fn a_fitted_run_leaves_no_anomalies_and_a_refused_run_takes_them_away() {
+    let (_, d) = run_comp(
+        "comp-noanom",
+        json!({"components": {"fitted": "sites4_weights.json"}}),
+    )
+    .unwrap();
+    assert!(!d.join("out.anomalies.f64").exists() && !d.join("out.anomalies.json").exists());
+    // Asked to keep them, but refused after they were written: they go with the refusal.
+    let e = run_comp(
+        "comp-anom-refused",
+        json!({"components": {"fitted": "w.json", "keep_anomalies": true}}),
+    );
+    assert!(e.is_err());
+    let d = scratch("comp-anom-refused");
+    assert!(
+        !d.join("out.anomalies.f64").exists() && !d.join("out.anomalies.json").exists(),
+        "a refused run left its anomalies behind"
+    );
+}
+
+/// A copy of the fixture weights, changed, written as `w.json` in the folder `run_comp` uses.
+fn weights_variant(tag: &str, change: impl Fn(&mut Value)) {
+    let mut w: Value = serde_json::from_str(
+        &std::fs::read_to_string(fixtures().join("sites4_weights.json")).unwrap(),
+    )
+    .unwrap();
+    change(&mut w);
+    std::fs::write(scratch(tag).join("w.json"), w.to_string()).unwrap();
+}
+
+#[test]
+fn a_weights_file_is_checked_before_it_is_applied() {
+    let refused = |tag: &str, method: &str, change: &dyn Fn(&mut Value), want: &str| {
+        weights_variant(tag, change);
+        let mut c = json!({"fitted": "w.json", "keep_anomalies": true});
+        if method == "kmedoids" {
+            c["method"] = json!("kmedoids");
+        }
+        let e = run_comp(tag, json!({ "components": c })).unwrap_err();
+        assert!(e.contains(want), "{tag}: {e}");
+        let d = scratch(tag);
+        assert!(
+            !d.join("out.anomalies.f64").exists(),
+            "{tag}: anomalies left"
+        );
+    };
+    refused(
+        "w-method",
+        "kmedoids",
+        &|w| w["method"] = json!("pca"),
+        "its weights are from method pca, but the recipe asks for kmedoids",
+    );
+    refused(
+        "w-name",
+        "pca",
+        &|w| w["components"][1]["name"] = json!("x"),
+        "a component is named \"x\"",
+    );
+    refused(
+        "w-name-utf8",
+        "pca",
+        &|w| w["components"][1]["name"] = json!("é"),
+        "a component is named",
+    );
+    refused(
+        "w-count",
+        "pca",
+        &|w| {
+            w["components"].as_array_mut().unwrap().pop();
+        },
+        "it holds 1 components, but the recipe keeps 2",
+    );
+    refused(
+        "w-medoid",
+        "kmedoids",
+        &|w| {
+            w["method"] = json!("kmedoids");
+            for (k, m) in [(0, "A"), (1, "Z")] {
+                w["components"][k]["name"] = json!(format!("g{}", k + 1));
+                w["components"][k]["medoid"] = json!(m);
+            }
+        },
+        "group g2 is named after \"Z\", which is not one of its series",
+    );
+}
+
+/// The fitter needs python3 with numpy (`SGU_PYTHON`, as `sgu` itself reads it); without it the
+/// test says so and does not pass silently.
+fn have_numpy() -> bool {
+    std::process::Command::new(std::env::var_os("SGU_PYTHON").unwrap_or_else(|| "python3".into()))
+        .args(["-I", "-c", "import numpy"])
+        .status()
+        .is_ok_and(|s| s.success())
+}
+
+#[test]
+fn components_fitted_by_the_fitter_recover_the_planted_patterns_and_repeat_exactly() {
+    assert!(
+        have_numpy(),
+        "the components tests need python3 with numpy (the fitter, fit/sgu_fit.py)"
+    );
+    let (a, d1) = run_comp(
+        "comp-fit-1",
+        json!({"components": {"anchor": "A", "boot": 50}}),
+    )
+    .unwrap();
+    let (b, d2) = run_comp(
+        "comp-fit-2",
+        json!({"components": {"anchor": "A", "boot": 50}}),
+    )
+    .unwrap();
+    assert_eq!(a, b, "the same recipe gives the same file");
+    assert_eq!(
+        std::fs::read(d1.join("out.weights.json")).unwrap(),
+        std::fs::read(d2.join("out.weights.json")).unwrap(),
+        "the same weights"
+    );
+    let w: Value =
+        serde_json::from_str(&std::fs::read_to_string(d1.join("out.weights.json")).unwrap())
+            .unwrap();
+    let pc = |k: usize| -> Vec<f64> {
+        w["components"][k]["weights"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_f64().unwrap())
+            .collect()
+    };
+    // pc1: all four the same sign; pc2: A and B against C and D, positive at the anchor A.
+    assert!(pc(0).iter().all(|x| *x > 0.2), "pc1 {:?}", pc(0));
+    let p2 = pc(1);
+    assert!(
+        p2[0] > 0.2 && p2[1] > 0.2 && p2[2] < -0.2 && p2[3] < -0.2,
+        "pc2 {p2:?}"
+    );
+    assert!(w["components"][0]["share"].as_f64().unwrap() > 0.4);
+    // The anomalies are not kept unless asked.
+    assert!(!d1.join("out.anomalies.f64").exists());
+    assert!(
+        b["descriptor"]["variables"]["pc1_mean"]["attributes"]["sign"]
+            .as_str()
+            .unwrap()
+            .contains("Gauge A")
+    );
+}
+
+#[test]
+fn kmedoids_groups_follow_the_planted_seesaw() {
+    assert!(have_numpy(), "the components tests need python3 with numpy");
+    let (out, d) = run_comp(
+        "comp-km",
+        json!({"components": {"method": "kmedoids", "keep": 2}}),
+    )
+    .unwrap();
+    let w: Value =
+        serde_json::from_str(&std::fs::read_to_string(d.join("out.weights.json")).unwrap())
+            .unwrap();
+    let mut groups: Vec<Vec<String>> = w["components"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| {
+            let mut m: Vec<String> = c["members"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|x| x.as_str().unwrap().to_string())
+                .collect();
+            m.sort();
+            m
+        })
+        .collect();
+    groups.sort();
+    assert_eq!(groups, vec![vec!["A", "B"], vec!["C", "D"]]);
+    assert!(
+        out["descriptor"]["variables"]["g1_mean"]["attributes"]["long_name"]
+            .as_str()
+            .unwrap()
+            .starts_with("group 1 (around Gauge")
+    );
+}
+
+#[test]
+fn components_refusals_are_in_words() {
+    let refuse = |tag: &str, extra: Value, want: &str| {
+        let e = run_comp(tag, extra).unwrap_err();
+        assert!(e.contains(want), "{tag}: {e}");
+    };
+    refuse(
+        "r-base",
+        json!({"components": {"anomaly": {"against": "day-of-year", "base": ["2001-01-01", "2009-12-30"]}}}),
+        "under 10 years",
+    );
+    refuse(
+        "r-log",
+        json!({"components": {"series": ["A", "E"]}}),
+        "the log of a value at or below zero",
+    );
+    refuse(
+        "r-coarse",
+        json!({"by": "week", "components": {"fit_step": "month", "anomaly": {"against": "month", "base": ["2001-01-01", "2010-12-31"]}}}),
+        "coarser than the output step",
+    );
+    refuse(
+        "r-keep",
+        json!({"components": {"keep": 7}}),
+        "keep is 1 to 6",
+    );
+    refuse(
+        "r-against",
+        json!({"components": {"anomaly": {"against": "month", "base": ["2001-01-01", "2010-12-31"]}}}),
+        "takes anomalies against day-of-year",
+    );
+    refuse(
+        "r-series",
+        json!({"components": {"series": ["A", "Z"]}}),
+        "no site \"Z\"",
+    );
+    refuse(
+        "r-stat",
+        json!({"stats": ["sum"]}),
+        "a score's sum or count has no meaning",
+    );
+    refuse(
+        "r-complete",
+        json!({"components": {"min_complete": 1.0, "fit_on": "all"}}),
+        "Most missing: Gauge",
+    );
+    refuse(
+        "r-other",
+        json!({"components": {"series": ["A", "B", "C"], "fitted": "sites4_weights.json"}}),
+        "its weights are for other series",
+    );
+    refuse(
+        "r-prep",
+        json!({"components": {"scale": "correlation", "fitted": "sites4_weights.json"}}),
+        "fitted on data prepared as",
+    );
+    // A record that starts late is judged against the whole base period, not the steps it has.
+    refuse(
+        "r-late",
+        json!({"from": "2004-01-01", "components": {"fitted": "sites4_weights.json"}}),
+        "Gauge A (70% of the base period, values from 2004-01-01 to 2010-12-31)",
+    );
+    refuse(
+        "r-late-span",
+        json!({"from": "2004-01-01", "components": {"fitted": "sites4_weights.json", "min_coverage": 0.5}}),
+        "under 10 years of the base period 2001-01-01 to 2010-12-31 have values, and a climatology needs at least 10: Gauge A (values from 2004-01-01 to 2010-12-31)",
+    );
+    // One fit step missing at the start of a 10-year base is not "under 10 years".
+    if let Err(e) = run_comp(
+        "r-late-one-step",
+        json!({"from": "2001-01-02", "components": {"fitted": "sites4_weights.json"}}),
+    ) {
+        assert!(!e.contains("under 10 years"), "r-late-one-step: {e}");
+    }
+    // The window is a day-of-year setting: a monthly anomaly does not check it.
+    if let Err(e) = run_comp(
+        "r-window-month",
+        json!({"components": {"fit_step": "month", "anomaly": {"against": "month", "window_days": 30, "base": ["2001-01-01", "2010-12-31"]}}}),
+    ) {
+        assert!(!e.contains("odd number of days"), "r-window-month: {e}");
+    }
+    refuse(
+        "r-window",
+        json!({"components": {"anomaly": {"against": "day-of-year", "window_days": 30, "base": ["2001-01-01", "2010-12-31"]}}}),
+        "an odd number of days",
+    );
+    refuse(
+        "r-km-anchor",
+        json!({"components": {"method": "kmedoids", "anchor": "A"}}),
+        "k-medoids group has no sign to set",
+    );
+    refuse(
+        "r-km-keep",
+        json!({"components": {"method": "kmedoids", "keep": 1}}),
+        "k-medoids makes 2 to 6 groups",
+    );
+}
+
+#[test]
+fn a_pack_names_each_source_as_the_page_would() {
+    let d = scratch("pack");
+    let src = fixtures().join("daily.src.json");
+    let out = d.join("p.sgpack.json");
+    let (_, r) = crate::pack::pack(
+        &out.to_string_lossy(),
+        "A test pack",
+        &[src.to_string_lossy().to_string()],
+    )
+    .unwrap();
+    let text = std::fs::read_to_string(&src).unwrap();
+    let id = format!("own.{}.invented_daily", check::fnv32(&text));
+    assert_eq!(r["sources"][0], json!(id));
+    let p: Value = serde_json::from_str(&std::fs::read_to_string(&out).unwrap()).unwrap();
+    assert_eq!(p["schema"], "sg-pack/1");
+    assert_eq!(p["private"], true);
+    assert_eq!(p["sources"][0]["source"]["descriptor"]["id"], json!(id));
+    assert_eq!(
+        p["id"],
+        json!(format!("own.{}", check::fnv32(&id))),
+        "the pack's id from its sorted source ids, as own.js"
+    );
+    assert_eq!(p["takes"], json!([]));
+    let e = crate::pack::pack(
+        &out.to_string_lossy(),
+        "",
+        &[src.to_string_lossy().to_string()],
+    )
+    .unwrap_err();
+    assert!(e.contains("a title"), "{e}");
+}
+
+fn run_cells(tag: &str, comps: Value) -> Result<(Value, PathBuf), String> {
+    run_cells_out(
+        tag,
+        comps,
+        json!({"id": "cells_test", "path": "out.json", "licence": OPEN, "credit": "Invented Survey"}),
+    )
+}
+
+fn run_cells_out(tag: &str, comps: Value, output: Value) -> Result<(Value, PathBuf), String> {
+    let d = scratch(tag);
+    std::fs::copy(
+        fixtures().join("cells_weights.json"),
+        d.join("cells_weights.json"),
+    )
+    .unwrap();
+    let mut c = json!({"of": "cells", "fit_step": "week",
+        "anomaly": {"against": "week-of-year", "base": ["2001-01-01", "2010-12-31"]}, "method": "pca", "keep": 2});
+    for (k, v) in comps.as_object().unwrap() {
+        c[k] = v.clone();
+    }
+    let recipe = json!({"schema": "sg-recipe/1", "id": "cells_test",
+        "input": {"path": fixtures().join("cells.zarr").to_string_lossy(), "variable": "tas"},
+        "by": "month", "stats": ["mean"], "components": c, "output": output});
+    let p = d.join("recipe.json");
+    std::fs::write(&p, recipe.to_string()).unwrap();
+    let (out, _) = reduce::reduce(&p.to_string_lossy())?;
+    Ok((
+        serde_json::from_str(&std::fs::read_to_string(out).unwrap()).unwrap(),
+        d,
+    ))
+}
+
+#[test]
+fn cells_aggregate_to_weeks_and_project_as_numpy_does() {
+    let exp: Value = serde_json::from_str(
+        &std::fs::read_to_string(fixtures().join("cells_expected.json")).unwrap(),
+    )
+    .unwrap();
+    let (out, d) = run_cells(
+        "cells-proj",
+        json!({"fitted": "cells_weights.json", "keep_anomalies": true, "min_complete": 0.5}),
+    )
+    .unwrap();
+    let head: Value =
+        serde_json::from_str(&std::fs::read_to_string(d.join("out.anomalies.json")).unwrap())
+            .unwrap();
+    assert_eq!(head["shape"][0], 20, "every cell a series");
+    let bytes = std::fs::read(d.join("out.anomalies.f64")).unwrap();
+    let vals: Vec<f64> = bytes
+        .as_chunks::<8>()
+        .0
+        .iter()
+        .map(|c| f64::from_le_bytes(*c))
+        .collect();
+    let t = head["shape"][1].as_u64().unwrap() as usize;
+    for (k, row) in exp["anomalies"].as_array().unwrap().iter().enumerate() {
+        let got: Vec<Value> = vals[k * t..(k + 1) * t]
+            .iter()
+            .map(|x| if x.is_finite() { json!(x) } else { Value::Null })
+            .collect();
+        close(&json!(got), row, &format!("weekly anomalies of cell {k}"));
+    }
+    close(
+        &out["arrays"]["pc1_mean"],
+        &exp["c1_mean"],
+        "cells pc1 monthly mean",
+    );
+    close(
+        &out["arrays"]["pc2_mean"],
+        &exp["c2_mean"],
+        "cells pc2 monthly mean",
+    );
+    assert!(
+        out["descriptor"]["variables"]["pc1_mean"]["attributes"]["method"]
+            .as_str()
+            .unwrap()
+            .contains("cos-latitude")
+    );
+    // The covariance scale keeps the input's units.
+    assert_eq!(out["descriptor"]["variables"]["pc1_mean"]["units"], "degC");
+}
+
+#[test]
+fn a_region_around_the_whole_globe_holds_every_cell() {
+    let (_, d) = run_cells(
+        "cells-globe",
+        json!({"fitted": "cells_weights.json", "keep_anomalies": true, "min_complete": 0.5,
+            "region": {"south": -90.0, "north": 90.0, "west": -180.0, "east": 180.0}}),
+    )
+    .unwrap();
+    let head: Value =
+        serde_json::from_str(&std::fs::read_to_string(d.join("out.anomalies.json")).unwrap())
+            .unwrap();
+    assert_eq!(head["shape"][0], 20, "every cell a series");
+}
+
+#[test]
+fn a_grid_without_a_licence_is_refused_before_any_work() {
+    let e = run_cells_out(
+        "cells-nolicence",
+        json!({"anchor": "east", "boot": 0}),
+        json!({"id": "cells_test", "path": "out.json", "credit": "Invented Survey"}),
+    )
+    .unwrap_err();
+    assert!(e.contains("no licence or credit"), "{e}");
+    let d = scratch("cells-nolicence");
+    assert!(
+        !d.join("out.weights.json").exists() && !d.join("out.anomalies.json").exists(),
+        "the fitter ran before the licence was checked"
+    );
+}
+
+#[test]
+fn cells_fitted_recover_the_planted_dipole_with_an_anchor() {
+    assert!(have_numpy(), "the components tests need python3 with numpy");
+    let (_, d) = run_cells("cells-fit", json!({"anchor": "east", "boot": 40})).unwrap();
+    let w: Value =
+        serde_json::from_str(&std::fs::read_to_string(d.join("out.weights.json")).unwrap())
+            .unwrap();
+    let p2: Vec<f64> = w["components"][1]["weights"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_f64().unwrap())
+        .collect();
+    // Columns 0 and 1 are west, 3 and 4 east, in every row; the middle column is 0.
+    for row in 0..4 {
+        let (west, east) = (
+            p2[row * 5] + p2[row * 5 + 1],
+            p2[row * 5 + 3] + p2[row * 5 + 4],
+        );
+        assert!(east > 0.1 && west < -0.1, "row {row}: {p2:?}");
+    }
+    assert!(
+        w["components"][1]["sign"]
+            .as_str()
+            .unwrap()
+            .contains("east half")
+    );
+}
+
 #[test]
 fn reduce_drops_input_only_attributes_keeps_a_full_turn_box_whole_and_writes_beside_itself() {
     // Attributes that described the input values do not follow a statistic.

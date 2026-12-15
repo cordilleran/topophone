@@ -4,6 +4,29 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 
 ## [Unreleased]
 
+### Added
+
+- **Components in the data utility** (`sgu reduce` with a `components` block): many series become a few voices. `sgu` prepares the anomalies: a log if asked; days, weeks or months; a climatology over a named base period of at least 10 years; one of three scales (covariance, correlation, or correlation by time of year); cos-latitude weights for grid cells. The fitter, `utility/fit/sgu_fit.py` (Python and numpy), then finds the weights:
+  - **principal components**, each with its share of the variance and two intervals: North's rule at 95%, with an effective sample size from the lag-1 autocorrelation, and a bootstrap that resamples whole years. A component is marked "not separated" from its neighbour when the intervals meet, or when the two patterns trade places across the bootstrap. Its sign follows an anchor you name (a series, a place, or a half of the domain), or the mean of all the series; otherwise the words say the sign is arbitrary.
+  - **k-medoids groups** on correlation. Each group is the mean of its members and is named by a real series at its centre.
+
+  `sgu` applies the weights to every step, so a pattern fitted on the base period is applied to later years without changing. Each score is then summarised by the recipe's step and statistics, so the spread within a month becomes a field of its own. A fitted weights file can be named instead, and it is refused if it was fitted on other series or on data prepared another way. Every field carries its method, share, separation and sign in words. Nothing is filled: a step where a weighted series is missing has no score, a series with too little of the base period is dropped and named, and a fit with too few complete steps is refused, naming the series that cost the most. The grid case reads in time chunks: 30 years of hourly values over 100 by 100 cells (10.5 GB, invented) reduce to six weekly components in under 7 minutes, at a peak of 1.3 GB.
+- **`sgu pack`**: source files become one `sg-pack/1` file that the studio's Open your data opens on its own. Each source is named as the page names it, so a take made on the pack keeps binding.
+
+### Fixed
+
+Fixes to components before their first release, from a review of the utility:
+
+- **The 10-year base period holds for the data.** The base period's steps are counted from the calendar, not from the record, so a record that starts late is judged against the whole base period. A series kept must have values across at least 10 years of it, give or take one fit step at either end; one that does not is refused by name, with its dates.
+- **A weights file is checked before it is applied:** its method, its number of components, each component's name and each group's medoid. A bad name or medoid was a crash or a group named after the wrong series. The method words now say "weights from" the file instead of describing a fit that did not run.
+- **Score units:** on the covariance scale (the default for grid cells) a score carries the input's units, `log of` them after the log transform; only the correlation scales are unitless.
+- **No anomalies left behind:** with `fitted` they are not written unless `keep_anomalies` asks; a refused run removes them; a grid's licence and credit are checked before any work, and a source file's before the fit.
+- **The fitter:** a group of one has a silhouette of 0 (Rousseeuw's definition), not 1; a series that never changes is refused by name instead of writing `NaN`; a bootstrap that did not run is recorded as 0 draws with the reason; the words say whether the bracket is the 90% bootstrap or the 95% North interval; too few steps is refused below 30, and below three per series for sites (for cells, 30 steps alone); a malformed place anchor is refused in words, and the nearest series to a place is found on the sphere; North's interval stays within 0 to 1.
+- **Recipes:** an even `window_days` is refused (a centred window has an odd number of days); a region of 360 degrees is every longitude, not one meridian; k-medoids refuses `anchor` and `boot`, which it never used, a `keep` of 1, and more than 2000 series.
+- **The day of the year** counts a 365-day year, so after 28 February in a leap year a day is compared with the same date in other years, not the day before.
+- **Words:** "anomalies of daily means of logs" (the log is taken before the mean). Weights files fitted before this change are refused as prepared another way: fit them again.
+- `sgu` looks for the fitter beside its own executable before the folder it was built in, and passes a place anchor as one argument. The README states the Rust, Python and numpy versions needed.
+
 ## [0.4.0] - 2026-12-15
 
 The 0.4 release: arrangement. Takes are `sg-take/4` (a 0.2 or 0.3 take opens unchanged): faders, gates and pace that follow a field or a drawn line, opening and ending, loop cards, a bass apart from the chord, Data only, and voices under the roll.

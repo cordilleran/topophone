@@ -3,9 +3,12 @@ planted gaps and a fill value, and the box means and nearest-cell values the tes
 computed here with numpy (an implementation separate from the Rust one). Needs numpy, xarray and
 netCDF4. From utility/:
   python3 -I scripts/make_fixtures.py tests/fixtures"""
-import json, sys
+import json
+import sys
 from pathlib import Path
-import numpy as np, xarray as xr
+
+import numpy as np
+import xarray as xr
 
 out = Path(sys.argv[1]); out.mkdir(parents=True, exist_ok=True)
 rng = np.random.default_rng(20261202)
