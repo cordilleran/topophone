@@ -1,0 +1,1 @@
+{"_FillValue":"NaN","long_name":"Station latitude","standard_name":"latitude","units":"degrees_north","_terrio_attribute_types":{"_FillValue":"Float32"},"_terrio_dimensions":[{"name":"station","path":"/station","size":8,"unlimited":false,"indexing_variable":"/station"}],"_ARRAY_DIMENSIONS":["station"]}

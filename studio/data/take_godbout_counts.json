@@ -1,0 +1,299 @@
+{
+ "schema": "sg-take/2",
+ "id": "take_godbout_counts",
+ "title": "Godbout Outlook: the counts",
+ "shapers": [
+  {
+   "kind": "time_series",
+   "id": "fc",
+   "source": "godbout",
+   "sites": [
+    "village"
+   ],
+   "step_minutes": 360,
+   "utc_offset_minutes": -300,
+   "fields": [
+    {
+     "id": "temp",
+     "variable": "t2m"
+    },
+    {
+     "id": "pressure",
+     "variable": "mslp"
+    },
+    {
+     "id": "rain",
+     "variable": "rain"
+    },
+    {
+     "id": "snow",
+     "variable": "snow"
+    },
+    {
+     "id": "wind",
+     "variable": "wind10"
+    },
+    {
+     "id": "wind_up",
+     "variable": "wind700"
+    },
+    {
+     "id": "cloud",
+     "variable": "cloud"
+    },
+    {
+     "id": "precip",
+     "variable": "precip"
+    }
+   ]
+  }
+ ],
+ "clock": {
+  "step_seconds": 1.904762,
+  "lead_in_seconds": 0.0
+ },
+ "harmony": {
+  "root_midi": 50,
+  "scale": [
+   0,
+   2,
+   3,
+   5,
+   7,
+   9,
+   10
+  ],
+  "changes": {
+   "field": "temp_step",
+   "edges": [
+    3.0
+   ],
+   "modes": [
+    {
+     "id": "aeolian",
+     "scale": [
+      0,
+      2,
+      3,
+      5,
+      7,
+      8,
+      10
+     ]
+    },
+    {
+     "id": "dorian",
+     "scale": [
+      0,
+      2,
+      3,
+      5,
+      7,
+      9,
+      10
+     ]
+    }
+   ]
+  }
+ },
+ "derive": [
+  {
+   "op": "reduce",
+   "id": "temp_step",
+   "of": "fc.temp",
+   "stat": "median"
+  }
+ ],
+ "tracks": [
+  {
+   "id": "congas",
+   "name": "Surface wind",
+   "kind": "conga",
+   "emitter": {
+    "type": "pattern",
+    "gate": "fc.wind",
+    "register": {
+     "order": "listed",
+     "spacing_degrees": 0
+    },
+    "degree": {
+     "fixed": 0
+    },
+    "velocity": {
+     "fixed": 0.45
+    },
+    "hits": {
+     "levels": {
+      "field": "fc.wind",
+      "edges": [
+       3.333333,
+       10.0,
+       16.666667,
+       23.333333,
+       30.0,
+       36.666667
+      ],
+      "base": 3
+     }
+    },
+    "grid": 16,
+    "rotate": 0,
+    "ring_slots": 1.5
+   },
+   "strip": {
+    "level": 1.0,
+    "pan": {
+     "fixed": 0.1
+    },
+    "mute": false,
+    "solo": false
+   },
+   "when": null
+  },
+  {
+   "id": "logs",
+   "name": "Rain",
+   "kind": "logdrum",
+   "emitter": {
+    "type": "pattern",
+    "gate": "fc.rain",
+    "register": {
+     "order": "listed",
+     "spacing_degrees": 0
+    },
+    "degree": {
+     "fixed": 7
+    },
+    "velocity": {
+     "fixed": 0.5
+    },
+    "hits": {
+     "levels": {
+      "field": "fc.rain",
+      "edges": [
+       0.333333,
+       1.0,
+       1.666667,
+       2.333333,
+       3.0,
+       3.666667
+      ],
+      "base": 3
+     }
+    },
+    "grid": 16,
+    "rotate": 3,
+    "ring_slots": 1.5
+   },
+   "strip": {
+    "level": 1.0,
+    "pan": {
+     "fixed": -0.3
+    },
+    "mute": false,
+    "solo": false
+   },
+   "when": {
+    "field": "fc.rain",
+    "op": ">",
+    "value": 0.1
+   }
+  },
+  {
+   "id": "glock",
+   "name": "Snow",
+   "kind": "glock",
+   "emitter": {
+    "type": "pattern",
+    "gate": "fc.snow",
+    "register": {
+     "order": "listed",
+     "spacing_degrees": 0
+    },
+    "degree": {
+     "fixed": 14
+    },
+    "velocity": {
+     "fixed": 0.4
+    },
+    "hits": {
+     "levels": {
+      "field": "fc.snow",
+      "edges": [
+       0.5,
+       1.5,
+       2.5,
+       3.5
+      ],
+      "base": 3
+     }
+    },
+    "grid": 16,
+    "rotate": 5,
+    "ring_slots": 1.5
+   },
+   "strip": {
+    "level": 1.0,
+    "pan": {
+     "fixed": 0.35
+    },
+    "mute": false,
+    "solo": false
+   },
+   "when": {
+    "field": "fc.snow",
+    "op": ">",
+    "value": 0.1
+   }
+  },
+  {
+   "id": "pizz",
+   "name": "Wind aloft",
+   "kind": "bare",
+   "emitter": {
+    "type": "pattern",
+    "gate": "fc.wind_up",
+    "register": {
+     "order": "listed",
+     "spacing_degrees": 0
+    },
+    "degree": {
+     "fixed": 0
+    },
+    "velocity": {
+     "fixed": 0.5
+    },
+    "hits": {
+     "levels": {
+      "field": "fc.wind_up",
+      "edges": [
+       17.5,
+       32.5,
+       47.5,
+       62.5,
+       77.5,
+       92.5
+      ],
+      "base": 2
+     }
+    },
+    "grid": 16,
+    "rotate": 2,
+    "ring_slots": 1.5
+   },
+   "strip": {
+    "level": 1.0,
+    "pan": {
+     "fixed": -0.1
+    },
+    "mute": false,
+    "solo": false
+   },
+   "when": null
+  }
+ ],
+ "bars": {
+  "values": "fc.temp",
+  "coverage": "fc.temp"
+ }
+}

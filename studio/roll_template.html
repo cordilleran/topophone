@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Roll</title>
+<!-- The roll (one template for scripts/roll.py and the studio's export, 11-28):
+     one file that plays from disk with nothing fetched. Every marker (a name in capitals between double at-signs) is
+     filled once, in a single pass, with JSON whose < and > are escaped. -->
+<style>
+:root { color-scheme: dark light; --bg: #0f1820; --ink: #e8edf2; --mute: #9aa8b5; --line: #2a3a48; --accent: #e8a04a; --ln: #6aa9d8; }
+@media (prefers-color-scheme: light) { :root { --bg: #fbfaf7; --ink: #1d2730; --mute: #55636f; --line: #d5dbe0; --accent: #a65f00; --ln: #1f6fa8; } }
+body { background: var(--bg); color: var(--ink); font: 1.05rem/1.55 "Noto Serif", Georgia, serif; max-width: 52rem; margin: 2rem auto; padding: 0 1.2rem; }
+h1 { font-size: 1.9rem; line-height: 1.2; margin: 0.2rem 0 0.8rem; }
+.kicker { font: 0.78rem "DejaVu Sans Mono", monospace; color: var(--accent); }
+.note { color: var(--mute); font: 0.88rem/1.45 "Noto Sans", sans-serif; }
+#transport { display: flex; flex-wrap: wrap; gap: 0.7rem 1rem; align-items: center; padding: 0.8rem 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); font: 0.95rem "DejaVu Sans", sans-serif; }
+button { font: inherit; padding: 0.35rem 0.9rem; background: transparent; color: var(--ink); border: 1px solid var(--line); border-radius: 4px; cursor: pointer; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+#seek { width: 16rem; }
+#words { font: 1rem/1.5 "Noto Sans", sans-serif; min-height: 3em; }
+a { color: inherit; }
+figure { margin: 0.9rem 0; color: var(--ln); }
+figcaption { color: var(--ink); font: 0.92rem "Noto Sans", sans-serif; }
+.chart { width: 100%; height: auto; display: block; }
+.chart text { font: 12px "DejaVu Sans", sans-serif; fill: var(--mute); }
+.chart .grid { stroke: var(--line); stroke-width: 1; }
+.chart .cross { stroke: var(--mute); stroke-width: 1; }
+.chart .now { stroke: var(--accent); stroke-width: 1.5; }
+.chart .tip { fill: var(--ink); paint-order: stroke; stroke: var(--bg); stroke-width: 4px; }
+.chart:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.vlane { margin: 0.5rem 0; }
+.vlane figcaption { font-size: 0.85rem; }
+.c0 { --v: var(--ln); } .c1 { --v: var(--accent); } .cm { --v: var(--mute); }
+.vn { fill: var(--v); stroke: none; }
+.vd { fill: none; stroke: var(--v); stroke-width: 1; stroke-dasharray: 2 2; }
+.vlane .base { stroke: var(--line); stroke-width: 1; }
+#voicestable table { border-collapse: collapse; font: 0.85rem/1.4 "Noto Sans", sans-serif; margin: 0.5rem 0; }
+#voicestable th, #voicestable td { border: 1px solid var(--line); padding: 0.2rem 0.5rem; text-align: left; }
+#voicestable summary { cursor: pointer; font: 0.88rem "Noto Sans", sans-serif; }
+</style>
+</head>
+<body>
+<p class="kicker">Topophone · roll</p>
+<h1 id="title"></h1>
+<p id="lede"></p>
+<p class="note" id="version"></p>
+<section id="transport" aria-label="Playback">
+  <button id="play" type="button">Play</button>
+  <label>Step <input id="seek" type="range" min="0" max="0" step="1" value="0"> <output id="seekout"></output></label>
+</section>
+<p id="words" aria-live="polite"></p>
+<h2 class="kicker">What you hear</h2>
+<ul id="legend"></ul>
+<h2 class="kicker">The data</h2>
+<p class="note" id="scales">Each panel has its own scale.</p>
+<div id="charts"></div>
+<h2 class="kicker" id="voicesheading">Voices as played</h2>
+<p class="note" id="voicesnote"></p>
+<div id="voices"></div>
+<details id="voicestable"><summary>The voices as a table</summary></details>
+<h2 class="kicker" id="dataheading">Where the data comes from</h2>
+<ul class="note" id="sources"></ul>
+<p class="note" id="credits"></p>
+<p class="note" id="code"></p>
+<p class="note" id="made"></p>
+<script type="application/json" id="score">@@SCORE@@</script>
+<script type="application/json" id="words-data">@@WORDS@@</script>
+<script type="application/json" id="render">@@RENDER@@</script>
+<script type="application/json" id="assets">@@ASSETS@@</script>
+<script type="application/json" id="take">@@TAKE@@</script>
+<script type="application/json" id="meta">@@META@@</script>
+<script>
+@@ENGINE@@
+const $ = (id) => document.getElementById(id);
+const SCORE = JSON.parse($("score").textContent), WORDS = JSON.parse($("words-data").textContent), META = JSON.parse($("meta").textContent);
+for (const k of ["notes", "drone", "texture", "hits", "voices", "bars"]) SCORE[k] ||= [];
+const RENDER = checkRender(JSON.parse($("render").textContent));
+document.title = `${META.title} · roll`;
+$("title").textContent = META.title; $("lede").textContent = META.lede || "";
+$("version").textContent = `Version: ${META.version}. This file plays on its own, from disk, with nothing fetched.`;
+$("credits").textContent = META.credits || ""; $("made").textContent = META.made || "";
+for (const l of META.legend || []) { const li = document.createElement("li"); li.textContent = l; $("legend").append(li); }
+$("seek").max = String(SCORE.bars.length - 1);
+
+// One chart per voice the bars speak for, drawn by the studio's own line chart: a value axis with
+// units, the house time axis, gaps hatched. Drawn at its width on screen, so text keeps its size.
+let PANELS = [], PANELDATA = [], at = 0;
+const units = String(SCORE.value_words || "").split(", ").slice(1).join(", ");
+function charts() {
+  const labels = SCORE.bars.map((b) => b.label);
+  const W = Math.max(280, Math.round($("charts").clientWidth));
+  PANELS = []; $("charts").replaceChildren();
+  // Every track's field, each in its own units; a roll made before that charts the
+  // voices the bars speak for.
+  const bv = SCORE.bar_voices || [0, SCORE.voices.length];
+  const panels = (META.series || []).length
+    ? META.series.map((s) => ({ name: s.track === s.name ? s.name : `${s.name} (${s.track})`, units: s.units || "", rows: s.rows }))
+    : Array.from({ length: bv[1] }, (_, row) => ({ name: SCORE.voices[bv[0] + row]?.name ?? "", units, rows: [{ name: "", values: SCORE.bars.map((b) => b.values?.[bv[0] + row] ?? null) }] }));
+  PANELDATA = panels;
+  panels.forEach((p, row) => {
+    const all = p.rows.flatMap((r) => r.values), got = all.filter((v) => v != null);
+    const lo = got.reduce((a, v) => Math.min(a, v), Infinity), hi = got.reduce((a, v) => Math.max(a, v), -Infinity);
+    const fig = document.createElement("figure"), cap = document.createElement("figcaption");
+    cap.textContent = p.name; fig.append(cap); $("charts").append(fig);
+    if (!got.length) { cap.textContent = `${p.name}: no values`; return; }
+    // A step with no value at any site is a gap.
+    const svg = sv("svg", { id: `chart${row}`, role: "img" }), gaps = labels.filter((_, i) => p.rows.every((r) => r.values[i] == null)).length;
+    fig.append(svg);
+    // A log axis by the studio's rule: every value above zero, and two decades or more.
+    const log = lo > 0 && hi >= lo * 100;
+    const c = lineChart(svg, { labels, rows: p.rows.map((r) => ({ name: r.name, values: r.values, color: "currentColor" })), units: p.units, W, H: 170, now: at, log, marks: labels.length <= 120 ? "both" : "line", onStep: (t) => ($("words").textContent = t) });
+    const sites = p.rows.length > 1 ? ` at ${p.rows.length} sites (${p.rows.map((r) => r.name).join(", ")})` : "";
+    svg.setAttribute("aria-label", `${p.name}${p.units ? ` in ${p.units}` : ""}${sites}, ${labels[0]} to ${labels[labels.length - 1]}; lowest ${fmtAxis(lo)}, highest ${fmtAxis(hi)}${gaps ? `, ${gaps} of ${labels.length} steps with no value` : ""}${log ? ", on a log scale" : ""}.`);
+    const line = svg.querySelector(".now"); if (!PANELS.length) line.id = "cursor";
+    PANELS.push({ X: c.X, line });
+  });
+}
+// One lane a voice under the charts, on the same time axis: each note that sounds is a bar at its onset, as long as it
+// lasts, high where the pitch is high and darker where it is louder, after the faders and gates. A note under a fade
+// and a made part (an opening, an ending) are drawn as dashed outlines. Values hidden: lanes and timing only.
+const VOICES = Voices.build(SCORE, { hidden: !!META.hidden });
+function lanes() {
+  const box = $("voices"), m = SCORE.bars.length, W = Math.max(280, Math.round(box.clientWidth)), H = 48, pad = 5;
+  box.replaceChildren();
+  const X0 = PANELS.length ? PANELS[0].X(0) : 56, X1 = PANELS.length ? PANELS[0].X(m - 1) : W - 10;
+  const x = (s) => X0 + (Math.min(Math.max(s, 0), m - 1) / Math.max(1, m - 1)) * (X1 - X0);
+  const hid = !!META.hidden;
+  VOICES.lanes.forEach((L, i) => {
+    const fig = document.createElement("figure"), cap = document.createElement("figcaption");
+    fig.className = "vlane"; fig.append(cap); box.append(fig);
+    if (!L.count) { cap.textContent = `${L.name}: no notes (${L.why})`; return; }
+    const lab = (s) => VOICES.labels[Math.min(m - 1, Math.floor(s))];
+    const ps = L.notes.map((n) => n.pitch).filter((p) => p != null), lo = Math.min(...ps), hi = Math.max(...ps);
+    const dashed = L.notes.filter((n) => n.made || n.fade).length;
+    cap.textContent = `${L.name}: ${L.count} ${L.count === 1 ? "note" : "notes"}`;
+    const svg = sv("svg", { class: "chart", role: "img", viewBox: `0 0 ${W} ${H}` }); fig.append(svg);
+    svg.setAttribute("aria-label", `${L.name}, ${L.count} ${L.count === 1 ? "note" : "notes"} from ${lab(L.notes[0].step)} to ${lab(L.notes[L.count - 1].step)}${hid || !ps.length ? "" : `; lowest ${Voices.pitchName(lo)}, highest ${Voices.pitchName(hi)}`}${dashed ? `; ${dashed} drawn dashed as made or faded` : ""}.`);
+    svg.append(sv("line", { x1: X0, x2: X1, y1: H - 1, y2: H - 1, class: "base" }));
+    const cls = L.kind === "made" ? "cm" : i % 2 ? "c1" : "c0", seen = new Set(), paths = new Map();
+    for (const n of L.notes) {
+      const dash = n.made || n.fade, a = x(n.step), b = Math.max(a + 3, x(n.end)), py = hid || n.pitch == null || hi === lo ? (H - 4) / 2 : pad + (1 - (n.pitch - lo) / (hi - lo)) * (H - 2 * pad - 4);
+      const band = hid ? 2 : n.level < 0.5 ? 1 : n.level < 1 ? 2 : 3, key = `${dash ? "d" : "n"}${band}`, cell = `${key}/${Math.round(a)}/${Math.round(b)}/${Math.round(py)}`;
+      if (seen.has(cell)) continue; seen.add(cell);
+      paths.set(key, `${paths.get(key) || ""}M${a.toFixed(1)} ${py.toFixed(1)}h${(b - a).toFixed(1)}v4h${(a - b).toFixed(1)}z`);
+    }
+    for (const [key, d] of paths) svg.append(sv("path", { d, class: `${key[0] === "d" ? "vd" : "vn"} ${cls}`, "fill-opacity": ["", "0.4", "0.7", "1"][key[1]], "stroke-opacity": ["", "0.5", "0.75", "1"][key[1]] }));
+    const line = sv("line", { x1: x(at), x2: x(at), y1: 0, y2: H - 1, class: "now" }); svg.append(line);
+    PANELS.push({ X: x, line });
+  });
+  $("voicesnote").textContent = hid ? "Each bar is a note, placed in time. Values are hidden, so pitch and level are not shown." : `Each bar is a note that sounds: higher where the pitch is higher, darker where it is louder after the faders and gates. A dashed outline is a made part (an opening, an ending) or a note under a fade, not data.`;
+  $("voicesheading").hidden = $("voicesnote").hidden = box.hidden = !VOICES.lanes.length;
+  const tb = Voices.table(VOICES), t = document.createElement("table"), c = document.createElement("caption"), tr = (cells, th) => { const r = document.createElement("tr"); for (const v of cells) { const e = document.createElement(th ? "th" : "td"); if (th) e.scope = "col"; e.textContent = v; r.append(e); } return r; };
+  c.textContent = "Voices as played: notes that sound, after the faders and gates"; t.append(c, tr(tb.head, true), ...tb.rows.map((r) => tr(r)));
+  $("voicestable").querySelectorAll("table").forEach((e) => e.remove()); $("voicestable").append(t);
+  $("voicestable").hidden = !VOICES.lanes.length;
+}
+charts();
+$("scales").hidden = PANELS.length < 2;
+lanes();
+let wide = $("charts").clientWidth;
+addEventListener("resize", () => { if ($("charts").clientWidth !== wide) { wide = $("charts").clientWidth; charts(); lanes(); } });
+// Where the data and the code are. An address opens only as https.
+const link = (name, url) => { if (!/^https:\/\//.test(url || "")) return document.createTextNode(name); const a = document.createElement("a"); a.href = url; a.rel = "noopener noreferrer"; a.textContent = name; return a; };
+for (const s of META.sources || []) for (const p of s.parts.length ? s.parts : [{ name: s.id, licence: "no licence recorded" }]) {
+  const li = document.createElement("li"); li.append(link(p.name, p.url), ". ", link(p.licence, p.licence_url), ".");
+  if (p.made_by) li.append(" ", link("How this file was made", p.made_by), ".");
+  $("sources").append(li);
+}
+$("code").append(...(META.code || []).flatMap((c, i) => [i ? ", " : "Code: ", link(c.name, c.url)]), META.code?.length ? "." : "");
+$("dataheading").hidden = !$("sources").children.length;
+
+// The wasm session's transport, in a few lines: what starts in [t0, t1), by binary search.
+const starts = (v, t0, t1) => { const p = (t) => { let a = 0, b = v.length; while (a < b) { const m = (a + b) >> 1; if (v[m].t < t) a = m + 1; else b = m; } return a; }; const out = []; for (let i = p(t0), j = p(t1); i < j; i++) out.push(i); return out; };
+const TR = { events: (t0, t1) => JSON.stringify(t1 > t0 ? { notes: starts(SCORE.notes, t0, t1), drone: starts(SCORE.drone, t0, t1), texture: starts(SCORE.texture, t0, t1), hits: starts(SCORE.hits, t0, t1), bars: starts(SCORE.bars, t0, t1) } : { notes: [], drone: [], texture: [], hits: [], bars: [] }) };
+let CTX = null, PLAYER = null, last = -1, idleT = 0;
+const barAt = (t) => { let a = 0, b = SCORE.bars.length - 1; while (a < b) { const m = (a + b + 1) >> 1; if (SCORE.bars[m].t <= t) a = m; else b = m - 1; } return Math.max(0, a); };
+function show(i, speak) {
+  $("seek").value = String(i); $("seekout").textContent = SCORE.bars[i].label;
+  at = i;
+  for (const p of PANELS) for (const a of ["x1", "x2"]) p.line.setAttribute(a, p.X(i));
+  if (speak) $("words").textContent = WORDS[i];
+}
+// The level the studio measured, or (a roll made on the command line) measured here, once.
+let MAKEUP = META.makeup ?? null;
+async function level() {
+  const hz = 22050, A = await loadAssets(new OfflineAudioContext(2, 1, hz));
+  return (await levelOfScore(SCORE, A, RENDER, hz)).makeup;
+}
+async function ready() {
+  if (PLAYER) return;
+  CTX = new AudioContext();
+  const assets = await loadAssets(CTX);
+  const g = new Graph(CTX, assets, SCORE.voices.length, RENDER);
+  if (MAKEUP == null) { $("words").textContent = "Measuring the level…"; MAKEUP = await level(); $("words").textContent = ""; }
+  g.setVolume(1, MAKEUP);
+  PLAYER = new Player(g, SCORE, TR);
+  PLAYER.offset = idleT; // a seek made before the first play
+  PLAYER.onEnd = () => ($("play").textContent = "Play");
+}
+$("play").addEventListener("click", async () => {
+  $("play").disabled = true;
+  try {
+    await ready(); if (CTX.state === "suspended") await CTX.resume();
+    if (PLAYER.playing) { PLAYER.stop(); $("play").textContent = "Play"; show(barAt(PLAYER.offset), true); }
+    else { if (PLAYER.offset >= SCORE.duration - 3) PLAYER.offset = 0; PLAYER.start(); $("play").textContent = "Pause"; }
+  } catch (e) { $("words").textContent = "Could not play: " + e.message; }
+  $("play").disabled = false;
+});
+$("seek").addEventListener("input", () => {
+  const i = Number($("seek").value), t = SCORE.bars[i].t;
+  if (PLAYER?.playing) { PLAYER.stop(); PLAYER.start(t); } else if (PLAYER) PLAYER.offset = t; else idleT = t;
+  show(i, !PLAYER?.playing);
+});
+(function tick() { if (PLAYER?.playing) { const i = barAt(PLAYER.now()); if (i !== last) { last = i; show(i, false); } } requestAnimationFrame(tick); })();
+show(0, true);
+window.__roll = { meta: META, voices: VOICES, panels: () => PANELDATA.map((p) => ({ name: p.name, units: p.units, values: (p.rows.findLast((r) => r.values.some((v) => v != null)) || p.rows[p.rows.length - 1]).values, gaps: SCORE.bars.filter((_, i) => p.rows.every((r) => r.values[i] == null)).length })), ready: async () => { await ready(); return true; }, bars: SCORE.bars.length, notes: SCORE.notes.length, kinds: Object.keys(JSON.parse($("assets").textContent).zones), words: (i) => WORDS[i],
+  score: SCORE, events: TR.events, makeup: () => MAKEUP, playsAt: () => PLAYER?.g.makeup, runs: () => droneRuns(SCORE).length,
+  heard: async (hz = 22050) => { const b = await renderOffline(SCORE, await loadAssets(new OfflineAudioContext(2, 1, hz)), RENDER, hz, MAKEUP); let e = 0, peak = 0; for (let c = 0; c < 2; c++) for (const x of b.getChannelData(c)) { e += x * x; peak = Math.max(peak, Math.abs(x)); } return { rms: Math.sqrt(e / (2 * b.length)), peak, seconds: b.length / hz }; } };
+</script>
+</body>
+</html>

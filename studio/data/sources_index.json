@@ -1,0 +1,2175 @@
+{
+ "schema": "sg-sources-index/1",
+ "file": "sg-sources.gpkg",
+ "built": "2026-12-15T10:25:32Z",
+ "sources": [
+  {
+   "id": "canswe",
+   "title": "CanSWE snow courses and pillow, Kettle and Granby headwaters",
+   "kind": "snow surveys and pillow",
+   "provider": "CanSWE v8 (Vionnet et al. 2021, Earth System Science Data); BC Environment snow surveys",
+   "licence": "Open Government Licence - Canada",
+   "citation": "Vionnet, V. et al. (2021) Canadian historical Snow Water Equivalent dataset (CanSWE, 1928-2020). ESSD 13, 4603-4619; v8 extends the record",
+   "about": "CanSWE v8 extract: eight snow courses and the Grano Creek pillow in the Kettle and Granby headwaters (scripts/subset_canswe.py)",
+   "first_date": "1928-01-01",
+   "last_date": "2025-07-31",
+   "used_by": [
+    "snow",
+    "granby-snow"
+   ],
+   "page": {
+    "id": "canswe",
+    "format": "netcdf",
+    "url": "data/kettle2e.nc",
+    "zarr_url": "data/kettle2e.zarr",
+    "zarr_keys_url": "data/kettle2e_zarr_keys.json",
+    "time": "time",
+    "variable": "snw",
+    "units": "kg m-2",
+    "sites_url": "data/kettle2e_stations.json",
+    "path_hint": "data/kettle2e.nc"
+   },
+   "variables": [
+    {
+     "variable": "snw",
+     "units": "kg m-2",
+     "long_name": "Water equivalent of snow cover",
+     "n_values": 10250,
+     "n_gaps": 274886,
+     "min": 0.0,
+     "max": 1201.0
+    },
+    {
+     "variable": "snd",
+     "units": "m",
+     "long_name": "Surface snow depth",
+     "n_values": 9379,
+     "n_gaps": 275757,
+     "min": 0.0,
+     "max": 2.9100000858306885
+    }
+   ],
+   "stations": [
+    {
+     "id": "BCE-2E04",
+     "name": "Trapping Cr (Upper)",
+     "lat": 49.66666793823242,
+     "lon": -118.91666412353516,
+     "elevation_m": 1360.0,
+     "first_date": "1966-01-28",
+     "last_date": "1989-04-01",
+     "n_values": 218,
+     "variables": [
+      "snw",
+      "snd"
+     ]
+    },
+    {
+     "id": "BCE-2E04A",
+     "name": "Trapping Creek (Upper)",
+     "lat": 49.66666793823242,
+     "lon": -118.91666412353516,
+     "elevation_m": 1350.0,
+     "first_date": "1983-01-29",
+     "last_date": "1999-05-01",
+     "n_values": 114,
+     "variables": [
+      "snw",
+      "snd"
+     ]
+    },
+    {
+     "id": "BCE-2E05",
+     "name": "Trapping Creek (Lower)",
+     "lat": 49.54999923706055,
+     "lon": -119.05000305175781,
+     "elevation_m": 930.0,
+     "first_date": "1966-01-29",
+     "last_date": "1999-05-01",
+     "n_values": 268,
+     "variables": [
+      "snw",
+      "snd"
+     ]
+    },
+    {
+     "id": "BCE-2E06",
+     "name": "Bluejoint Mountain",
+     "lat": 49.54999923706055,
+     "lon": -118.53333282470703,
+     "elevation_m": 2040.0,
+     "first_date": "1973-03-07",
+     "last_date": "2015-02-28",
+     "n_values": 158,
+     "variables": [
+      "snw",
+      "snd"
+     ]
+    },
+    {
+     "id": "BCE-2E07P",
+     "name": "Grano Creek - Pillow",
+     "lat": 49.551971435546875,
+     "lon": -118.67729949951172,
+     "elevation_m": 1870.0,
+     "first_date": "1997-07-24",
+     "last_date": "2025-07-31",
+     "n_values": 16857,
+     "variables": [
+      "snw",
+      "snd"
+     ]
+    },
+    {
+     "id": "BCE-2E01",
+     "name": "Monashee Pass",
+     "lat": 50.08342361450195,
+     "lon": -118.50716400146484,
+     "elevation_m": 1370.0,
+     "first_date": "1949-03-28",
+     "last_date": "2025-05-02",
+     "n_values": 752,
+     "variables": [
+      "snw",
+      "snd"
+     ]
+    },
+    {
+     "id": "BCE-2E02",
+     "name": "Carmi",
+     "lat": 49.49678039550781,
+     "lon": -119.09089660644531,
+     "elevation_m": 1250.0,
+     "first_date": "1963-01-27",
+     "last_date": "2025-04-28",
+     "n_values": 472,
+     "variables": [
+      "snw",
+      "snd"
+     ]
+    },
+    {
+     "id": "BCE-2E03",
+     "name": "Big White Mountain",
+     "lat": 49.72016906738281,
+     "lon": -118.97219848632812,
+     "elevation_m": 1680.0,
+     "first_date": "1966-01-29",
+     "last_date": "2025-05-26",
+     "n_values": 790,
+     "variables": [
+      "snw",
+      "snd"
+     ]
+    }
+   ],
+   "weave": [
+    {
+     "when": {
+      "clock": "daily_series",
+      "lacks": "snow_course"
+     },
+     "action": "add_shaper",
+     "shaper": {
+      "kind": "snow_course",
+      "source": "canswe",
+      "variable": "snw",
+      "time_variable": "time",
+      "voices": [
+       {
+        "id": "2E01",
+        "name": "Monashee Pass",
+        "stations": [
+         "BCE-2E01"
+        ]
+       },
+       {
+        "id": "2E02",
+        "name": "Carmi",
+        "stations": [
+         "BCE-2E02"
+        ]
+       },
+       {
+        "id": "2E03",
+        "name": "Big White Mountain",
+        "stations": [
+         "BCE-2E03"
+        ]
+       },
+       {
+        "id": "2E04",
+        "name": "Trapping Creek Upper",
+        "stations": [
+         "BCE-2E04",
+         "BCE-2E04A"
+        ]
+       },
+       {
+        "id": "2E05",
+        "name": "Trapping Creek Lower",
+        "stations": [
+         "BCE-2E05"
+        ]
+       },
+       {
+        "id": "2E06",
+        "name": "Bluejoint Mountain",
+        "stations": [
+         "BCE-2E06"
+        ]
+       }
+      ],
+      "texture_station": "BCE-2E07P",
+      "window_days": 15,
+      "record_first_year": 1929,
+      "record_last_year": 2025,
+      "derive": []
+     },
+     "align_from_clock": {
+      "hold": true,
+      "year_start_month": "start_month"
+     },
+     "lay": "apr1",
+     "label": "Fuse the snow courses",
+     "fixed_variable": "snw",
+     "why": "Fuse the snow courses into this take: each day holds its water year's April 1 snow, per course. Add survey days after."
+    },
+    {
+     "when": {
+      "has": "snow_course",
+      "same_source": true
+     },
+     "action": "add_days",
+     "key": "survey_days",
+     "window_key": "window_days",
+     "months": [
+      11,
+      12,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "days": [
+      1,
+      15
+     ],
+     "taken": [
+      [
+       4,
+       1
+      ]
+     ],
+     "label": "Add {mon} {day} as a layer",
+     "fixed_variable": "snw",
+     "why": "Survey days are read like April 1: the nearest survey within {window} days. Each becomes a field you can lay down.",
+     "extra": [
+      {
+       "field": "peak",
+       "label": "Add each winter's peak as a layer"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "granby",
+   "title": "Granby and Kettle rivers at Grand Forks, daily",
+   "kind": "river gauges",
+   "provider": "Water Survey of Canada (HYDAT via the ECCC OGC API, hydrometric-daily-mean)",
+   "licence": "Environment and Climate Change Canada Data Services End-use Licence 2.1.1",
+   "citation": "Environment and Climate Change Canada, Water Survey of Canada, HYDAT daily means",
+   "about": "WSC daily means, 2010-01-01 to 2024-12-31, from the ECCC OGC API (hydrometric-daily-mean); Environment and Climate Change Canada Data Services End-use Licence 2.1.1. Converted by scripts/wsc_to_source.py.",
+   "first_date": "2010-01-01",
+   "last_date": "2024-12-31",
+   "used_by": [
+    "granby",
+    "granby-snow"
+   ],
+   "page": {
+    "id": "granby",
+    "format": "sg-source-json/1",
+    "url": "data/granby_2010_2024.json"
+   },
+   "variables": [
+    {
+     "variable": "discharge",
+     "units": "m3/s",
+     "long_name": "daily mean discharge",
+     "n_values": 10958,
+     "n_gaps": 0,
+     "min": 0.05400000140070915,
+     "max": 465.0
+    },
+    {
+     "variable": "discharge_flag",
+     "units": "1",
+     "long_name": "discharge_flag",
+     "n_values": 3239,
+     "n_gaps": 7719,
+     "min": 1.0,
+     "max": 3.0
+    },
+    {
+     "variable": "level",
+     "units": "m",
+     "long_name": "daily mean water level",
+     "n_values": 10185,
+     "n_gaps": 773,
+     "min": 0.7689999938011169,
+     "max": 4.427999973297119
+    }
+   ],
+   "stations": [
+    {
+     "id": "08NN002",
+     "name": "Granby River at Grand Forks",
+     "lat": 49.043270111083984,
+     "lon": -118.4404296875,
+     "elevation_m": null,
+     "first_date": "2010-01-01",
+     "last_date": "2024-12-31",
+     "n_values": 16039,
+     "variables": [
+      "discharge",
+      "discharge_flag",
+      "level"
+     ]
+    },
+    {
+     "id": "08NN023",
+     "name": "Burrell Creek above Gloucester Creek",
+     "lat": 49.589141845703125,
+     "lon": -118.31175231933594,
+     "elevation_m": null,
+     "first_date": "2010-01-01",
+     "last_date": "2024-12-31",
+     "n_values": 16062,
+     "variables": [
+      "discharge",
+      "discharge_flag",
+      "level"
+     ]
+    }
+   ],
+   "weave": [
+    {
+     "when": {
+      "clock": "daily_series"
+     },
+     "action": "add_shaper",
+     "shaper": {
+      "kind": "daily_series",
+      "source": "granby",
+      "time_variable": "time",
+      "min_valid": null,
+      "derive": []
+     },
+     "clock_keys": [
+      "year",
+      "start_month"
+     ],
+     "pick": {
+      "variable": "variable",
+      "stations": "gauges",
+      "usual": "usual"
+     },
+     "usual": [
+      [
+       "record_day",
+       "Usual: same day over the record",
+       "The median of each calendar day over the record's complete years"
+      ],
+      [
+       "year",
+       "Usual: this year's median",
+       "The median over the take's year"
+      ]
+     ],
+     "skip_variables_matching": "_flag$",
+     "lay": "value",
+     "label": "Add {variable} as a layer",
+     "why": "{variable} ({units}) for {a} to {b}, the take's year, one voice per station.",
+     "none": "No station has {variable} in this take's year ({a} to {b})."
+    }
+   ]
+  },
+  {
+   "id": "okanagan",
+   "title": "Okanagan Lake and River, daily",
+   "kind": "lake and river gauges",
+   "provider": "Water Survey of Canada (HYDAT via the ECCC OGC API, hydrometric-daily-mean)",
+   "licence": "Environment and Climate Change Canada Data Services End-use Licence 2.1.1",
+   "citation": "Environment and Climate Change Canada, Water Survey of Canada, HYDAT daily means",
+   "about": "WSC daily means, 2010-01-01 to 2024-12-31, from the ECCC OGC API (hydrometric-daily-mean); Environment and Climate Change Canada Data Services End-use Licence 2.1.1. Converted by scripts/wsc_to_source.py.",
+   "first_date": "2010-01-01",
+   "last_date": "2024-12-31",
+   "used_by": [
+    "okanagan"
+   ],
+   "page": {
+    "id": "okanagan",
+    "format": "sg-source-json/1",
+    "url": "data/okanagan_2010_2024.json"
+   },
+   "variables": [
+    {
+     "variable": "discharge",
+     "units": "m3/s",
+     "long_name": "daily mean discharge",
+     "n_values": 10958,
+     "n_gaps": 5479,
+     "min": 3.309999942779541,
+     "max": 104.0
+    },
+    {
+     "variable": "discharge_flag",
+     "units": "1",
+     "long_name": "discharge_flag",
+     "n_values": 206,
+     "n_gaps": 16231,
+     "min": 1.0,
+     "max": 3.0
+    },
+    {
+     "variable": "level",
+     "units": "m",
+     "long_name": "daily mean water level",
+     "n_values": 15699,
+     "n_gaps": 738,
+     "min": 0.4779999852180481,
+     "max": 3.094000101089477
+    }
+   ],
+   "stations": [
+    {
+     "id": "08NM083",
+     "name": "Okanagan Lake at Kelowna",
+     "lat": 49.88613128662109,
+     "lon": -119.4996566772461,
+     "elevation_m": null,
+     "first_date": "2010-01-01",
+     "last_date": "2024-12-31",
+     "n_values": 10958,
+     "variables": [
+      "discharge_flag",
+      "level"
+     ]
+    },
+    {
+     "id": "08NM050",
+     "name": "Okanagan River at Penticton",
+     "lat": 49.49851989746094,
+     "lon": -119.6153564453125,
+     "elevation_m": null,
+     "first_date": "2010-01-01",
+     "last_date": "2024-12-31",
+     "n_values": 16071,
+     "variables": [
+      "discharge",
+      "discharge_flag",
+      "level"
+     ]
+    },
+    {
+     "id": "08NM085",
+     "name": "Okanagan River Near Oliver",
+     "lat": 49.11462020874024,
+     "lon": -119.566650390625,
+     "elevation_m": null,
+     "first_date": "2010-01-01",
+     "last_date": "2024-12-31",
+     "n_values": 16065,
+     "variables": [
+      "discharge",
+      "discharge_flag",
+      "level"
+     ]
+    }
+   ],
+   "weave": [
+    {
+     "when": {
+      "clock": "daily_series"
+     },
+     "action": "add_shaper",
+     "shaper": {
+      "kind": "daily_series",
+      "source": "okanagan",
+      "time_variable": "time",
+      "min_valid": null,
+      "derive": []
+     },
+     "clock_keys": [
+      "year",
+      "start_month"
+     ],
+     "pick": {
+      "variable": "variable",
+      "stations": "gauges",
+      "usual": "usual"
+     },
+     "usual": [
+      [
+       "record_day",
+       "Usual: same day over the record",
+       "The median of each calendar day over the record's complete years"
+      ],
+      [
+       "year",
+       "Usual: this year's median",
+       "The median over the take's year"
+      ]
+     ],
+     "skip_variables_matching": "_flag$",
+     "lay": "value",
+     "label": "Add {variable} as a layer",
+     "why": "{variable} ({units}) for {a} to {b}, the take's year, one voice per station.",
+     "none": "No station has {variable} in this take's year ({a} to {b})."
+    }
+   ]
+  },
+  {
+   "id": "summerland",
+   "title": "Summerland CS climate, daily",
+   "kind": "climate station",
+   "provider": "ECCC daily climate (MSC GeoMet OGC API, climate-daily)",
+   "licence": "Environment and Climate Change Canada Data Services End-use Licence 2.1.1",
+   "citation": "Environment and Climate Change Canada, daily climate data, station 112G8L1",
+   "about": "ECCC daily climate, 2010-01-01 to 2024-12-31, from the MSC GeoMet OGC API (climate-daily); Environment and Climate Change Canada Data Services End-use Licence 2.1.1. Converted by scripts/eccc_climate_to_source.py.",
+   "first_date": "2010-01-01",
+   "last_date": "2024-12-31",
+   "used_by": [
+    "okanagan"
+   ],
+   "page": {
+    "id": "summerland",
+    "format": "sg-source-json/1",
+    "url": "data/summerland_climate_2010_2024.json"
+   },
+   "variables": [
+    {
+     "variable": "tmean",
+     "units": "degC",
+     "long_name": "daily mean air temperature",
+     "n_values": 5445,
+     "n_gaps": 34,
+     "min": -21.9,
+     "max": 35.3
+    },
+    {
+     "variable": "tmin",
+     "units": "degC",
+     "long_name": "daily minimum air temperature",
+     "n_values": 5458,
+     "n_gaps": 21,
+     "min": -26.2,
+     "max": 26.4
+    },
+    {
+     "variable": "tmax",
+     "units": "degC",
+     "long_name": "daily maximum air temperature",
+     "n_values": 5446,
+     "n_gaps": 33,
+     "min": -19.9,
+     "max": 44.7
+    },
+    {
+     "variable": "precip",
+     "units": "mm",
+     "long_name": "daily total precipitation",
+     "n_values": 5009,
+     "n_gaps": 470,
+     "min": 0.0,
+     "max": 35.0
+    }
+   ],
+   "stations": [
+    {
+     "id": "112G8L1",
+     "name": "Summerland CS",
+     "lat": 49.562555555555555,
+     "lon": -119.64869444444444,
+     "elevation_m": null,
+     "first_date": "2010-01-01",
+     "last_date": "2024-12-31",
+     "n_values": 21358,
+     "variables": [
+      "tmean",
+      "tmin",
+      "tmax",
+      "precip"
+     ]
+    }
+   ],
+   "weave": [
+    {
+     "when": {
+      "clock": "daily_series"
+     },
+     "action": "add_shaper",
+     "shaper": {
+      "kind": "daily_series",
+      "source": "summerland",
+      "time_variable": "time",
+      "min_valid": null,
+      "derive": []
+     },
+     "clock_keys": [
+      "year",
+      "start_month"
+     ],
+     "pick": {
+      "variable": "variable",
+      "stations": "gauges",
+      "usual": "usual"
+     },
+     "usual": [
+      [
+       "record_day",
+       "Usual: same day over the record",
+       "The median of each calendar day over the record's complete years"
+      ],
+      [
+       "year",
+       "Usual: this year's median",
+       "The median over the take's year"
+      ]
+     ],
+     "skip_variables_matching": "_flag$",
+     "lay": "value",
+     "label": "Add {variable} as a layer",
+     "why": "{variable} ({units}) for {a} to {b}, the take's year, one voice per station.",
+     "none": "No station has {variable} in this take's year ({a} to {b})."
+    }
+   ]
+  },
+  {
+   "id": "daylight",
+   "title": "Day length at 49.6 N, modelled",
+   "kind": "modelled day length (computed, not measured)",
+   "provider": "Modelled, not measured: computed by this project",
+   "licence": "CC BY 4.0 (this project)",
+   "citation": "Declination after Cooper, P. I. (1969) The absorption of radiation in solar stills. Solar Energy 12(3), 333-346",
+   "about": "Modelled, not measured: hours of daylight at 49.6 N, 2010-01-01 to 2024-12-31, computed from the sun's declination by scripts/daylength_to_source.py. No refraction, no terrain.",
+   "first_date": "2010-01-01",
+   "last_date": "2024-12-31",
+   "used_by": [
+    "okanagan"
+   ],
+   "page": {
+    "id": "daylight",
+    "format": "sg-source-json/1",
+    "url": "data/okanagan_daylength_2010_2024.json"
+   },
+   "variables": [
+    {
+     "variable": "daylength",
+     "units": "h",
+     "long_name": "modelled day length (computed, not measured)",
+     "n_values": 5479,
+     "n_gaps": 0,
+     "min": 7.9165,
+     "max": 16.0835
+    }
+   ],
+   "stations": [
+    {
+     "id": "sun_49n6",
+     "name": "Daylight at 49.6 N (modelled)",
+     "lat": 49.6,
+     "lon": -119.6,
+     "elevation_m": null,
+     "first_date": "2010-01-01",
+     "last_date": "2024-12-31",
+     "n_values": 5479,
+     "variables": [
+      "daylength"
+     ]
+    }
+   ],
+   "weave": [
+    {
+     "when": {
+      "clock": "daily_series"
+     },
+     "action": "add_shaper",
+     "shaper": {
+      "kind": "daily_series",
+      "source": "daylight",
+      "time_variable": "time",
+      "min_valid": null,
+      "derive": []
+     },
+     "clock_keys": [
+      "year",
+      "start_month"
+     ],
+     "pick": {
+      "variable": "variable",
+      "stations": "gauges",
+      "usual": "usual"
+     },
+     "usual": [
+      [
+       "record_day",
+       "Usual: same day over the record",
+       "The median of each calendar day over the record's complete years"
+      ],
+      [
+       "year",
+       "Usual: this year's median",
+       "The median over the take's year"
+      ]
+     ],
+     "skip_variables_matching": "_flag$",
+     "lay": "value",
+     "label": "Add {variable} as a layer",
+     "why": "{variable} ({units}) for {a} to {b}, the take's year, one voice per station.",
+     "none": "No station has {variable} in this take's year ({a} to {b})."
+    }
+   ]
+  },
+  {
+   "id": "okanagan_pillows",
+   "title": "Okanagan plateau snow pillows, daily",
+   "kind": "snow pillows (measured)",
+   "provider": "BC Ministry of Environment automated snow pillows (Aquarius export SW.Daily)",
+   "licence": "Open Government Licence - British Columbia",
+   "citation": "BC Ministry of Environment and Parks, automated snow weather stations, daily snow water equivalent",
+   "about": "BC Ministry of Environment automated snow pillows, daily snow water equivalent, 2010-01-01 to 2024-12-31, from the BC ENV Aquarius data export (SW.Daily); Open Government Licence - British Columbia. Measured on the plateau above the valley. swe_flag 1 marks working data not yet approved. A day with no reading is a gap. Converted by scripts/covariates_to_source.py.",
+   "first_date": "2010-01-01",
+   "last_date": "2024-12-31",
+   "used_by": [
+    "okanagan"
+   ],
+   "page": {
+    "id": "okanagan_pillows",
+    "format": "sg-source-json/1",
+    "url": "data/okanagan_pillows_2010_2024.json"
+   },
+   "variables": [
+    {
+     "variable": "swe",
+     "units": "mm",
+     "long_name": "snow water equivalent on the pillow",
+     "n_values": 17884,
+     "n_gaps": 14990,
+     "min": -1.0,
+     "max": 834.0
+    },
+    {
+     "variable": "swe_flag",
+     "units": "1",
+     "long_name": "swe_flag",
+     "n_values": 15605,
+     "n_gaps": 17269,
+     "min": 1.0,
+     "max": 1.0
+    }
+   ],
+   "stations": [
+    {
+     "id": "2F05P",
+     "name": "Mission Creek pillow, 1780 m",
+     "lat": 49.94467004,
+     "lon": -118.9497,
+     "elevation_m": null,
+     "first_date": "2010-01-01",
+     "last_date": "2024-12-31",
+     "n_values": 9952,
+     "variables": [
+      "swe",
+      "swe_flag"
+     ]
+    },
+    {
+     "id": "2F18P",
+     "name": "Brenda Mine pillow, 1460 m",
+     "lat": 49.86236114,
+     "lon": -119.9821111,
+     "elevation_m": null,
+     "first_date": "2010-01-01",
+     "last_date": "2024-12-31",
+     "n_values": 8678,
+     "variables": [
+      "swe",
+      "swe_flag"
+     ]
+    },
+    {
+     "id": "2F08P",
+     "name": "Greyback Reservoir pillow, 1550 m",
+     "lat": 49.61634404,
+     "lon": -119.422678,
+     "elevation_m": null,
+     "first_date": "2016-08-19",
+     "last_date": "2024-12-31",
+     "n_values": 5530,
+     "variables": [
+      "swe",
+      "swe_flag"
+     ]
+    },
+    {
+     "id": "2F01AP",
+     "name": "Trout Creek West pillow, 1420 m",
+     "lat": 49.74017004,
+     "lon": -120.1891,
+     "elevation_m": null,
+     "first_date": "2017-10-10",
+     "last_date": "2024-12-31",
+     "n_values": 4818,
+     "variables": [
+      "swe",
+      "swe_flag"
+     ]
+    },
+    {
+     "id": "2F19P",
+     "name": "Oyama Lake pillow, 1360 m",
+     "lat": 50.11633004,
+     "lon": -119.279,
+     "elevation_m": null,
+     "first_date": "2020-08-27",
+     "last_date": "2024-12-31",
+     "n_values": 3176,
+     "variables": [
+      "swe",
+      "swe_flag"
+     ]
+    },
+    {
+     "id": "2F09P",
+     "name": "Whiterocks Mountain pillow, 1800 m",
+     "lat": 50.01669004,
+     "lon": -119.7461,
+     "elevation_m": null,
+     "first_date": "2022-07-14",
+     "last_date": "2024-12-31",
+     "n_values": 1335,
+     "variables": [
+      "swe",
+      "swe_flag"
+     ]
+    }
+   ],
+   "weave": [
+    {
+     "when": {
+      "clock": "daily_series"
+     },
+     "action": "add_shaper",
+     "shaper": {
+      "kind": "daily_series",
+      "source": "okanagan_pillows",
+      "time_variable": "time",
+      "min_valid": null,
+      "derive": []
+     },
+     "clock_keys": [
+      "year",
+      "start_month"
+     ],
+     "pick": {
+      "variable": "variable",
+      "stations": "gauges",
+      "usual": "usual"
+     },
+     "usual": [
+      [
+       "record_day",
+       "Usual: same day over the record",
+       "The median of each calendar day over the record's complete years"
+      ],
+      [
+       "year",
+       "Usual: this year's median",
+       "The median over the take's year"
+      ]
+     ],
+     "skip_variables_matching": "_flag$",
+     "lay": "value",
+     "label": "Add {variable} as a layer",
+     "why": "{variable} ({units}) for {a} to {b}, the take's year, one voice per station.",
+     "none": "No station has {variable} in this take's year ({a} to {b})."
+    }
+   ]
+  },
+  {
+   "id": "granby_pillow",
+   "title": "Grano Creek snow pillow, daily",
+   "kind": "snow pillow (measured)",
+   "provider": "BC Ministry of Environment automated snow pillows (Aquarius export SW.Daily)",
+   "licence": "Open Government Licence - British Columbia",
+   "citation": "BC Ministry of Environment and Parks, automated snow weather stations, daily snow water equivalent",
+   "about": "BC Ministry of Environment automated snow pillows, daily snow water equivalent, 2010-01-01 to 2024-12-31, from the BC ENV Aquarius data export (SW.Daily); Open Government Licence - British Columbia. Measured on the plateau above the valley. swe_flag 1 marks working data not yet approved. A day with no reading is a gap. Converted by scripts/covariates_to_source.py.",
+   "first_date": "2010-01-01",
+   "last_date": "2024-12-31",
+   "used_by": [
+    "granby",
+    "granby-snow"
+   ],
+   "page": {
+    "id": "granby_pillow",
+    "format": "sg-source-json/1",
+    "url": "data/granby_pillow_2010_2024.json"
+   },
+   "variables": [
+    {
+     "variable": "swe",
+     "units": "mm",
+     "long_name": "snow water equivalent on the pillow",
+     "n_values": 5478,
+     "n_gaps": 1,
+     "min": -1.0,
+     "max": 884.0
+    },
+    {
+     "variable": "swe_flag",
+     "units": "1",
+     "long_name": "swe_flag",
+     "n_values": 5021,
+     "n_gaps": 458,
+     "min": 1.0,
+     "max": 1.0
+    }
+   ],
+   "stations": [
+    {
+     "id": "2E07P",
+     "name": "Grano Creek pillow, 1870 m",
+     "lat": 49.55197004,
+     "lon": -118.6773,
+     "elevation_m": null,
+     "first_date": "2010-01-01",
+     "last_date": "2024-12-31",
+     "n_values": 10499,
+     "variables": [
+      "swe",
+      "swe_flag"
+     ]
+    }
+   ],
+   "weave": [
+    {
+     "when": {
+      "clock": "daily_series"
+     },
+     "action": "add_shaper",
+     "shaper": {
+      "kind": "daily_series",
+      "source": "granby_pillow",
+      "time_variable": "time",
+      "min_valid": null,
+      "derive": []
+     },
+     "clock_keys": [
+      "year",
+      "start_month"
+     ],
+     "pick": {
+      "variable": "variable",
+      "stations": "gauges",
+      "usual": "usual"
+     },
+     "usual": [
+      [
+       "record_day",
+       "Usual: same day over the record",
+       "The median of each calendar day over the record's complete years"
+      ],
+      [
+       "year",
+       "Usual: this year's median",
+       "The median over the take's year"
+      ]
+     ],
+     "skip_variables_matching": "_flag$",
+     "lay": "value",
+     "label": "Add {variable} as a layer",
+     "why": "{variable} ({units}) for {a} to {b}, the take's year, one voice per station.",
+     "none": "No station has {variable} in this take's year ({a} to {b})."
+    }
+   ]
+  },
+  {
+   "id": "okanagan_era5land_snow",
+   "title": "Snow depth over the Okanagan plateau pillows, ERA5-Land, modelled",
+   "kind": "modelled snow depth (reanalysis, not measured)",
+   "provider": "ERA5-Land via the Open-Meteo archive API",
+   "licence": "CC BY 4.0 (Copernicus Climate Change Service)",
+   "citation": "Munoz-Sabater, J. et al. (2021) ERA5-Land. ESSD 13, 4349-4383",
+   "about": "ERA5-Land reanalysis daily mean snow depth, 2010-01-01 to 2024-12-31, at the ERA5-Land cell over each plateau snow pillow, via the Open-Meteo archive API (Munoz-Sabater et al. 2021, ESSD 13, 4349-4383). Modelled, not measured: a land-model cell about 9 km across, not the pillow. Contains modified Copernicus Climate Change Service information; CC BY 4.0. Days the archive has not yet filled are gaps. Converted by scripts/covariates_to_source.py.",
+   "first_date": "2010-01-01",
+   "last_date": "2024-12-31",
+   "used_by": [
+    "okanagan"
+   ],
+   "page": {
+    "id": "okanagan_era5land_snow",
+    "format": "sg-source-json/1",
+    "url": "data/okanagan_era5land_snow_2010_2024.json"
+   },
+   "variables": [
+    {
+     "variable": "snow_depth",
+     "units": "m",
+     "long_name": "daily mean snow depth, ERA5-Land (modelled)",
+     "n_values": 32874,
+     "n_gaps": 0,
+     "min": 0.0,
+     "max": 1.51
+    }
+   ],
+   "stations": [
+    {
+     "id": "2F05P",
+     "name": "ERA5-Land cell at Mission Creek (49.90 N, 118.90 W)",
+     "lat": 49.90001,
+     "lon": -118.899994,
+     "elevation_m": null,
+     "first_date": "2010-01-01",
+     "last_date": "2024-12-31",
+     "n_values": 5479,
+     "variables": [
+      "snow_depth"
+     ]
+    },
+    {
+     "id": "2F18P",
+     "name": "ERA5-Land cell at Brenda Mine (49.90 N, 120.00 W)",
+     "lat": 49.90001,
+     "lon": -120.0,
+     "elevation_m": null,
+     "first_date": "2010-01-01",
+     "last_date": "2024-12-31",
+     "n_values": 5479,
+     "variables": [
+      "snow_depth"
+     ]
+    },
+    {
+     "id": "2F08P",
+     "name": "ERA5-Land cell at Greyback Reservoir (49.60 N, 119.40 W)",
+     "lat": 49.600006,
+     "lon": -119.399994,
+     "elevation_m": null,
+     "first_date": "2010-01-01",
+     "last_date": "2024-12-31",
+     "n_values": 5479,
+     "variables": [
+      "snow_depth"
+     ]
+    },
+    {
+     "id": "2F01AP",
+     "name": "ERA5-Land cell at Trout Creek West (49.70 N, 120.20 W)",
+     "lat": 49.699997,
+     "lon": -120.2,
+     "elevation_m": null,
+     "first_date": "2010-01-01",
+     "last_date": "2024-12-31",
+     "n_values": 5479,
+     "variables": [
+      "snow_depth"
+     ]
+    },
+    {
+     "id": "2F19P",
+     "name": "ERA5-Land cell at Oyama Lake (50.10 N, 119.30 W)",
+     "lat": 50.100006,
+     "lon": -119.3,
+     "elevation_m": null,
+     "first_date": "2010-01-01",
+     "last_date": "2024-12-31",
+     "n_values": 5479,
+     "variables": [
+      "snow_depth"
+     ]
+    },
+    {
+     "id": "2F09P",
+     "name": "ERA5-Land cell at Whiterocks Mountain (50.00 N, 119.80 W)",
+     "lat": 50.0,
+     "lon": -119.8,
+     "elevation_m": null,
+     "first_date": "2010-01-01",
+     "last_date": "2024-12-31",
+     "n_values": 5479,
+     "variables": [
+      "snow_depth"
+     ]
+    }
+   ],
+   "weave": [
+    {
+     "when": {
+      "clock": "daily_series"
+     },
+     "action": "add_shaper",
+     "shaper": {
+      "kind": "daily_series",
+      "source": "okanagan_era5land_snow",
+      "time_variable": "time",
+      "min_valid": null,
+      "derive": []
+     },
+     "clock_keys": [
+      "year",
+      "start_month"
+     ],
+     "pick": {
+      "variable": "variable",
+      "stations": "gauges",
+      "usual": "usual"
+     },
+     "usual": [
+      [
+       "record_day",
+       "Usual: same day over the record",
+       "The median of each calendar day over the record's complete years"
+      ],
+      [
+       "year",
+       "Usual: this year's median",
+       "The median over the take's year"
+      ]
+     ],
+     "skip_variables_matching": "_flag$",
+     "lay": "value",
+     "label": "Add {variable} as a layer",
+     "why": "{variable} ({units}) for {a} to {b}, the take's year, one voice per station.",
+     "none": "No station has {variable} in this take's year ({a} to {b})."
+    }
+   ]
+  },
+  {
+   "id": "granby_era5land_snow",
+   "title": "Snow depth over the Grano Creek pillow, ERA5-Land, modelled",
+   "kind": "modelled snow depth (reanalysis, not measured)",
+   "provider": "ERA5-Land via the Open-Meteo archive API",
+   "licence": "CC BY 4.0 (Copernicus Climate Change Service)",
+   "citation": "Munoz-Sabater, J. et al. (2021) ERA5-Land. ESSD 13, 4349-4383",
+   "about": "ERA5-Land reanalysis daily mean snow depth, 2010-01-01 to 2024-12-31, at the ERA5-Land cell over each plateau snow pillow, via the Open-Meteo archive API (Munoz-Sabater et al. 2021, ESSD 13, 4349-4383). Modelled, not measured: a land-model cell about 9 km across, not the pillow. Contains modified Copernicus Climate Change Service information; CC BY 4.0. Days the archive has not yet filled are gaps. Converted by scripts/covariates_to_source.py.",
+   "first_date": "2010-01-01",
+   "last_date": "2024-12-31",
+   "used_by": [
+    "granby",
+    "granby-snow"
+   ],
+   "page": {
+    "id": "granby_era5land_snow",
+    "format": "sg-source-json/1",
+    "url": "data/granby_era5land_snow_2010_2024.json"
+   },
+   "variables": [
+    {
+     "variable": "snow_depth",
+     "units": "m",
+     "long_name": "daily mean snow depth, ERA5-Land (modelled)",
+     "n_values": 5479,
+     "n_gaps": 0,
+     "min": 0.0,
+     "max": 1.65
+    }
+   ],
+   "stations": [
+    {
+     "id": "2E07P",
+     "name": "ERA5-Land cell at Grano Creek (49.60 N, 118.70 W)",
+     "lat": 49.600006,
+     "lon": -118.7,
+     "elevation_m": null,
+     "first_date": "2010-01-01",
+     "last_date": "2024-12-31",
+     "n_values": 5479,
+     "variables": [
+      "snow_depth"
+     ]
+    }
+   ],
+   "weave": [
+    {
+     "when": {
+      "clock": "daily_series"
+     },
+     "action": "add_shaper",
+     "shaper": {
+      "kind": "daily_series",
+      "source": "granby_era5land_snow",
+      "time_variable": "time",
+      "min_valid": null,
+      "derive": []
+     },
+     "clock_keys": [
+      "year",
+      "start_month"
+     ],
+     "pick": {
+      "variable": "variable",
+      "stations": "gauges",
+      "usual": "usual"
+     },
+     "usual": [
+      [
+       "record_day",
+       "Usual: same day over the record",
+       "The median of each calendar day over the record's complete years"
+      ],
+      [
+       "year",
+       "Usual: this year's median",
+       "The median over the take's year"
+      ]
+     ],
+     "skip_variables_matching": "_flag$",
+     "lay": "value",
+     "label": "Add {variable} as a layer",
+     "why": "{variable} ({units}) for {a} to {b}, the take's year, one voice per station.",
+     "none": "No station has {variable} in this take's year ({a} to {b})."
+    }
+   ]
+  },
+  {
+   "id": "okanagan_wells",
+   "title": "Okanagan valley observation wells, daily",
+   "kind": "observation wells (depth to water)",
+   "provider": "BC Provincial Groundwater Observation Well Network (observation well portal; DataBC well layer)",
+   "licence": "Open Government Licence - British Columbia",
+   "citation": "BC Ministry of Water, Land and Resource Stewardship, Provincial Groundwater Observation Well Network",
+   "about": "BC Provincial Groundwater Observation Well Network, daily mean depth to water below the ground, 2010-01-01 to 2024-12-31, from the provincial observation well portal; locations from the DataBC well layer, rounded to 0.001 degree. Open Government Licence - British Columbia. A larger depth is a lower water table. A day with no reading is a gap. Converted by scripts/covariates_to_source.py.",
+   "first_date": "2010-01-01",
+   "last_date": "2024-12-31",
+   "used_by": [
+    "okanagan"
+   ],
+   "page": {
+    "id": "okanagan_wells",
+    "format": "sg-source-json/1",
+    "url": "data/okanagan_wells_2010_2024.json"
+   },
+   "variables": [
+    {
+     "variable": "depth",
+     "units": "m",
+     "long_name": "depth to water below the ground",
+     "n_values": 25141,
+     "n_gaps": 2254,
+     "min": 0.681003648004765,
+     "max": 58.5341889692586
+    }
+   ],
+   "stations": [
+    {
+     "id": "OW236",
+     "name": "Kelowna (Rutland) well (OW236, aquifer 464)",
+     "lat": 49.879,
+     "lon": -119.4,
+     "elevation_m": null,
+     "first_date": "2010-01-01",
+     "last_date": "2024-12-31",
+     "n_values": 5332,
+     "variables": [
+      "depth"
+     ]
+    },
+    {
+     "id": "OW262",
+     "name": "East Kelowna well (OW262, aquifer 464)",
+     "lat": 49.86,
+     "lon": -119.421,
+     "elevation_m": null,
+     "first_date": "2010-01-01",
+     "last_date": "2024-12-31",
+     "n_values": 5217,
+     "variables": [
+      "depth"
+     ]
+    },
+    {
+     "id": "OW154",
+     "name": "Summerland well (OW154, aquifer 297)",
+     "lat": 49.578,
+     "lon": -119.635,
+     "elevation_m": null,
+     "first_date": "2010-01-01",
+     "last_date": "2024-10-10",
+     "n_values": 4991,
+     "variables": [
+      "depth"
+     ]
+    },
+    {
+     "id": "OW282",
+     "name": "Willowbrook well (OW282, aquifer 257)",
+     "lat": 49.263,
+     "lon": -119.592,
+     "elevation_m": null,
+     "first_date": "2010-01-01",
+     "last_date": "2024-12-31",
+     "n_values": 5293,
+     "variables": [
+      "depth"
+     ]
+    },
+    {
+     "id": "OW332",
+     "name": "Oliver well (OW332, aquifer 254)",
+     "lat": 49.138,
+     "lon": -119.569,
+     "elevation_m": null,
+     "first_date": "2010-01-01",
+     "last_date": "2024-12-31",
+     "n_values": 4308,
+     "variables": [
+      "depth"
+     ]
+    }
+   ],
+   "weave": [
+    {
+     "when": {
+      "clock": "daily_series"
+     },
+     "action": "add_shaper",
+     "shaper": {
+      "kind": "daily_series",
+      "source": "okanagan_wells",
+      "time_variable": "time",
+      "min_valid": null,
+      "derive": []
+     },
+     "clock_keys": [
+      "year",
+      "start_month"
+     ],
+     "pick": {
+      "variable": "variable",
+      "stations": "gauges",
+      "usual": "usual"
+     },
+     "usual": [
+      [
+       "record_day",
+       "Usual: same day over the record",
+       "The median of each calendar day over the record's complete years"
+      ],
+      [
+       "year",
+       "Usual: this year's median",
+       "The median over the take's year"
+      ]
+     ],
+     "skip_variables_matching": "_flag$",
+     "lay": "value",
+     "label": "Add {variable} as a layer",
+     "why": "{variable} ({units}) for {a} to {b}, the take's year, one voice per station.",
+     "none": "No station has {variable} in this take's year ({a} to {b})."
+    }
+   ]
+  },
+  {
+   "id": "granby_wells",
+   "title": "Grand Forks observation well, daily",
+   "kind": "observation well (depth to water)",
+   "provider": "BC Provincial Groundwater Observation Well Network (observation well portal; DataBC well layer)",
+   "licence": "Open Government Licence - British Columbia",
+   "citation": "BC Ministry of Water, Land and Resource Stewardship, Provincial Groundwater Observation Well Network",
+   "about": "BC Provincial Groundwater Observation Well Network, daily mean depth to water below the ground, 2010-01-01 to 2024-12-31, from the provincial observation well portal; locations from the DataBC well layer, rounded to 0.001 degree. Open Government Licence - British Columbia. A larger depth is a lower water table. A day with no reading is a gap. Converted by scripts/covariates_to_source.py.",
+   "first_date": "2010-01-01",
+   "last_date": "2024-12-31",
+   "used_by": [
+    "granby",
+    "granby-snow"
+   ],
+   "page": {
+    "id": "granby_wells",
+    "format": "sg-source-json/1",
+    "url": "data/granby_wells_2010_2024.json"
+   },
+   "variables": [
+    {
+     "variable": "depth",
+     "units": "m",
+     "long_name": "depth to water below the ground",
+     "n_values": 5097,
+     "n_gaps": 382,
+     "min": 0.0751209117938551,
+     "max": 3.564
+    }
+   ],
+   "stations": [
+    {
+     "id": "OW217",
+     "name": "Grand Forks well (OW217, aquifer 158)",
+     "lat": 49.023,
+     "lon": -118.434,
+     "elevation_m": null,
+     "first_date": "2010-01-01",
+     "last_date": "2024-12-31",
+     "n_values": 5097,
+     "variables": [
+      "depth"
+     ]
+    }
+   ],
+   "weave": [
+    {
+     "when": {
+      "clock": "daily_series"
+     },
+     "action": "add_shaper",
+     "shaper": {
+      "kind": "daily_series",
+      "source": "granby_wells",
+      "time_variable": "time",
+      "min_valid": null,
+      "derive": []
+     },
+     "clock_keys": [
+      "year",
+      "start_month"
+     ],
+     "pick": {
+      "variable": "variable",
+      "stations": "gauges",
+      "usual": "usual"
+     },
+     "usual": [
+      [
+       "record_day",
+       "Usual: same day over the record",
+       "The median of each calendar day over the record's complete years"
+      ],
+      [
+       "year",
+       "Usual: this year's median",
+       "The median over the take's year"
+      ]
+     ],
+     "skip_variables_matching": "_flag$",
+     "lay": "value",
+     "label": "Add {variable} as a layer",
+     "why": "{variable} ({units}) for {a} to {b}, the take's year, one voice per station.",
+     "none": "No station has {variable} in this take's year ({a} to {b})."
+    }
+   ]
+  },
+  {
+   "id": "okanagan_gpp",
+   "title": "Productivity on the Okanagan plateau, MODIS, 8-day",
+   "kind": "satellite-modelled productivity (8-day totals, held)",
+   "provider": "MODIS/Terra MOD17A2HGF v061 through the ORNL DAAC TESViS web service",
+   "licence": "NASA EOSDIS open data (no restriction on use; citation asked)",
+   "citation": "Running, S. and Zhao, M. (2021) MOD17A2HGF v061, NASA LP DAAC, doi:10.5067/MODIS/MOD17A2HGF.061",
+   "about": "MODIS/Terra gross primary productivity (MOD17A2HGF, version 061, 500 m), 2010-01-01 to 2024-12-31, at the 500 m cell around each site, through the ORNL DAAC TESViS web service. Satellite-modelled, not measured on the ground. Each value is an 8-day total, held on each day of its own 8 days (the last of a year runs to 31 December). Running, S. and Zhao, M. (2021), doi:10.5067/MODIS/MOD17A2HGF.061; NASA EOSDIS data, used without restriction. Converted by scripts/covariates_to_source.py.",
+   "first_date": "2010-01-01",
+   "last_date": "2024-12-31",
+   "used_by": [
+    "okanagan"
+   ],
+   "page": {
+    "id": "okanagan_gpp",
+    "format": "sg-source-json/1",
+    "url": "data/okanagan_gpp_2010_2024.json"
+   },
+   "variables": [
+    {
+     "variable": "gpp",
+     "units": "kg m-2",
+     "long_name": "gross primary productivity, carbon, 8-day total held over its 8 days",
+     "n_values": 16437,
+     "n_gaps": 0,
+     "min": 0.0,
+     "max": 0.0792
+    }
+   ],
+   "stations": [
+    {
+     "id": "2F05P",
+     "name": "500 m cell at Mission Creek",
+     "lat": 49.94467,
+     "lon": -118.9497,
+     "elevation_m": null,
+     "first_date": "2010-01-01",
+     "last_date": "2024-12-31",
+     "n_values": 5479,
+     "variables": [
+      "gpp"
+     ]
+    },
+    {
+     "id": "2F18P",
+     "name": "500 m cell at Brenda Mine",
+     "lat": 49.8623611,
+     "lon": -119.9821111,
+     "elevation_m": null,
+     "first_date": "2010-01-01",
+     "last_date": "2024-12-31",
+     "n_values": 5479,
+     "variables": [
+      "gpp"
+     ]
+    },
+    {
+     "id": "2F08P",
+     "name": "500 m cell at Greyback Reservoir",
+     "lat": 49.616344,
+     "lon": -119.422678,
+     "elevation_m": null,
+     "first_date": "2010-01-01",
+     "last_date": "2024-12-31",
+     "n_values": 5479,
+     "variables": [
+      "gpp"
+     ]
+    }
+   ],
+   "weave": [
+    {
+     "when": {
+      "clock": "daily_series"
+     },
+     "action": "add_shaper",
+     "shaper": {
+      "kind": "daily_series",
+      "source": "okanagan_gpp",
+      "time_variable": "time",
+      "min_valid": null,
+      "derive": []
+     },
+     "clock_keys": [
+      "year",
+      "start_month"
+     ],
+     "pick": {
+      "variable": "variable",
+      "stations": "gauges",
+      "usual": "usual"
+     },
+     "usual": [
+      [
+       "record_day",
+       "Usual: same day over the record",
+       "The median of each calendar day over the record's complete years"
+      ],
+      [
+       "year",
+       "Usual: this year's median",
+       "The median over the take's year"
+      ]
+     ],
+     "skip_variables_matching": "_flag$",
+     "lay": "value",
+     "label": "Add {variable} as a layer",
+     "why": "{variable} ({units}) for {a} to {b}, the take's year, one voice per station.",
+     "none": "No station has {variable} in this take's year ({a} to {b})."
+    }
+   ]
+  },
+  {
+   "id": "granby_gpp",
+   "title": "Productivity at Grano Creek, MODIS, 8-day",
+   "kind": "satellite-modelled productivity (8-day totals, held)",
+   "provider": "MODIS/Terra MOD17A2HGF v061 through the ORNL DAAC TESViS web service",
+   "licence": "NASA EOSDIS open data (no restriction on use; citation asked)",
+   "citation": "Running, S. and Zhao, M. (2021) MOD17A2HGF v061, NASA LP DAAC, doi:10.5067/MODIS/MOD17A2HGF.061",
+   "about": "MODIS/Terra gross primary productivity (MOD17A2HGF, version 061, 500 m), 2010-01-01 to 2024-12-31, at the 500 m cell around each site, through the ORNL DAAC TESViS web service. Satellite-modelled, not measured on the ground. Each value is an 8-day total, held on each day of its own 8 days (the last of a year runs to 31 December). Running, S. and Zhao, M. (2021), doi:10.5067/MODIS/MOD17A2HGF.061; NASA EOSDIS data, used without restriction. Converted by scripts/covariates_to_source.py.",
+   "first_date": "2010-01-01",
+   "last_date": "2024-12-31",
+   "used_by": [
+    "granby",
+    "granby-snow"
+   ],
+   "page": {
+    "id": "granby_gpp",
+    "format": "sg-source-json/1",
+    "url": "data/granby_gpp_2010_2024.json"
+   },
+   "variables": [
+    {
+     "variable": "gpp",
+     "units": "kg m-2",
+     "long_name": "gross primary productivity, carbon, 8-day total held over its 8 days",
+     "n_values": 5479,
+     "n_gaps": 0,
+     "min": 0.0,
+     "max": 0.0776
+    }
+   ],
+   "stations": [
+    {
+     "id": "2E07P",
+     "name": "500 m cell at Grano Creek",
+     "lat": 49.55197,
+     "lon": -118.6773,
+     "elevation_m": null,
+     "first_date": "2010-01-01",
+     "last_date": "2024-12-31",
+     "n_values": 5479,
+     "variables": [
+      "gpp"
+     ]
+    }
+   ],
+   "weave": [
+    {
+     "when": {
+      "clock": "daily_series"
+     },
+     "action": "add_shaper",
+     "shaper": {
+      "kind": "daily_series",
+      "source": "granby_gpp",
+      "time_variable": "time",
+      "min_valid": null,
+      "derive": []
+     },
+     "clock_keys": [
+      "year",
+      "start_month"
+     ],
+     "pick": {
+      "variable": "variable",
+      "stations": "gauges",
+      "usual": "usual"
+     },
+     "usual": [
+      [
+       "record_day",
+       "Usual: same day over the record",
+       "The median of each calendar day over the record's complete years"
+      ],
+      [
+       "year",
+       "Usual: this year's median",
+       "The median over the take's year"
+      ]
+     ],
+     "skip_variables_matching": "_flag$",
+     "lay": "value",
+     "label": "Add {variable} as a layer",
+     "why": "{variable} ({units}) for {a} to {b}, the take's year, one voice per station.",
+     "none": "No station has {variable} in this take's year ({a} to {b})."
+    }
+   ]
+  },
+  {
+   "id": "superior",
+   "title": "Lake Superior ice year 2025/26, by region",
+   "kind": "lake regions",
+   "provider": "NOAA GLERL and CoastWatch Great Lakes Node (GLSEA ice and surface temperature; lake-average ice); ERA5 via Open-Meteo (weather)",
+   "licence": "US public domain (NOAA); CC BY 4.0 (ERA5, Copernicus Climate Change Service)",
+   "citation": "NOAA GLERL GLSEA; Hersbach et al. (2020) ERA5, QJRMS 146, 1999-2049",
+   "about": "Lake Superior ice year 2025-11-01 to 2026-06-15: NOAA GLERL / CoastWatch Great Lakes Node ERDDAP GL_Ice_Concentration_GCS (GLSEA + NIC analysis), daily, percent; NOAA GLERL / CoastWatch Great Lakes Node ERDDAP GLSEA_ACSPO_GCS (ACSPO GLSEA), daily, degC; lakewide median from NOAA GLERL lake-average ice concentration, g<year>_<year+1>_ice.dat (2008/09 to 2024/25 (17 winters)); weather ERA5 reanalysis (Copernicus / ECMWF) via Open-Meteo archive API, one point per region. Converted by scripts/superior_to_source.py.",
+   "first_date": "2025-11-01",
+   "last_date": "2026-06-15",
+   "used_by": [
+    "superior"
+   ],
+   "page": {
+    "id": "superior",
+    "format": "sg-source-json/1",
+    "url": "data/superior_2025_26.json"
+   },
+   "variables": [
+    {
+     "variable": "ice",
+     "units": "percent",
+     "long_name": "ice concentration",
+     "n_values": 2043,
+     "n_gaps": 0,
+     "min": 0.0,
+     "max": 93.8
+    },
+    {
+     "variable": "sst",
+     "units": "degC",
+     "long_name": "surface water temperature",
+     "n_values": 2043,
+     "n_gaps": 0,
+     "min": 0.2,
+     "max": 11.31
+    },
+    {
+     "variable": "tmean",
+     "units": "degC",
+     "long_name": "daily mean air temperature",
+     "n_values": 1816,
+     "n_gaps": 227,
+     "min": -27.9,
+     "max": 21.3
+    },
+    {
+     "variable": "wind",
+     "units": "km/h",
+     "long_name": "daily maximum wind speed",
+     "n_values": 1816,
+     "n_gaps": 227,
+     "min": 1.8,
+     "max": 18.5
+    },
+    {
+     "variable": "snow",
+     "units": "cm",
+     "long_name": "daily snowfall",
+     "n_values": 1816,
+     "n_gaps": 227,
+     "min": 0.0,
+     "max": 22.3
+    },
+    {
+     "variable": "ice_median",
+     "units": "percent",
+     "long_name": "median lake ice cover on the same day, winters 2008/09 to 2024/25",
+     "n_values": 217,
+     "n_gaps": 1826,
+     "min": 0.0,
+     "max": 23.64
+    }
+   ],
+   "stations": [
+    {
+     "id": "west",
+     "name": "Western Arm",
+     "lat": 46.98,
+     "lon": -90.993,
+     "elevation_m": null,
+     "first_date": "2025-11-01",
+     "last_date": "2026-06-15",
+     "n_values": 1135,
+     "variables": [
+      "ice",
+      "sst",
+      "tmean",
+      "wind",
+      "snow"
+     ]
+    },
+    {
+     "id": "nshore",
+     "name": "North Shore",
+     "lat": 47.381,
+     "lon": -89.905,
+     "elevation_m": null,
+     "first_date": "2025-11-01",
+     "last_date": "2026-06-15",
+     "n_values": 1135,
+     "variables": [
+      "ice",
+      "sst",
+      "tmean",
+      "wind",
+      "snow"
+     ]
+    },
+    {
+     "id": "keweenaw",
+     "name": "Keweenaw and south shore",
+     "lat": 47.055,
+     "lon": -88.128,
+     "elevation_m": null,
+     "first_date": "2025-11-01",
+     "last_date": "2026-06-15",
+     "n_values": 1135,
+     "variables": [
+      "ice",
+      "sst",
+      "tmean",
+      "wind",
+      "snow"
+     ]
+    },
+    {
+     "id": "royale",
+     "name": "Isle Royale",
+     "lat": 47.941,
+     "lon": -88.505,
+     "elevation_m": null,
+     "first_date": "2025-11-01",
+     "last_date": "2026-06-15",
+     "n_values": 1135,
+     "variables": [
+      "ice",
+      "sst",
+      "tmean",
+      "wind",
+      "snow"
+     ]
+    },
+    {
+     "id": "thunder",
+     "name": "Thunder Bay and Nipigon",
+     "lat": 48.544,
+     "lon": -88.39,
+     "elevation_m": null,
+     "first_date": "2025-11-01",
+     "last_date": "2026-06-15",
+     "n_values": 1135,
+     "variables": [
+      "ice",
+      "sst",
+      "tmean",
+      "wind",
+      "snow"
+     ]
+    },
+    {
+     "id": "central",
+     "name": "Central basin",
+     "lat": 47.509,
+     "lon": -87.011,
+     "elevation_m": null,
+     "first_date": "2025-11-01",
+     "last_date": "2026-06-15",
+     "n_values": 1135,
+     "variables": [
+      "ice",
+      "sst",
+      "tmean",
+      "wind",
+      "snow"
+     ]
+    },
+    {
+     "id": "northeast",
+     "name": "Northeast (Pukaskwa)",
+     "lat": 48.336,
+     "lon": -86.71,
+     "elevation_m": null,
+     "first_date": "2025-11-01",
+     "last_date": "2026-06-15",
+     "n_values": 1135,
+     "variables": [
+      "ice",
+      "sst",
+      "tmean",
+      "wind",
+      "snow"
+     ]
+    },
+    {
+     "id": "whitefish",
+     "name": "Whitefish Bay and Sault",
+     "lat": 47.122,
+     "lon": -85.477,
+     "elevation_m": null,
+     "first_date": "2025-11-01",
+     "last_date": "2026-06-15",
+     "n_values": 1135,
+     "variables": [
+      "ice",
+      "sst",
+      "tmean",
+      "wind",
+      "snow"
+     ]
+    },
+    {
+     "id": "lake",
+     "name": "Whole lake",
+     "lat": 47.530700229977,
+     "lon": -87.75597450254975,
+     "elevation_m": null,
+     "first_date": "2025-11-01",
+     "last_date": "2026-06-15",
+     "n_values": 671,
+     "variables": [
+      "ice",
+      "sst",
+      "ice_median"
+     ]
+    }
+   ],
+   "weave": [
+    {
+     "when": {
+      "clock": "daily_series"
+     },
+     "action": "add_shaper",
+     "shaper": {
+      "kind": "daily_series",
+      "source": "superior",
+      "time_variable": "time",
+      "min_valid": null,
+      "derive": []
+     },
+     "clock_keys": [
+      "year",
+      "start_month"
+     ],
+     "pick": {
+      "variable": "variable",
+      "stations": "gauges",
+      "usual": "usual"
+     },
+     "usual": [
+      [
+       "year",
+       "Usual: this year's median",
+       "The median over the take's year"
+      ]
+     ],
+     "skip_variables_matching": "_flag$",
+     "lay": "value",
+     "label": "Add {variable} as a layer",
+     "why": "{variable} ({units}) for {a} to {b}, the take's year, one voice per station.",
+     "none": "No station has {variable} in this take's year ({a} to {b})."
+    }
+   ]
+  },
+  {
+   "id": "midway_river",
+   "title": "Kettle River near Ferry, daily",
+   "kind": "river gauge",
+   "provider": "US Geological Survey (USGS 12401500, Water Data for the Nation); converted outside this repository",
+   "licence": "US public domain",
+   "citation": "U.S. Geological Survey, 12401500 Kettle River near Ferry, WA, daily mean discharge; values from 2026-02-05 mostly provisional",
+   "about": "USGS 12401500 Kettle River near Ferry, Washington, daily mean discharge, 2018-04-10 to 2026-10-18, with the publisher's approval codes (most days from 2026-02-05 on are provisional and may be revised; one day, 2026-06-03, has no value). US public domain. Converted from USGS data by a script outside this repository; the values are those the Midway take was composed on.",
+   "first_date": "2018-04-10",
+   "last_date": "2026-10-18",
+   "used_by": [
+    "midway"
+   ],
+   "page": {
+    "id": "midway_river",
+    "format": "sg-source-json/2",
+    "url": "data/midway_river_2018_2026.json"
+   },
+   "variables": [
+    {
+     "variable": "flow",
+     "units": "m3 s-1",
+     "long_name": "daily mean discharge",
+     "n_values": 3113,
+     "n_gaps": 1,
+     "min": 1.733,
+     "max": 622.9696
+    },
+    {
+     "variable": "flow_flag",
+     "units": "1",
+     "long_name": "flow_flag",
+     "n_values": 3113,
+     "n_gaps": 1,
+     "min": 1.0,
+     "max": 5.0
+    }
+   ],
+   "stations": [
+    {
+     "id": "12401500",
+     "name": "Kettle River near Ferry",
+     "lat": 48.98128428,
+     "lon": -118.7664259,
+     "elevation_m": null,
+     "first_date": "2018-04-10",
+     "last_date": "2026-10-18",
+     "n_values": 6227,
+     "variables": [
+      "flow",
+      "flow_flag"
+     ]
+    }
+   ],
+   "weave": [
+    {
+     "when": {},
+     "action": "none",
+     "why": "No way yet to weave this source into a take."
+    }
+   ]
+  },
+  {
+   "id": "midway_weather",
+   "title": "Midway climate, daily",
+   "kind": "climate station",
+   "provider": "ECCC daily climate, station 1135126 Midway; converted outside this repository",
+   "licence": "Environment and Climate Change Canada Data Services End-use Licence 2.1.1",
+   "citation": "Environment and Climate Change Canada, daily climate data, station 1135126",
+   "about": "ECCC daily climate, station 1135126 Midway (British Columbia), 2018-04-10 to 2023-06-10, the last day the file holds: rain, snowfall, snow on the ground and air temperature, with the publisher's trace code. Data Source: Environment and Climate Change Canada, under the Environment and Climate Change Canada Data Services End-use Licence 2.1.1. Converted by a script outside this repository; the values are those the Midway take was composed on.",
+   "first_date": "2018-04-10",
+   "last_date": "2023-06-10",
+   "used_by": [
+    "midway"
+   ],
+   "page": {
+    "id": "midway_weather",
+    "format": "sg-source-json/2",
+    "url": "data/midway_weather_2018_2023.json"
+   },
+   "variables": [
+    {
+     "variable": "rain",
+     "units": "mm",
+     "long_name": "daily rain",
+     "n_values": 1801,
+     "n_gaps": 87,
+     "min": 0.0,
+     "max": 34.2
+    },
+    {
+     "variable": "rain_flag",
+     "units": "1",
+     "long_name": "rain_flag",
+     "n_values": 39,
+     "n_gaps": 1849,
+     "min": 1.0,
+     "max": 1.0
+    },
+    {
+     "variable": "snow",
+     "units": "cm",
+     "long_name": "daily snowfall",
+     "n_values": 1801,
+     "n_gaps": 87,
+     "min": 0.0,
+     "max": 27.0
+    },
+    {
+     "variable": "snow_flag",
+     "units": "1",
+     "long_name": "snow_flag",
+     "n_values": 35,
+     "n_gaps": 1853,
+     "min": 1.0,
+     "max": 1.0
+    },
+    {
+     "variable": "snow_depth",
+     "units": "cm",
+     "long_name": "snow on the ground",
+     "n_values": 1801,
+     "n_gaps": 87,
+     "min": 0.0,
+     "max": 54.0
+    },
+    {
+     "variable": "tmean",
+     "units": "degC",
+     "long_name": "daily mean air temperature",
+     "n_values": 1801,
+     "n_gaps": 87,
+     "min": -27.0,
+     "max": 30.5
+    },
+    {
+     "variable": "tmin",
+     "units": "degC",
+     "long_name": "daily minimum air temperature",
+     "n_values": 1801,
+     "n_gaps": 87,
+     "min": -34.0,
+     "max": 20.5
+    },
+    {
+     "variable": "tmax",
+     "units": "degC",
+     "long_name": "daily maximum air temperature",
+     "n_values": 1801,
+     "n_gaps": 87,
+     "min": -20.0,
+     "max": 43.5
+    }
+   ],
+   "stations": [
+    {
+     "id": "1135126",
+     "name": "Midway",
+     "lat": 49.0036844,
+     "lon": -118.7718075,
+     "elevation_m": null,
+     "first_date": "2018-04-10",
+     "last_date": "2023-06-10",
+     "n_values": 14582,
+     "variables": [
+      "rain",
+      "rain_flag",
+      "snow",
+      "snow_flag",
+      "snow_depth",
+      "tmean",
+      "tmin",
+      "tmax"
+     ]
+    }
+   ],
+   "weave": [
+    {
+     "when": {},
+     "action": "none",
+     "why": "No way yet to weave this source into a take."
+    }
+   ]
+  },
+  {
+   "id": "midway_well",
+   "title": "Midway observation well OW444, daily",
+   "kind": "observation well (depth to water)",
+   "provider": "BC Provincial Groundwater Observation Well Network; converted outside this repository",
+   "licence": "Open Government Licence - British Columbia",
+   "citation": "BC Provincial Groundwater Observation Well Network, observation well OW444",
+   "about": "BC Provincial Groundwater Observation Well Network, observation well OW444 at Midway, daily mean depth to water and the logger's readings in each day, 2018-04-10 to 2026-08-07. A larger depth is a lower water table. Open Government Licence - British Columbia. Converted from the provincial record by a script outside this repository; the values are those the Midway take was composed on.",
+   "first_date": "2018-04-10",
+   "last_date": "2026-08-07",
+   "used_by": [
+    "midway"
+   ],
+   "page": {
+    "id": "midway_well",
+    "format": "sg-source-json/2",
+    "url": "data/midway_well_2018_2026.json"
+   },
+   "variables": [
+    {
+     "variable": "depth",
+     "units": "m",
+     "long_name": "depth to water",
+     "n_values": 3042,
+     "n_gaps": 0,
+     "min": 7.897271339448024,
+     "max": 10.111872202581338
+    },
+    {
+     "variable": "readings",
+     "units": "1",
+     "long_name": "readings in the day",
+     "n_values": 3042,
+     "n_gaps": 0,
+     "min": 8.0,
+     "max": 33.0
+    }
+   ],
+   "stations": [
+    {
+     "id": "OW444",
+     "name": "Midway well OW444",
+     "lat": 49.0101,
+     "lon": -118.7812,
+     "elevation_m": null,
+     "first_date": "2018-04-10",
+     "last_date": "2026-08-07",
+     "n_values": 6084,
+     "variables": [
+      "depth",
+      "readings"
+     ]
+    }
+   ],
+   "weave": [
+    {
+     "when": {},
+     "action": "none",
+     "why": "No way yet to weave this source into a take."
+    }
+   ]
+  }
+ ],
+ "observations": 292800,
+ "sha256": "45022394674b59486edfff1e10279585a3560f25bc4b14988b13ee68b22d8c0d"
+}

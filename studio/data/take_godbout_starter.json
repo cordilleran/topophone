@@ -1,0 +1,767 @@
+{
+ "schema": "sg-take/2",
+ "id": "take_godbout_starter",
+ "title": "Godbout Outlook, in layers (starter)",
+ "shapers": [
+  {
+   "kind": "time_series",
+   "id": "fc",
+   "source": "godbout",
+   "sites": [
+    "village"
+   ],
+   "step_minutes": 360,
+   "utc_offset_minutes": -300,
+   "fields": [
+    {
+     "id": "temp",
+     "variable": "t2m"
+    },
+    {
+     "id": "pressure",
+     "variable": "mslp"
+    },
+    {
+     "id": "rain",
+     "variable": "rain"
+    },
+    {
+     "id": "snow",
+     "variable": "snow"
+    },
+    {
+     "id": "wind",
+     "variable": "wind10"
+    },
+    {
+     "id": "wind_up",
+     "variable": "wind700"
+    },
+    {
+     "id": "cloud",
+     "variable": "cloud"
+    },
+    {
+     "id": "precip",
+     "variable": "precip"
+    },
+    {
+     "id": "sun",
+     "variable": "sw"
+    }
+   ]
+  }
+ ],
+ "clock": {
+  "step_seconds": 1.904762,
+  "lead_in_seconds": 0.0
+ },
+ "harmony": {
+  "root_midi": 50,
+  "scale": [
+   0,
+   2,
+   3,
+   5,
+   7,
+   9,
+   10
+  ],
+  "changes": {
+   "field": "temp_step",
+   "edges": [
+    3.0
+   ],
+   "modes": [
+    {
+     "id": "aeolian",
+     "scale": [
+      0,
+      2,
+      3,
+      5,
+      7,
+      8,
+      10
+     ]
+    },
+    {
+     "id": "dorian",
+     "scale": [
+      0,
+      2,
+      3,
+      5,
+      7,
+      9,
+      10
+     ]
+    }
+   ]
+  }
+ },
+ "derive": [
+  {
+   "op": "reduce",
+   "id": "temp_step",
+   "of": "fc.temp",
+   "stat": "median"
+  },
+  {
+   "op": "reduce",
+   "id": "sun_now",
+   "of": "fc.sun",
+   "stat": "median"
+  },
+  {
+   "op": "reduce",
+   "id": "precip_step",
+   "of": "fc.precip",
+   "stat": "median"
+  },
+  {
+   "op": "reduce",
+   "id": "cloud_now",
+   "of": "fc.cloud",
+   "stat": "median"
+  }
+ ],
+ "tracks": [
+  {
+   "id": "congas",
+   "name": "Surface wind",
+   "kind": "conga",
+   "emitter": {
+    "type": "pattern",
+    "gate": "wind",
+    "register": {
+     "order": "listed",
+     "spacing_degrees": 0
+    },
+    "degree": {
+     "fixed": 0
+    },
+    "velocity": {
+     "fixed": 0.45
+    },
+    "hits": {
+     "levels": {
+      "field": "wind",
+      "edges": [
+       3.333333,
+       10.0,
+       16.666667,
+       23.333333,
+       30.0,
+       36.666667
+      ],
+      "base": 3
+     }
+    },
+    "grid": 16,
+    "rotate": 0,
+    "ring_slots": 1.5
+   },
+   "strip": {
+    "level": 1.0,
+    "pan": {
+     "fixed": 0.1
+    },
+    "mute": false,
+    "solo": false
+   },
+   "when": null,
+   "layer": "wind",
+   "cap": null,
+   "origin": {
+    "pack": null,
+    "take": null,
+    "by": "studio S6 starter"
+   }
+  },
+  {
+   "id": "logs",
+   "name": "Rain",
+   "kind": "logdrum",
+   "emitter": {
+    "type": "pattern",
+    "gate": "rain",
+    "register": {
+     "order": "listed",
+     "spacing_degrees": 0
+    },
+    "degree": {
+     "fixed": 7
+    },
+    "velocity": {
+     "fixed": 0.5
+    },
+    "hits": {
+     "levels": {
+      "field": "rain",
+      "edges": [
+       0.333333,
+       1.0,
+       1.666667,
+       2.333333,
+       3.0,
+       3.666667
+      ],
+      "base": 3
+     }
+    },
+    "grid": 16,
+    "rotate": 3,
+    "ring_slots": 1.5
+   },
+   "strip": {
+    "level": 1.0,
+    "pan": {
+     "fixed": -0.3
+    },
+    "mute": false,
+    "solo": false
+   },
+   "when": {
+    "field": "rain",
+    "op": ">",
+    "value": 0.1
+   },
+   "layer": "rain",
+   "cap": null,
+   "origin": {
+    "pack": null,
+    "take": null,
+    "by": "studio S6 starter"
+   }
+  },
+  {
+   "id": "glock",
+   "name": "Snow",
+   "kind": "glock",
+   "emitter": {
+    "type": "pattern",
+    "gate": "snow",
+    "register": {
+     "order": "listed",
+     "spacing_degrees": 0
+    },
+    "degree": {
+     "fixed": 14
+    },
+    "velocity": {
+     "fixed": 0.4
+    },
+    "hits": {
+     "levels": {
+      "field": "snow",
+      "edges": [
+       0.5,
+       1.5,
+       2.5,
+       3.5
+      ],
+      "base": 3
+     }
+    },
+    "grid": 16,
+    "rotate": 5,
+    "ring_slots": 1.5
+   },
+   "strip": {
+    "level": 1.0,
+    "pan": {
+     "fixed": 0.35
+    },
+    "mute": false,
+    "solo": false
+   },
+   "when": {
+    "field": "snow",
+    "op": ">",
+    "value": 0.1
+   },
+   "layer": "snow",
+   "cap": null,
+   "origin": {
+    "pack": null,
+    "take": null,
+    "by": "studio S6 starter"
+   }
+  },
+  {
+   "id": "pizz",
+   "name": "Wind aloft",
+   "kind": "bare",
+   "emitter": {
+    "type": "pattern",
+    "gate": "wind_up",
+    "register": {
+     "order": "listed",
+     "spacing_degrees": 0
+    },
+    "degree": {
+     "fixed": 0
+    },
+    "velocity": {
+     "fixed": 0.5
+    },
+    "hits": {
+     "levels": {
+      "field": "wind_up",
+      "edges": [
+       17.5,
+       32.5,
+       47.5,
+       62.5,
+       77.5,
+       92.5
+      ],
+      "base": 2
+     }
+    },
+    "grid": 16,
+    "rotate": 2,
+    "ring_slots": 1.5
+   },
+   "strip": {
+    "level": 1.0,
+    "pan": {
+     "fixed": -0.1
+    },
+    "mute": false,
+    "solo": false
+   },
+   "when": null,
+   "layer": "wind_up",
+   "cap": null,
+   "origin": {
+    "pack": null,
+    "take": null,
+    "by": "studio S6 starter"
+   }
+  },
+  {
+   "id": "air",
+   "name": "Air temperature",
+   "kind": "flute",
+   "emitter": {
+    "type": "series",
+    "gate": "air",
+    "register": {
+     "order": "listed",
+     "spacing_degrees": 2
+    },
+    "degree": {
+     "bind": {
+      "field": "air",
+      "domain": [
+       0.0,
+       1.0
+      ],
+      "range": [
+       0,
+       9
+      ],
+      "flip": false,
+      "round": true
+     }
+    },
+    "velocity": {
+     "bind": {
+      "field": "air",
+      "domain": [
+       0.0,
+       1.0
+      ],
+      "range": [
+       0.25,
+       0.55
+      ],
+      "flip": false,
+      "round": false
+     }
+    },
+    "count": {
+     "fixed": 1
+    },
+    "walk_down_when": null,
+    "sub_steps": 1.0,
+    "stagger": 0.25,
+    "ring_slots": 2.0,
+    "bright": null,
+    "variants": []
+   },
+   "strip": {
+    "level": 0.8,
+    "mute": false,
+    "solo": false
+   },
+   "when": null,
+   "cap": null,
+   "origin": {
+    "pack": null,
+    "take": null,
+    "by": "studio S6 starter"
+   },
+   "layer": "air"
+  },
+  {
+   "id": "sax",
+   "name": "Pressure",
+   "kind": "bearsax",
+   "emitter": {
+    "type": "series",
+    "gate": "pressure",
+    "register": {
+     "order": "listed",
+     "spacing_degrees": 2
+    },
+    "degree": {
+     "bind": {
+      "field": "pressure",
+      "domain": [
+       0.0,
+       1.0
+      ],
+      "range": [
+       0,
+       7
+      ],
+      "flip": true,
+      "round": true
+     }
+    },
+    "velocity": {
+     "bind": {
+      "field": "pressure",
+      "domain": [
+       0.0,
+       1.0
+      ],
+      "range": [
+       0.35,
+       0.7
+      ],
+      "flip": true,
+      "round": false
+     }
+    },
+    "count": {
+     "fixed": 1
+    },
+    "walk_down_when": null,
+    "sub_steps": 1.0,
+    "stagger": 0.25,
+    "ring_slots": 3.0,
+    "bright": null,
+    "variants": []
+   },
+   "strip": {
+    "level": 0.8,
+    "mute": false,
+    "solo": false,
+    "pan": {
+     "fixed": 0.2
+    }
+   },
+   "when": null,
+   "cap": null,
+   "origin": {
+    "pack": null,
+    "take": null,
+    "by": "studio S6 starter"
+   },
+   "layer": "pressure",
+   "octave": -2,
+   "sampler": {
+    "by": {
+     "kind": "spread",
+     "hits": {
+      "fixed": 3
+     },
+     "grid": 16
+    }
+   }
+  },
+  {
+   "id": "sun_kit",
+   "name": "Sun",
+   "kind": "kit",
+   "emitter": {
+    "type": "drums",
+    "cell": {
+     "per_step": 16
+    },
+    "kit": "sampled",
+    "rows": [
+     {
+      "id": "kick",
+      "drum": "kick",
+      "steps": "X...x...X...x..."
+     },
+     {
+      "id": "snare",
+      "drum": "snare",
+      "steps": "....x.......x..."
+     },
+     {
+      "id": "hat",
+      "drum": "hat",
+      "steps": "..x.x.x...x.x.x.",
+      "pan": 0.15
+     }
+    ],
+    "accent": {
+     "bind": {
+      "field": "sun_step",
+      "domain": [
+       0.0,
+       1.0
+      ],
+      "range": [
+       -20,
+       -5
+      ],
+      "flip": false,
+      "round": false
+     }
+    },
+    "chance": {
+     "bind": {
+      "field": "sun_step",
+      "domain": [
+       0.0,
+       1.0
+      ],
+      "range": [
+       0.1,
+       1.0
+      ],
+      "flip": false,
+      "round": false
+     }
+    },
+    "seed": 1
+   },
+   "strip": {
+    "level": 1.0,
+    "mute": false,
+    "solo": false
+   },
+   "when": null,
+   "cap": null,
+   "origin": {
+    "pack": null,
+    "take": null,
+    "by": "studio S6 starter"
+   },
+   "layer": "sun_step"
+  },
+  {
+   "id": "wet_kit",
+   "name": "Rain and snow",
+   "kind": "kit",
+   "emitter": {
+    "type": "drums",
+    "cell": {
+     "per_step": 16
+    },
+    "kit": "sampled",
+    "rows": [
+     {
+      "id": "kick",
+      "drum": "kick",
+      "steps": "X...x.x.X...x..."
+     },
+     {
+      "id": "snare",
+      "drum": "snare",
+      "steps": "....X.......X.x."
+     },
+     {
+      "id": "ride",
+      "drum": "ride",
+      "steps": "x.x.x.x.x.x.x.x.",
+      "pan": -0.2,
+      "level_db": -6
+     },
+     {
+      "id": "crash",
+      "drum": "crash",
+      "steps": "X...............",
+      "pan": 0.3,
+      "level_db": -8
+     }
+    ],
+    "accent": {
+     "bind": {
+      "field": "wet_step",
+      "domain": [
+       0.0,
+       1.0
+      ],
+      "range": [
+       -16,
+       -4
+      ],
+      "flip": false,
+      "round": false
+     }
+    },
+    "seed": 2
+   },
+   "strip": {
+    "level": 1.0,
+    "mute": false,
+    "solo": false
+   },
+   "when": {
+    "field": "precip_step",
+    "op": ">",
+    "value": 0.1
+   },
+   "cap": null,
+   "origin": {
+    "pack": null,
+    "take": null,
+    "by": "studio S6 starter"
+   },
+   "layer": "wet_step"
+  },
+  {
+   "id": "cloud",
+   "name": "Cloud",
+   "kind": "drone",
+   "emitter": {
+    "type": "hold",
+    "field": "cloud",
+    "midi": 38,
+    "level": {
+     "bind": {
+      "field": "cloud",
+      "domain": [
+       0.0,
+       1.0
+      ],
+      "range": [
+       0.02,
+       0.18
+      ],
+      "flip": false,
+      "round": false
+     }
+    },
+    "variants": [],
+    "follow": true
+   },
+   "strip": {
+    "level": 1.0,
+    "mute": false,
+    "solo": false
+   },
+   "when": null,
+   "cap": null,
+   "origin": {
+    "pack": null,
+    "take": null,
+    "by": "studio S6 starter"
+   },
+   "layer": "cloud"
+  }
+ ],
+ "bars": {
+  "values": "fc.temp",
+  "coverage": "fc.temp"
+ },
+ "origin": {
+  "pack": null,
+  "take": null,
+  "by": "studio S6 starter"
+ },
+ "layers": [
+  {
+   "id": "air",
+   "name": "Air temperature, a forecast",
+   "of": "fc.temp",
+   "steps": [
+    {
+     "op": "fit"
+    }
+   ],
+   "loaded": true
+  },
+  {
+   "id": "sun_step",
+   "name": "Sun, a forecast",
+   "of": "sun_now",
+   "steps": [
+    {
+     "op": "fit"
+    }
+   ],
+   "loaded": true
+  },
+  {
+   "id": "wet_step",
+   "name": "Rain and snow, a forecast",
+   "of": "precip_step",
+   "steps": [
+    {
+     "op": "fit"
+    }
+   ],
+   "loaded": true
+  },
+  {
+   "id": "wind",
+   "name": "Wind at 10 m, a forecast",
+   "of": "fc.wind",
+   "steps": [],
+   "loaded": true
+  },
+  {
+   "id": "rain",
+   "name": "Rain, a forecast",
+   "of": "fc.rain",
+   "steps": [],
+   "loaded": true
+  },
+  {
+   "id": "snow",
+   "name": "Snow, a forecast",
+   "of": "fc.snow",
+   "steps": [],
+   "loaded": true
+  },
+  {
+   "id": "pressure",
+   "name": "Pressure, a forecast",
+   "of": "fc.pressure",
+   "steps": [
+    {
+     "op": "fit"
+    }
+   ],
+   "loaded": true
+  },
+  {
+   "id": "cloud",
+   "name": "Cloud, a forecast",
+   "of": "cloud_now",
+   "steps": [
+    {
+     "op": "fit"
+    }
+   ],
+   "loaded": true
+  },
+  {
+   "id": "wind_up",
+   "name": "Wind at 700 hPa, a forecast",
+   "of": "fc.wind_up",
+   "steps": [],
+   "loaded": false
+  }
+ ]
+}

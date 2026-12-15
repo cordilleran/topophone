@@ -1,0 +1,1 @@
+{"units":"days since 1928-01-01 00:00:00","calendar":"proleptic_gregorian","_terrio_attribute_types":{},"_terrio_dimensions":[{"name":"time","path":"/time","size":35642,"unlimited":false,"indexing_variable":"/time"}],"_ARRAY_DIMENSIONS":["time"]}

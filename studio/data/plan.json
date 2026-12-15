@@ -1,0 +1,52 @@
+{
+ "voices": [
+  {
+   "id": "2E01",
+   "name": "Monashee Pass",
+   "stations": [
+    "BCE-2E01"
+   ]
+  },
+  {
+   "id": "2E02",
+   "name": "Carmi",
+   "stations": [
+    "BCE-2E02"
+   ]
+  },
+  {
+   "id": "2E03",
+   "name": "Big White Mountain",
+   "stations": [
+    "BCE-2E03"
+   ]
+  },
+  {
+   "id": "2E04",
+   "name": "Trapping Creek Upper",
+   "stations": [
+    "BCE-2E04",
+    "BCE-2E04A"
+   ]
+  },
+  {
+   "id": "2E05",
+   "name": "Trapping Creek Lower",
+   "stations": [
+    "BCE-2E05"
+   ]
+  },
+  {
+   "id": "2E06",
+   "name": "Bluejoint Mountain",
+   "stations": [
+    "BCE-2E06"
+   ]
+  }
+ ],
+ "texture_station": "BCE-2E07P",
+ "window_days": 15,
+ "spec": {},
+ "record_first_year": 1929,
+ "record_last_year": 2025
+}

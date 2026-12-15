@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Topophone: songs from geographic data</title>
+<style>
+:root { color-scheme: dark light; --bg: #0f1820; --ink: #e8edf2; --mute: #9aa8b5; --line: #2a3a48; --accent: #e8a04a; }
+@media (prefers-color-scheme: light) { :root { --bg: #fbfaf7; --ink: #1d2730; --mute: #55636f; --line: #d5dbe0; --accent: #a65f00; } }
+body { background: var(--bg); color: var(--ink); font: 1.05rem/1.55 "Noto Serif", Georgia, serif; max-width: 52rem; margin: 2rem auto; padding: 0 1.2rem; }
+h1 { font-size: 1.9rem; line-height: 1.2; margin: 0.2rem 0 0.6rem; }
+h2 { font-size: 1.25rem; margin: 0 0 0.3rem; }
+.kicker { font: 0.78rem "DejaVu Sans Mono", monospace; color: var(--accent); }
+.note { color: var(--mute); font: 0.88rem/1.45 "Noto Sans", sans-serif; }
+ol { list-style: none; padding: 0; }
+.card { border-top: 1px solid var(--line); padding: 1rem 0; }
+.go { font: 1rem/1.6 "Noto Sans", sans-serif; }
+a { color: inherit; text-underline-offset: 3px; }
+a:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+summary { cursor: pointer; font: 0.88rem "Noto Sans", sans-serif; color: var(--mute); }
+</style>
+</head>
+<body>
+<p class="kicker">Topophone</p>
+<h1>Songs from geographic data</h1>
+<p>Each song below is a river, a lake, a well or the snow above them, turned into sound by <a href="https://github.com/cordilleran/topophone">Topophone</a>, an open studio for data sonification in the browser. A roll is one page that plays the song, with a chart of the data and a lane for each voice under it, and says what each step holds. Open the same take in the studio to hear how it is made and change it.</p>
+<p class="note">Desktop Firefox or Chrome work best; phones play too. Nothing is sent anywhere: the pages read only their own files.</p>
+<ol>
+<li class="card">
+  <h2>Midway: river, well and weather, 2018 to 2026</h2>
+  <p>One place on the Kettle River, across the border: the river&#x27;s monthly flow near Ferry, Washington, the depth to water in a well at Midway, British Columbia, and the weather at the Midway climate station, from April 2018 to October 2026. A take composed on the data by the project&#x27;s author, a month to each half second. The station&#x27;s record here ends in June 2023, so the last three years have no weather.</p>
+  <p class="go"><a href="rolls/midway.html">Play the roll</a> <span class="note">(The author&#x27;s take: Midway, 2018 to 2026; 92 notes over 103 steps; 4.6 MB)</span>
+  · <a href="studio/studio.html?pack=midway">Open it in the studio</a></p>
+  <details><summary>Data and credits</summary><p class="note">Data: US Geological Survey, 12401500 Kettle River near Ferry, Washington, daily mean discharge (USGS Water Data for the Nation), US public domain; values from February 2026 on are mostly provisional. Environment and Climate Change Canada, daily climate at station 1135126 Midway. Data Source: Environment and Climate Change Canada, under the ECCC Data Services End-use Licence 2.1.1. Groundwater: BC Provincial Groundwater Observation Well Network, observation well OW444; contains information licensed under the Open Government Licence – British Columbia. The three files were converted outside this repository. Samples: VSCO 2 Community Edition, the Versilian Community Sample Library and Karoryfer Samples&#x27; Big Rusty Drums (CC0).</p></details>
+</li>
+<li class="card">
+  <h2>Lake Superior&#x27;s ice year, 2025/26</h2>
+  <p>Daily ice cover in eight regions of Lake Superior from November 2025 to mid-June 2026, with the whole lake&#x27;s cover against its median day over the seventeen winters 2008/09 to 2024/25, and the air over each region. The western arm and the bays freeze first; the open centre, last or not at all.</p>
+  <p class="go"><a href="rolls/superior.html">Play the roll</a> <span class="note">(Starter: Superior&#x27;s ice year in layers; 877 notes over 227 steps; 1.7 MB)</span>
+  · <a href="studio/studio.html?pack=superior">Open it in the studio</a></p>
+  <details><summary>Data and credits</summary><p class="note">Data: NOAA GLERL and CoastWatch Great Lakes Node (GLSEA ice concentration and surface temperature; lake-average ice cover), US public domain. Weather: ERA5 reanalysis (Copernicus Climate Change Service, ECMWF) via the Open-Meteo archive API, CC BY 4.0. Samples: VSCO 2 Community Edition (CC0).</p></details>
+</li>
+<li class="card">
+  <h2>Okanagan Lake and River, water year 2024</h2>
+  <p>A regulated lake and river: daily flow on the Okanagan River at Penticton (the lake&#x27;s outlet dam) and near Oliver, the level of Okanagan Lake at Kelowna, and the air at Summerland, from October 2023 to September 2024. The lake is held and released, so the river follows the dam as much as the weather.</p>
+  <p class="go"><a href="rolls/okanagan.html">Play the roll</a> <span class="note">(Starter: Okanagan WY2024 in layers; 1096 notes over 366 steps; 2.9 MB)</span>
+  · <a href="studio/studio.html?pack=okanagan">Open it in the studio</a></p>
+  <details><summary>Data and credits</summary><p class="note">Data: Water Survey of Canada daily means (HYDAT via the ECCC OGC API) and ECCC daily climate (MSC GeoMet). Data Source: Environment and Climate Change Canada, under the ECCC Data Services End-use Licence 2.1.1. Day length is modelled, not measured: computed from the latitude and the date. Samples: VSCO 2 Community Edition (CC0). Plateau snow: BC Ministry of Environment snow pillows; groundwater: BC Provincial Groundwater Observation Well Network; both contain information licensed under the Open Government Licence – British Columbia. Snow depth over the pillows is modelled, not measured: ERA5-Land (Copernicus Climate Change Service, ECMWF) via the Open-Meteo archive API, CC BY 4.0. Productivity: MODIS/Terra MOD17A2HGF v061 (Running and Zhao 2021, NASA LP DAAC), through the ORNL DAAC TESViS service; satellite-modelled, each 8-day total held on its days.</p></details>
+</li>
+<li class="card">
+  <h2>Granby River at Grand Forks, water year 2024</h2>
+  <p>Daily flow at two Water Survey of Canada gauges, the Granby River at Grand Forks and Burrell Creek upstream, from October 2023 to September 2024. Each day is set against the median of the same calendar day over the complete water years 2011 to 2024, this one included.</p>
+  <p class="go"><a href="rolls/granby.html">Play the roll</a> <span class="note">(Starter: Granby WY2024 in layers; 732 notes over 366 steps; 1.0 MB)</span>
+  · <a href="studio/studio.html?pack=granby">Open it in the studio</a></p>
+  <details><summary>Data and credits</summary><p class="note">Data: Water Survey of Canada daily means (HYDAT via the ECCC OGC API). Data Source: Environment and Climate Change Canada, under the ECCC Data Services End-use Licence 2.1.1. Ice-condition, estimated and partial-day days are flagged in the charts and keep their values. Organ voice: the Sound Channel Brewer&#x27;s synth deck. Plateau snow: BC Ministry of Environment snow pillows; groundwater: BC Provincial Groundwater Observation Well Network; both contain information licensed under the Open Government Licence – British Columbia. Snow depth over the pillows is modelled, not measured: ERA5-Land (Copernicus Climate Change Service, ECMWF) via the Open-Meteo archive API, CC BY 4.0. Productivity: MODIS/Terra MOD17A2HGF v061 (Running and Zhao 2021, NASA LP DAAC), through the ORNL DAAC TESViS service; satellite-modelled, each 8-day total held on its days.</p></details>
+</li>
+<li class="card">
+  <h2>Snow Course</h2>
+  <p>Seventy-seven winters of April snow at six snow courses in the Kettle and Granby headwaters, measured by people on snowshoes, and from 1997 by a snow pillow that weighs the snow every day.</p>
+  <p class="go"><a href="rolls/snow.html">Play the roll</a> <span class="note">(Starter: Snow Course in layers; 928 notes over 77 steps; 2.8 MB)</span>
+  · <a href="studio/studio.html?pack=snow">Open it in the studio</a></p>
+  <details><summary>Data and credits</summary><p class="note">Data: CanSWE v8 (Vionnet et al. 2021, ESSD), Open Government Licence – Canada. BC Freshwater Atlas, Open Government Licence – British Columbia. Canadian DEM, Open Government Licence – Canada. Samples: VSCO 2 Community Edition (CC0).</p></details>
+</li>
+</ol>
+<p class="note">Code Apache-2.0, words and examples CC BY 4.0; each data source under its own licence, listed with each song and in the repository's DATA-LICENSES.md.</p>
+</body>
+</html>
