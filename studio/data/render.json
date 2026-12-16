@@ -171,6 +171,18 @@
     "send": 0.15,
     "release": 0.3
    },
+   "hollowbody": {
+    "instrument": "Karoryfer Black And Green Guitars",
+    "gain": 1.0,
+    "send": 0.2,
+    "release": 0.3
+   },
+   "acoustic": {
+    "instrument": "Karoryfer Shinyguitar, microphone",
+    "gain": 1.0,
+    "send": 0.25,
+    "release": 0.3
+   },
    "wartuba": {
     "instrument": "Karoryfer War Tuba",
     "gain": 0.75,
@@ -290,6 +302,36 @@
     "gain": 0.55,
     "send": 0.25,
     "release": 0.1
+   },
+   "hoover": {
+    "instrument": "synth:hoover",
+    "gain": 0.35,
+    "send": 0.3,
+    "release": 0.3
+   },
+   "stab": {
+    "instrument": "synth:stab",
+    "gain": 0.5,
+    "send": 0.3,
+    "release": 0.1
+   },
+   "reese": {
+    "instrument": "synth:reese",
+    "gain": 0.45,
+    "send": 0.15,
+    "release": 0.12
+   },
+   "drive": {
+    "instrument": "synth:drive",
+    "gain": 0.45,
+    "send": 0.2,
+    "release": 0.1
+   },
+   "rockorgan": {
+    "instrument": "synth:rockorgan",
+    "gain": 0.45,
+    "send": 0.25,
+    "release": 0.06
    }
   },
   "reverb": {

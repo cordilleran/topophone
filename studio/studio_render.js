@@ -27,14 +27,23 @@ export function renderAll() {
 }
 // Re-rendering replaces the controls; put keyboard focus back on the same one.
 export const keyOf = (n) => (n?.id?.startsWith?.("dg-") ? `#${n.id}` : n?.getAttribute?.("aria-label") || (n?.id ? `#${n.id}` : null));
-document.addEventListener("focusin", (e) => { const k = keyOf(e.target); if (k) S.focusKey = k; });
+// The same label can sit in several cards (Pitch, Loudness and Brightness each list the series),
+// so the card the control sat in is kept too, and the search looks there first.
+const scopeOf = (n) => { const f = n?.closest?.("[data-fold]"); return f ? `${f.dataset.fold}@${f.parentElement?.closest("[id]")?.id ?? ""}` : null; };
+document.addEventListener("focusin", (e) => { const k = keyOf(e.target); if (k) { S.focusKey = k; S.focusScope = scopeOf(e.target); } });
 // A click on the page outside the controls means "keys to the studio": forget the last control,
 // so a re-render never pulls focus back onto it.
 document.addEventListener("pointerdown", (e) => { if (!e.target.closest("button, input, select, textarea, a, [tabindex]")) S.focusKey = null; });
 export function restoreFocus(force) {
   if (!S.focusKey || (!force && document.activeElement && document.activeElement !== document.body)) return;
-  const n = S.focusKey.startsWith("#") ? document.getElementById(S.focusKey.slice(1)) : [...document.querySelectorAll("[aria-label]")].find((x) => x.getAttribute("aria-label") === S.focusKey);
-  n?.focus();
+  const same = S.focusKey.startsWith("#") ? [document.getElementById(S.focusKey.slice(1))].filter(Boolean) : [...document.querySelectorAll("[aria-label]")].filter((x) => x.getAttribute("aria-label") === S.focusKey);
+  // A forced restore names its control by hand (a moved track, a chosen cell), so the scope of an
+  // earlier focus does not apply to it.
+  const scope = force ? null : S.focusScope;
+  const n = same.find((x) => scope && scopeOf(x) === scope) || same[0];
+  // The control is back where it was drawn, so focus must not scroll: a scroll here moved the dock
+  // away from the card being worked in (12-15, GW: "the area jumps").
+  n?.focus(force ? undefined : { preventScroll: true });
 }
 // The variables of the pack's own sources that the open take does not read yet, each with the
 // sites that have a value in the take's span. Adding one is one edit: a shaper cut from the

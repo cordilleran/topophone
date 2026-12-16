@@ -40,6 +40,8 @@
   "crash": {"label": "Crash cymbal", "family": "percussion", "sustains": false, "hint": "a sampled crash cymbal (VSCO 2): every note sounds the same"},
   "timpani": {"label": "Timpani", "family": "percussion", "sustains": false, "hint": "three sampled kettledrums (VSCO 2): low, middle and high notes pick the drum, at its own pitch"},
   "growlybass": {"label": "Growlybass", "family": "plucked", "sustains": false, "hint": "a sampled bass guitar (Karoryfer Samples): low and growling, it dies away over a few seconds"},
+  "hollowbody": {"label": "Hollowbody guitar", "family": "plucked", "sustains": false, "hint": "a sampled Gretsch hollowbody electric guitar, played clean (Karoryfer Samples): warm, it rings for a few seconds"},
+  "acoustic": {"label": "Acoustic guitar", "family": "plucked", "sustains": false, "hint": "a sampled archtop guitar heard through a microphone (Shinyguitar, Karoryfer Samples): woody and bright"},
   "wartuba": {"label": "War Tuba, short", "family": "struck", "sustains": false, "hint": "a sampled tuba, short notes (Karoryfer Samples): a bass that speaks at once"},
   "gong": {"label": "Gong", "family": "percussion", "sustains": false, "hint": "a sampled gong (VSCO 2): low notes strike it, high notes scrape it, each at its own pitch"},
   "bowedcymbal": {"label": "Cymbal, bowed", "family": "percussion", "sustains": false, "hint": "a sampled cymbal played with a bow (VSCO 2): a slow metal swell; low and high notes pick one of two"},
@@ -55,6 +57,11 @@
   "chip": {"label": "Chip lead", "family": "held", "sustains": true, "hint": "a narrow pulse with a late vibrato, as in old game consoles (after Sonic Pi's chiplead)"},
   "fmbass": {"label": "FM bass", "family": "held", "sustains": true, "hint": "frequency modulation, bright at the start and round as it holds (after Tone.js's FMSynth)"},
   "choir": {"label": "Choir", "family": "held", "sustains": true, "hint": "an open \"ah\" vowel: two saws through voice formants, slow to start (after Strudel's vowel filter)"},
-  "kalimba": {"label": "Kalimba", "family": "struck", "sustains": false, "hint": "a plucked metal tine: high modes die first (after Sonic Pi's kalimba)"}
+  "kalimba": {"label": "Kalimba", "family": "struck", "sustains": false, "hint": "a plucked metal tine: high modes die first (after Sonic Pi's kalimba)"},
+  "hoover": {"label": "Hoover", "family": "held", "sustains": true, "hint": "detuned saws that swoop up onto the note, the sound of early-1990s rave (after Sonic Pi's hoover)"},
+  "stab": {"label": "Chord stab", "family": "struck", "sustains": false, "hint": "a short open chord, the note, its fifth and octave, through a filter that snaps shut (after the Detroit techno stab)"},
+  "reese": {"label": "Reese bass", "family": "held", "sustains": true, "hint": "two saws a few hertz apart that slowly beat and roll, over a sine at the note (after the Reese bass)"},
+  "drive": {"label": "Overdrive guitar", "family": "plucked", "sustains": false, "hint": "a power chord, the note and its fifth on plucked strings, through overdrive and a speaker cabinet (after Tone.js's PluckSynth and Distortion)"},
+  "rockorgan": {"label": "Rock organ", "family": "held", "sustains": true, "hint": "drawbars with a percussive click and a fast rotating-speaker shimmer (after the Hammond and Leslie of 1970s rock)"}
  }
 }

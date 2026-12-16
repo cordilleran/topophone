@@ -4,15 +4,17 @@
 // previews in the page and is calibrated later (the voice-engines tab in the spec).
 //
 // Voices: wavetable (sine, soft, reed, hollow, pad), two-operator FM (bell, epiano), a struck
-// bar (marimba), a Karplus-Strong string (pluck) and bowed glass (glass), each with the deck's trim in dB and its
+// bar (marimba), a Karplus-Strong string (pluck) and bowed glass (glass); since 0.4.2 voices after
+// other open-source decks (named on each); each with the deck's trim in dB and its
 // envelope (soft for the held voices; the struck ones ring down on their own).
 
 export const DECK = ["sine", "soft", "reed", "hollow", "pad", "bell", "epiano", "marimba", "pluck", "glass", "drop",
-  "supersaw", "acid", "chip", "fmbass", "choir", "kalimba"];
+  "supersaw", "acid", "chip", "fmbass", "choir", "kalimba", "hoover", "stab", "reese", "drive", "rockorgan"];
 // The deck's trims, except pluck: 9 dB on a peak-normalised burst drove the compressor on every
 // attack, so the string sits at +3 dB here.
 const TRIM_DB = { sine: -3, soft: -2, reed: 0, hollow: -3, pad: 1, epiano: -1, marimba: -2.5, bell: 0, pluck: 3, glass: -3, drop: 0,
-  supersaw: 5.5, acid: 3, chip: -0.5, fmbass: -2.5, choir: 6.5, kalimba: -1.5 };
+  supersaw: 5.5, acid: 3, chip: -0.5, fmbass: -2.5, choir: 6.5, kalimba: -1.5,
+  hoover: 4.7, stab: 9, reese: -1.6, drive: -2.5, rockorgan: 1.6 };
 const PLUCK_CACHE = 64;
 const H = 20;
 const upTo = (step = 1) => { const o = []; for (let h = 1; h <= H; h += step) o.push(h); return o; };
@@ -44,6 +46,16 @@ export class Deck {
       this.waves[name] = this.ctx.createPeriodicWave(real, imag);
     }
     return this.waves[name];
+  }
+  // The overdrive's curve, made once: a soft clip (tanh) driven hard, scaled to peak at 1.
+  shaper() {
+    if (!this.curve) {
+      const n = 2048, k = 6, x = new Float32Array(n);
+      for (let i = 0; i < n; i++) x[i] = Math.tanh(k * (2 * i / (n - 1) - 1)) / Math.tanh(k);
+      this.curve = x;
+    }
+    const s = this.ctx.createWaveShaper(); s.curve = this.curve; s.oversample = "4x";
+    return s;
   }
   // A Karplus-Strong string, rendered once per pitch (1.6 s), seeded so it is the same each time.
   pluckBuffer(freq) {
@@ -261,6 +273,90 @@ export class Deck {
         mg.gain.setValueAtTime(0, when); mg.gain.linearRampToValueAtTime(a * amp, when + 0.0015);
         decayTo(mg.gain, a * amp, when + 0.0015, dk, end);
         o.connect(mg).connect(g); o.start(when); o.stop(end); stops.push(o); nodes.push(mg);
+      }
+      return { srcs: stops, nodes };
+    }
+    if (voice === "hoover") {
+      // Detuned saws that swoop up onto the note, with a quieter octave below (Sonic Pi's hoover,
+      // after the Roland Alpha Juno "hoover" of early-1990s rave and techno).
+      const end = held(0.03, release ?? 0.3), lp = c.createBiquadFilter(), nodes = [g, lp];
+      lp.type = "lowpass"; lp.frequency.value = Math.min(top, Math.max(1500, freq * 7)); lp.Q.value = 0.7; lp.connect(g);
+      for (const [i, [ratio, cents, k]] of [[1, 0, 1], [1, -18, 0.8], [1, 18, 0.8], [0.5, 9, 0.3]].entries()) {
+        const o = c.createOscillator(), mg = c.createGain(); o.type = "sawtooth";
+        const f = freq * ratio * 2 ** (cents / 1200);
+        // The swoop: from three semitones under, most of the way there in 60 ms.
+        o.frequency.setValueAtTime(f * 2 ** (-3 / 12), when); o.frequency.setTargetAtTime(f, when, 0.03);
+        mg.gain.value = k / 2.9; o.connect(mg).connect(lp); o.start(when + 0.001 * i); o.stop(end); stops.push(o); nodes.push(mg);
+      }
+      return { srcs: stops, nodes };
+    }
+    if (voice === "stab") {
+      // An open chord stab, root, fifth and octave (no third, so it sits under any chord), from
+      // saws through a low-pass that snaps shut (the Detroit techno chord stab; Strudel's
+      // sawtooth with a filter envelope). It rings down on its own, like a struck voice.
+      const decay = 0.18, end = when + 6 * decay + 0.02, lp = c.createBiquadFilter(), nodes = [g, lp];
+      lp.type = "lowpass"; lp.Q.value = 1.5;
+      lp.frequency.setValueAtTime(Math.min(top, freq * 8), when); lp.frequency.setTargetAtTime(Math.min(top, freq * 2), when, 0.09);
+      g.gain.setValueAtTime(0, when); g.gain.linearRampToValueAtTime(amp, when + 0.003);
+      decayTo(g.gain, amp, when + 0.003, decay, end);
+      lp.connect(g);
+      for (const [ratio, k] of [[1, 1], [1.5, 0.7], [2, 0.5]]) {
+        if (freq * ratio >= top) continue;
+        const o = c.createOscillator(), mg = c.createGain(); o.type = "sawtooth"; o.frequency.value = freq * ratio;
+        mg.gain.value = k / 2.2; o.connect(mg).connect(lp); o.start(when); o.stop(end); stops.push(o); nodes.push(mg);
+      }
+      return { srcs: stops, nodes };
+    }
+    if (voice === "reese") {
+      // Two saws a few hertz apart, so the tone slowly beats and rolls, under a low-pass, with a
+      // sine at the note to hold the bottom (the Reese bass of techno and drum and bass).
+      const end = held(0.01, release ?? 0.12), lp = c.createBiquadFilter(), nodes = [g, lp];
+      lp.type = "lowpass"; lp.frequency.value = Math.min(top, Math.max(400, freq * 5)); lp.Q.value = 0.8; lp.connect(g);
+      const beat = Math.max(0.7, freq * 0.012);
+      for (const [f, type, k] of [[freq - beat / 2, "sawtooth", 0.5], [freq + beat / 2, "sawtooth", 0.5], [freq, "sine", 0.45]]) {
+        const o = c.createOscillator(), mg = c.createGain(); o.type = type; o.frequency.value = f;
+        mg.gain.value = k; o.connect(mg).connect(lp); o.start(when); o.stop(end); stops.push(o); nodes.push(mg);
+      }
+      return { srcs: stops, nodes };
+    }
+    if (voice === "drive") {
+      // A power chord, the note and its fifth on two Karplus-Strong strings, through overdrive and
+      // a speaker cabinet's band (Tone.js's PluckSynth into a Distortion). The drive comes before
+      // the level, so a louder note is louder, not more distorted.
+      const end = when + Math.min(1.58, Math.max(d, 0.5)), pre = c.createGain(), sh = this.shaper(), hp = c.createBiquadFilter(), lp = c.createBiquadFilter(), nodes = [g, pre, sh, hp, lp];
+      pre.gain.value = 0.6; hp.type = "highpass"; hp.frequency.value = 90; lp.type = "lowpass"; lp.frequency.value = Math.min(top, 3800); lp.Q.value = 0.9;
+      pre.connect(sh).connect(hp).connect(lp).connect(g);
+      g.gain.setValueAtTime(amp, when); g.gain.setValueAtTime(amp, end - 0.03); g.gain.linearRampToValueAtTime(0, end);
+      for (const [ratio, k] of [[1, 1], [1.5, 0.7]]) {
+        const s = c.createBufferSource(), mg = c.createGain(); s.buffer = this.pluckBuffer(freq * ratio); mg.gain.value = k;
+        s.connect(mg).connect(pre); s.start(when); s.stop(end + 0.01); stops.push(s); nodes.push(mg);
+      }
+      return { srcs: stops, nodes };
+    }
+    if (voice === "rockorgan") {
+      // A drawbar organ set for rock (8', 4', 2 2/3' and 2'), a percussive second harmonic that dies
+      // in a third of a second, a key click, and a fast rotating-speaker shimmer (Strudel's
+      // organ, after the Hammond and Leslie of 1970s rock).
+      const end = held(0.006, release ?? 0.06), mix = c.createGain(), trem = c.createGain(), nodes = [g, mix, trem];
+      mix.gain.value = 1 / 2.6; trem.gain.value = 1; mix.connect(trem).connect(g);
+      const lfo = c.createOscillator(), dep = c.createGain(), vib = c.createGain(); lfo.frequency.value = 6.7;
+      dep.gain.value = 0.12; vib.gain.value = 0.0025;
+      lfo.connect(dep).connect(trem.gain); lfo.connect(vib); lfo.start(when); lfo.stop(end); stops.push(lfo); nodes.push(dep, vib);
+      for (const [ratio, k] of [[1, 1], [2, 0.7], [3, 0.5], [4, 0.35]]) {
+        if (freq * ratio >= top) continue;
+        // The shimmer moves every partial by the same ratio (about 4 cents), as a rotating speaker does.
+        const o = osc(freq * ratio), vg = c.createGain(); vg.gain.value = freq * ratio; vib.connect(vg).connect(o.frequency); nodes.push(vg);
+        const mg = c.createGain(); mg.gain.value = k; o.connect(mg).connect(mix); o.start(when); o.stop(end); stops.push(o); nodes.push(mg);
+      }
+      if (freq * 2 < top) {
+        const o = osc(freq * 2), pg = c.createGain();
+        pg.gain.setValueAtTime(0.6, when); pg.gain.setTargetAtTime(0, when, 0.11);
+        o.connect(pg).connect(mix); o.start(when); o.stop(Math.min(end, when + 0.9)); stops.push(o); nodes.push(pg);
+      }
+      if (freq * 9 < top) {
+        const o = osc(freq * 9), kg = c.createGain();
+        kg.gain.setValueAtTime(0.25, when); kg.gain.setTargetAtTime(0, when, 0.004);
+        o.connect(kg).connect(mix); o.start(when); o.stop(Math.min(end, when + 0.05)); stops.push(o); nodes.push(kg);
       }
       return { srcs: stops, nodes };
     }
