@@ -128,7 +128,9 @@ pub fn day_phases(q: &[f64], ice: &[bool], doy: &[i64]) -> Vec<Option<usize>> {
             }
             let d = dq[i];
             if !d.is_finite() {
-                return None;
+                // A share of 0.1 or under is low whatever the slope (rising needs over 0.1,
+                // recession over 0.15), so only a day whose phase needs the slope is a gap.
+                return if s <= 0.1 { Some(4) } else { None };
             }
             Some(if d > 0.004 && s > 0.1 {
                 1

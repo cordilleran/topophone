@@ -65,7 +65,7 @@ def main(out: Path) -> None:
         elif np.isnan(sm[i]): day.append(None)
         elif sm[i] < 0.1 and (doy[i] > 300 or doy[i] < 60): day.append("dormant")
         elif sm[i] > 0.5: day.append("peak")
-        elif np.isnan(dq[i]): day.append(None)
+        elif np.isnan(dq[i]): day.append("low" if sm[i] <= 0.1 else None)   # low needs no slope
         elif dq[i] > 0.004 and sm[i] > 0.1: day.append("rising")
         elif dq[i] < -0.003 and sm[i] > 0.15: day.append("recession")
         else: day.append("low")

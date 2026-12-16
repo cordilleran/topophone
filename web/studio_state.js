@@ -91,6 +91,7 @@ export const S = {
   DRAFT: { timer: null, base: "" },
   FOLLOW: (() => { try { return localStorage.getItem("sg.studio.follow") !== "0"; } catch (_) { return true; } })(), // drones follow the root (a way of editing, not take state)
   focusKey: null,
+  focusScope: null,
   PACK: [],
   resizeT: null,
   PANE: (() => { try { const p = localStorage.getItem("sg.studio.pane"); return PANES.includes(p) ? p : "eda"; } catch (_) { return "eda"; } })(),

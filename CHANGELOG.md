@@ -4,6 +4,23 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 
 ## [Unreleased]
 
+## [0.4.3] - 2026-12-15
+
+Techno and rock voices, two sampled guitars, and a studio dock that stays where you are working. Takes are still `sg-take/4`.
+
+**Listened to:** by the author: the five drawn voices and both guitars on a listening page, then all of them in the studio. Not listened to: the `sgu derive` change (data only).
+
+### Added
+
+- Five drawn synth voices for techno and rock, each our own code after a standard voice named in its hint: **Hoover** (detuned saws that swoop up onto the note, with a quieter octave below), **Chord stab** (the note, its fifth and octave through a filter that snaps shut; no third, so it sits under any chord), **Reese bass** (two saws a few hertz apart over a sine), **Overdrive guitar** (a power chord on two plucked strings through overdrive and a speaker cabinet; the drive comes before the level, so a louder note is louder, not dirtier) and **Rock organ** (drawbars 8', 4', 2 2/3' and 2', a percussive second harmonic, a key click and a rotating-speaker shimmer). Measured at middle C within 1 dB of the deck (the stab, a struck voice, 2.7 dB under, as the marimba and electric piano sit).
+- A sampled **Hollowbody guitar**: a green Gretsch Anniversary played clean, from Karoryfer Samples' Black And Green Guitars (CC0 1.0), every third note from E2 to D♭6. Its files are named an octave above the pitch they sound (the library's own map says so), and the sound check confirms each note at its pitch. Take the library from its release zip: a copy from GitHub's "Code" button has its WAVs damaged by line-ending conversion, as the library's readme warns.
+- A sampled **Acoustic guitar**: Karoryfer Samples' Shinyguitar (an archtop played and mapped by D. Smolken, CC0 1.0) through its microphone, every note it has, 17 from D♭2 to C6, most a minor third apart.
+
+### Fixed
+
+- The studio's dock no longer jumps after a choice. Choosing a series in a card low in the Sound tab (Loudness, Brightness) moved the dock up by 470 to 1,800 pixels, so the card being worked in left the screen: focus went back to a control found by its label, and the same series labels sit in the Pitch card above, so the dock scrolled to Pitch's copy. Focus now returns to the control in the same card, without scrolling. Choosing a voice also returns focus to the track's voice button (it was lost).
+- `sgu derive` (`river_phase/1`): a day beside a gap whose share of the peak is 0.1 or under is now low, not a gap. Its phase never needed the missing slope (rising needs a share over 0.1, recession over 0.15), so the rule now does what it says: only a day whose phase needs a missing value is a gap. The invented fixture gains two low days and two low bars.
+
 ## [0.4.2] - 2026-12-15
 
 More voices and a louder kick. Takes are still `sg-take/4`; a drum row's level now reaches +12 dB.

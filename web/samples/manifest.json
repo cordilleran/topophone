@@ -1205,6 +1205,175 @@
    "source": "f2_s_vl3_rr1_cnd.wav"
   }
  ],
+ "hollowbody": [
+  {
+   "midi": 40,
+   "url": "samples/hollowbody_40.ogg",
+   "source": "twang_e3_f_rr1.wav"
+  },
+  {
+   "midi": 43,
+   "url": "samples/hollowbody_43.ogg",
+   "source": "twang_g3_f_rr1.wav"
+  },
+  {
+   "midi": 46,
+   "url": "samples/hollowbody_46.ogg",
+   "source": "twang_bb3_f_rr1.wav"
+  },
+  {
+   "midi": 49,
+   "url": "samples/hollowbody_49.ogg",
+   "source": "twang_db4_f_rr1.wav"
+  },
+  {
+   "midi": 52,
+   "url": "samples/hollowbody_52.ogg",
+   "source": "twang_e4_f_rr1.wav"
+  },
+  {
+   "midi": 55,
+   "url": "samples/hollowbody_55.ogg",
+   "source": "twang_g4_f_rr1.wav"
+  },
+  {
+   "midi": 58,
+   "url": "samples/hollowbody_58.ogg",
+   "source": "twang_bb4_f_rr1.wav"
+  },
+  {
+   "midi": 61,
+   "url": "samples/hollowbody_61.ogg",
+   "source": "twang_db5_f_rr1.wav"
+  },
+  {
+   "midi": 64,
+   "url": "samples/hollowbody_64.ogg",
+   "source": "twang_e5_f_rr1.wav"
+  },
+  {
+   "midi": 67,
+   "url": "samples/hollowbody_67.ogg",
+   "source": "twang_g5_f_rr1.wav"
+  },
+  {
+   "midi": 70,
+   "url": "samples/hollowbody_70.ogg",
+   "source": "twang_bb5_f_rr1.wav"
+  },
+  {
+   "midi": 73,
+   "url": "samples/hollowbody_73.ogg",
+   "source": "twang_db6_f_rr1.wav"
+  },
+  {
+   "midi": 76,
+   "url": "samples/hollowbody_76.ogg",
+   "source": "twang_e6_f_rr1.wav"
+  },
+  {
+   "midi": 79,
+   "url": "samples/hollowbody_79.ogg",
+   "source": "twang_g6_f_rr1.wav"
+  },
+  {
+   "midi": 82,
+   "url": "samples/hollowbody_82.ogg",
+   "source": "twang_bb6_f_rr1.wav"
+  },
+  {
+   "midi": 85,
+   "url": "samples/hollowbody_85.ogg",
+   "source": "twang_db7_f_rr1.wav"
+  }
+ ],
+ "acoustic": [
+  {
+   "midi": 37,
+   "url": "samples/acoustic_37.ogg",
+   "source": "db2_vl3_rr1_1.wav"
+  },
+  {
+   "midi": 40,
+   "url": "samples/acoustic_40.ogg",
+   "source": "e2_vl3_rr1_1.wav"
+  },
+  {
+   "midi": 42,
+   "url": "samples/acoustic_42.ogg",
+   "source": "gb2_vl3_rr1_1.wav"
+  },
+  {
+   "midi": 45,
+   "url": "samples/acoustic_45.ogg",
+   "source": "a2_vl3_rr1_1.wav"
+  },
+  {
+   "midi": 48,
+   "url": "samples/acoustic_48.ogg",
+   "source": "c3_vl3_rr1_1.wav"
+  },
+  {
+   "midi": 51,
+   "url": "samples/acoustic_51.ogg",
+   "source": "eb3_vl3_rr1_1.wav"
+  },
+  {
+   "midi": 54,
+   "url": "samples/acoustic_54.ogg",
+   "source": "gb3_vl3_rr1_1.wav"
+  },
+  {
+   "midi": 57,
+   "url": "samples/acoustic_57.ogg",
+   "source": "a3_vl3_rr1_1.wav"
+  },
+  {
+   "midi": 60,
+   "url": "samples/acoustic_60.ogg",
+   "source": "c4_vl3_rr1_1.wav"
+  },
+  {
+   "midi": 63,
+   "url": "samples/acoustic_63.ogg",
+   "source": "eb4_vl3_rr1_1.wav"
+  },
+  {
+   "midi": 66,
+   "url": "samples/acoustic_66.ogg",
+   "source": "gb4_vl3_rr1_1.wav"
+  },
+  {
+   "midi": 69,
+   "url": "samples/acoustic_69.ogg",
+   "source": "a4_vl3_rr1_1.wav"
+  },
+  {
+   "midi": 72,
+   "url": "samples/acoustic_72.ogg",
+   "source": "c5_vl3_rr1_1.wav"
+  },
+  {
+   "midi": 75,
+   "url": "samples/acoustic_75.ogg",
+   "source": "eb5_vl3_rr1_1.wav"
+  },
+  {
+   "midi": 78,
+   "url": "samples/acoustic_78.ogg",
+   "source": "gb5_vl3_rr1_1.wav"
+  },
+  {
+   "midi": 81,
+   "url": "samples/acoustic_81.ogg",
+   "source": "a5_vl3_rr1_1.wav"
+  },
+  {
+   "midi": 84,
+   "url": "samples/acoustic_84.ogg",
+   "source": "c6_vl3_rr1_1.wav"
+  }
+ ],
  "gong": [
   {
    "midi": 48,
@@ -1379,8 +1548,8 @@
    {
     "upto": 0.3,
     "gain": [
-     2.35357,
-     2.319669
+     2.3535,
+     2.3198
     ],
     "urls": [
      "samples/kit_kick_0a.ogg",
@@ -1394,8 +1563,8 @@
    {
     "upto": 0.65,
     "gain": [
-     2.494118,
-     2.50909
+     2.4941,
+     2.5091
     ],
     "urls": [
      "samples/kit_kick_1a.ogg",
@@ -1409,8 +1578,8 @@
    {
     "upto": 2.0,
     "gain": [
-     3.828683,
-     3.87007
+     3.8286,
+     3.8699
     ],
     "urls": [
      "samples/kit_kick_2a.ogg",

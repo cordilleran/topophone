@@ -121,17 +121,25 @@ for kind, hits in struck.items():
         prepared(VSCO / "Percussion" / f, keep, False, tmp, centre=True)
         encode(tmp, out / f"{kind}_{midi}.ogg")
         manifest[kind].append({"midi": midi, "url": f"samples/{kind}_{midi}.ogg", "source": Path(f).name, "fixed": True})
-# Voices from sets beside VSCO 2 CE, all CC0 1.0: Karoryfer's Growlybass and War Tuba, VSCO's gong and bowed
+# Voices from sets beside VSCO 2 CE, all CC0 1.0: Karoryfer's Growlybass, War Tuba, Black And Green Guitars and Shinyguitar, VSCO's gong and bowed
 # cymbal, and the Versilian Community Sample Library (commit c1ea7bc). Each starts at its onset (2 % of the
 # peak, 5 ms kept before it) and is levelled between the ears. `midi` is the pitch measured, so a glass that
 # is not on a key plays in tune. SG_VCSL_DIR names the library's folder when it is not beside VSCO 2 CE.
 VCSL = Path(os.environ.get("SG_VCSL_DIR") or VSCO.parent / "vcsl")
 KARO, IDIO = VSCO.parent / "rockkit", VCSL / "Idiophones"
 note = lambda p, up: name_to_midi(p.stem[0].upper() + p.stem[1:].split("_")[0], up)
+# The guitar files are named an octave above the pitch they sound (its sfz map puts twang_a3 on key 45, A2).
+# Take them from the library's release zip: a copy from GitHub's "Code" button has its WAVs damaged by line-ending conversion.
+GTR = KARO / "karoryfer.black-and-green-guitars/Samples/green/ord"
+guitar = [(p, name_to_midi(p.stem.split("_")[1].capitalize(), -1)) for p in sorted(GTR.glob("twang_*_f_rr1.wav"))]
 every3 = [(p, note(p, 1)) for p in sorted((KARO / "karoryfer.war-tuba/Samples").glob("*_s_vl3_rr1_cnd.wav"))]
 extra = {  # kind: ([(file, midi)], seconds kept, loop, fixed)
     "growlybass": ([(p, note(p, -1)) for p in sorted((KARO / "karoryfer.growlybass/sustain").glob("*_f_rr1.wav"))], 5.0, False, False),
     "wartuba": ([(p, m) for p, m in every3 if m % 3 == 2], 1.2, False, False),
+    # A green Gretsch Anniversary hollowbody, played plainly (Black And Green Guitars): every third note, rr1, forte.
+    "hollowbody": ([(p, m) for p, m in guitar if m % 3 == 1], 4.0, False, False),
+    # Shinyguitar's archtop through its microphone, the acoustic sound (D. Smolken, Karoryfer): every note it has (17, most a minor third apart), rr1, layer 3 of 4.
+    "acoustic": ([(p, name_to_midi(p.stem.split("_")[0].capitalize(), 0)) for p in sorted((KARO / "karoryfer.shinyguitar/Samples/acoustic").glob("*_vl3_rr1_1.wav"))], 4.0, False, False),
     "gong": ([(VSCO / "Percussion/gongHit_mf.wav", 48), (VSCO / "Percussion/gongscrape_mf.wav", 60)], 9.0, False, True),
     "bowedcymbal": ([(VSCO / "Percussion/susCymb1-bow-3.wav", 48), (VSCO / "Percussion/susCymb1-bow-1.wav", 60)], 8.0, False, True),
     "vibraphone": ([(p, name_to_midi(p.stem.split("_")[2], 1)) for p in sorted((IDIO / "Struck Idiophones/Vibraphone/Soft Mallets").glob("*_v2_*.wav"))], 5.0, False, False),

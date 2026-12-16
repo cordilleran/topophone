@@ -2,11 +2,12 @@
 
 This is intent only. One person builds Topophone in spare time, and the order changes as the work teaches him. Each release takes the next version number when it ships.
 
-## Now: 0.4.2 (preview), arrangement, weaving and more voices
+## Now: 0.4.3 (preview), arrangement, weaving and more voices
 
 - **Arrangement (0.4):** faders that read data (day length, season) or are drawn, over the length of a take; a pace that can leave the calendar, with the departure shown and said; an opening and an ending, marked as made; loops saved as cards, with a queued next loop; a bass apart from the chord; Data only, the take without its made parts; voices under the roll's chart; takes of up to 8,192 steps.
 - **Weave any source into any take (0.4.1):** the Sources tab reads a source at the open take's own steps, by day, by month, week or year with a statistic you pick, or by water year for a take that steps by spring year.
 - **More voices (0.4.2):** six synth voices after standard ones in Sonic Pi, Tone.js and Strudel (supersaw, acid bass, chip lead, FM bass, choir, kalimba), and a louder kick in both kits.
+- **Techno and rock voices (0.4.3):** five drawn voices (hoover, chord stab, Reese bass, overdrive guitar, rock organ) and sampled hollowbody and acoustic guitars (Karoryfer's Black And Green Guitars and Shinyguitar, CC0).
 - **Your own data (0.3):** source files and CSV or TSV tables open as a private pack, with an import that asks only what the file cannot settle.
 - `sgu`, the data utility: it checks and reduces sources, reads tables as the studio does, turns many series into a few voices (principal components or groups), writes packs, and computes the sun's altitude and day length and a river's phase from its flow. A skill for coding agents.
 - The demo deck on GitHub Pages: five songs, a roll for each, and the studio.
@@ -16,7 +17,6 @@ This is intent only. One person builds Topophone in spare time, and the order ch
 - **0.4.5, the whole mix.** Scenes, a filter and reverb that follow the whole mix, and voice leading between chords. Import read first: a table opens as a grid and is recoded after, as in RStudio and Positron. A statistic over a window of days (1 April, give or take two weeks) for takes that step by year.
 - **0.5, a console and an inspector.** Every edit as a line you can copy, change and run again; the take as a tree and its data as a table you can sort. Then an agent that proposes lines for you to accept.
 - **Categories you can hear.** A column of labels (a quality code, frozen or not) changing how a track sounds.
-- **Techno and rock voices:** more synth voices of those kinds, found in open-source decks or made.
 - **More starter packs,** each with a tutorial, and wide tables (a column per station) in the import.
 
 ## Later
