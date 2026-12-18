@@ -93,6 +93,13 @@ export function renderHarmony() {
     prog.push(picker("Progression starters", st.map(([l, p]) => ({ value: l, label: l, hint: p.length ? `${p.length} chords` : "The take's key throughout" })), st.find(([, p]) => JSON.stringify(p.map(({ from, root_offset, scale }) => [from, root_offset, scale])) === cur)?.[0] ?? null,
       (l) => writeProg(st.find((x) => x[0] === l)[1], `progression: ${l}`), { kind: "seg" }));
   }
+  // How the chords move (harmony.lead, 0.4.5): by root, or the short way. Only where chords change.
+  if (locked || h.progression?.length) {
+    const near = h.lead === "nearest", LEAD = [["root", "By root", "every note jumps with the chord"], ["nearest", "The short way", "the chord's root moves up or down, whichever is nearer"]];
+    prog.push(el("p", { className: "small mute", textContent: "Chords move" }), picker("Chords move", LEAD.map(([v, l, w]) => ({ value: v, label: l, aria: `${l} (${w})`, hint: w[0].toUpperCase() + w.slice(1) })), near ? "nearest" : "root",
+      (v) => edit([v === "nearest" ? { op: h.lead ? "replace" : "add", path: "/harmony/lead", value: "nearest" } : { op: "remove", path: "/harmony/lead" }], `chords move ${v === "nearest" ? "the short way" : "by root"}`), { kind: "seg" }));
+    if (near) prog.push(el("p", { className: "mute small", textContent: "The bass, the drones that follow the chords, the opening and the ending keep each chord's own root. A region with its own key moves by root." }));
+  }
   prog.push(el("p", { className: locked ? "mute small" : "mute small xo", textContent: locked ? "This take changes mode with a field: the root moves, the modes stay the data's." : `Every pitched track follows: ${PCNAME[rootPc]} ${modeName}.` }));
   const kids = [el("div", { className: "card", "data-fold": "key" }, ...key), el("div", { className: "card", "data-fold": "chords" }, ...prog)];
   box.replaceChildren(...kids);

@@ -24,6 +24,10 @@ async function engineText() {
   if (eng.split(imq).length !== 2) throw new Error("engine_b.js: expected one import of the loop queue");
   const lq = await (await get("loop_queue.js")).text();
   eng = eng.replace(imq, () => lq);
+  const imm = 'import { ceiling, dropShort, lineAt, lineGlide, lineTo, mixLine, mixStage, mixWhole, openMix, resonanceQ, spaceFrom, spaceGlide, spaceLine, spaceTo, stageRest } from "./mix.js";'; // the whole-mix stage, likewise
+  if (eng.split(imm).length !== 2) throw new Error("engine_b.js: expected one import of the mix stage");
+  eng = eng.replace(imm, () => "");
+  eng = `${await (await get("mix.js")).text()}\n${eng}`;
   eng = `${await (await get("synth.js")).text()}\n${await (await get("line_chart.js")).text()}\n${await (await get("voices.js")).text()}\n${eng}`;
   const a = eng.indexOf("export async function loadAssets"), b = eng.indexOf("// Re-decodes into another context");
   if (a < 0 || b < a) throw new Error("engine_b.js: the asset loader moved");

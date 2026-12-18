@@ -1,6 +1,7 @@
 // The studio: the take's level, measured offline, and the meter. Split from studio.js (Wiring).
 import { assetsFor, levelFrom, levelSampled, renderDry, SAMPLED_OVER, scoreKinds } from "./engine_b.js";
 import { job } from "./progress.js";
+import { openMix } from "./mix.js";
 import { $, cmd, diag, S } from "./studio_state.js";
 // A take is measured offline on Play and on export, never after an edit: a measure renders the
 // whole take, and on a long take that ran for seconds after every edit (the quiet packs needed the
@@ -22,6 +23,7 @@ export function applyLevel() {
   if (!S.PLAYER?.playing || LEVEL.makeup < S.GRAPH.makeup) S.GRAPH.setVolume(S.GRAPH.vol, LEVEL.makeup);
 }
 async function levelOf(score, early, stop) {
+  score = openMix(score); // the filter open and the space at its plain amount (D182)
   const long = score.duration > SAMPLED_OVER, up = job(long ? "Measuring the level from a sample of the take" : "Measuring the level");
   let dry;
   try {

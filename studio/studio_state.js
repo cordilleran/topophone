@@ -69,7 +69,7 @@ export const S = {
   PLAYER: undefined,
   AUDIO_INIT: undefined,
   idleT: 0,
-  lastBar: -1,
+  lastBar: -1, lastScene: null, // the step and the scene the playhead was last drawn at
   selLayer: null,
   selTrack: null,
   explain: false,

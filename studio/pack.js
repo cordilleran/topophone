@@ -1,5 +1,5 @@
 // A pack of your own: one file, `sg-pack/1`, with the sources as opened,
-// the takes, the import answers, and `private`. The file is the real copy; the browser keeps one
+// the takes, the import answers, the tables they answered (0.4.5 R2, optional), and `private`. The file is the real copy; the browser keeps one
 // too (IndexedDB), so a reload keeps the pack, and the page says which is which. Drafts stay in
 // localStorage under the pack's id, as for every pack. Nothing is sent anywhere.
 import { OWN, isOwn } from "./own.js";
@@ -8,7 +8,9 @@ export const SCHEMA = "sg-pack/1";
 export const MAX_TAKES = 32;
 
 // The pack file for an opened entry: its sources (with their own ids, so the takes still name
-// them), the takes given ({label, take}), and the answers of any import.
+// them), the takes given ({label, take}), and the answers of any import with the table each
+// answered (`tables[k]` is the table `imports[k]` was answered on, by its source's id), so a
+// source can be recoded later. A pack with no table kept leaves the key out.
 export function packDoc(entry, takes, madeWith) {
   return {
     schema: SCHEMA, id: entry.id, title: entry.title, private: true, ...(madeWith ? { made_with: madeWith } : {}),
@@ -16,6 +18,7 @@ export function packDoc(entry, takes, madeWith) {
     sources: entry.docs.map((d) => ({ name: d.name, source: d.doc })),
     takes,
     ...(entry.imports?.length ? { imports: entry.imports } : {}),
+    ...(entry.tables?.length ? { tables: entry.tables } : {}),
   };
 }
 
@@ -40,7 +43,19 @@ export function readPack(text, name = "pack") {
     if (!t || typeof t !== "object" || !t.take || typeof t.take !== "object" || Array.isArray(t.take)) throw new Error(`${name}: take ${k + 1} of ${j.takes.length} is not a take (an object with a take in it)`);
     return { label: String(t.label || t.take.title || `Take ${k + 1}`).replace(/[\u0000-\u001f\u007f]/g, " ").slice(0, 80), take: t.take };
   });
-  return { id: j.id, title: String(j.title || name).slice(0, 80), files, takes, imports: Array.isArray(j.imports) ? j.imports : [] };
+  // The tables kept (0.4.5 R2): each {id, name, text}, by the id of a source of this pack. A pack
+  // without them (0.4.3) opens as before; its imported sources cannot be recoded.
+  if (j.tables != null && !Array.isArray(j.tables)) throw new Error(`${name}: tables is a list`);
+  const ids = new Set(files.map((f) => f.keepId)), had = new Set();
+  const tables = (j.tables || []).map((t, k) => {
+    if (!t || typeof t !== "object" || typeof t.id !== "string" || typeof t.name !== "string" || typeof t.text !== "string") throw new Error(`${name}: table ${k + 1} is not a table ({id, name, text})`);
+    if (!ids.has(t.id)) throw new Error(`${name}: table ${k + 1} (${t.name.slice(0, 60)}) names no source of the pack`);
+    // One table a source, so there are never more tables than sources.
+    if (had.has(t.id)) throw new Error(`${name}: table ${k + 1} (${t.name.slice(0, 60)}) names a source another table names`);
+    had.add(t.id);
+    return { id: t.id, name: t.name.slice(0, 120), text: t.text };
+  });
+  return { id: j.id, title: String(j.title || name).slice(0, 80), files, takes, imports: Array.isArray(j.imports) ? j.imports : [], tables };
 }
 
 // ---- The browser's copy. Each call opens the database and closes it; any failure

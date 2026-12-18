@@ -1,7 +1,11 @@
-// Import a table: a two-column modal pane. Left, the table as the engine's
-// reader sees it; right, the answers, grouped by column, then the reader's questions, place and
-// licence. The engine converts (table.source); the page asks and shows. Nothing is guessed: a
-// choice the file cannot settle starts unanswered, and Accept lists what still needs an answer.
+// Import a table, read first: a two-column modal pane. Left, the first rows as a grid, each
+// column's header holding its role menu, the reader's guess ("read as") and its profile; right,
+// the answers each role needs, then the reader's questions, place and licence. The engine converts
+// (table.source); the page asks and shows. Nothing is guessed, and only what a conversion needs
+// is a gate: a time column and its form, a value or category column, the decimal mark when the
+// file cannot settle it, and how rows that share a time combine. What a larger number means,
+// units and the statistic start as "not said", and the studio says so. Texts in a value column
+// are gaps unless named (said in the answers as other_texts), and counted.
 // Nothing is sent: the text goes from the file picker to the engine in this page.
 import { el, extent } from "./studio_ui.js";
 
@@ -9,8 +13,8 @@ const ROLES = [["value", "a value (an amount)"], ["categories", "categories (lab
 // Zone names as North American and UTC exports write them (USGS tz_cd), in minutes east of UTC.
 // Offered, shown and changeable; a name not here must be answered.
 const KNOWN_ZONES = { UTC: 0, GMT: 0, Z: 0, NST: -210, NDT: -150, AST: -240, ADT: -180, EST: -300, EDT: -240, CST: -360, CDT: -300, MST: -420, MDT: -360, PST: -480, PDT: -420, AKST: -540, AKDT: -480, HST: -600 };
-const STATS = [["", "not said"], ["point", "a reading"], ["mean", "a mean"], ["median", "a median"], ["sum", "a total"], ["minimum", "a lowest"], ["maximum", "a highest"], ["count", "a count"]];
-const WAYS = [["", "choose"], ["up", "more"], ["down", "less (as depth to water)"], ["bearing", "a compass bearing"]];
+export const STATS = [["", "not said"], ["point", "a reading"], ["mean", "a mean"], ["median", "a median"], ["sum", "a total"], ["minimum", "a lowest"], ["maximum", "a highest"], ["count", "a count"]];
+export const WAYS = [["", "not said"], ["up", "more"], ["down", "less (as depth to water)"], ["bearing", "a compass bearing"]];
 const STAMPS = [["", "not said"], ["start", "the start of its period"], ["end", "the end of its period"], ["instant", "an instant"]];
 const ZONES = [["", "as written"], ...Array.from({ length: 27 }, (_, k) => k - 12).map((h) => [String(h * 60), h === 0 ? "UTC" : `UTC${h < 0 ? "−" : "+"}${Math.abs(h)}`])];
 const UNITS = [["year", "years"], ["month", "months"], ["day", "days"]];
@@ -48,7 +52,7 @@ export function importPane(deps) {
       const old = t.cols?.[j];
       const role = j === firstDate ? "time" : j === zoneCol ? "zone" : c.date_forms.length ? "ignore" : c.numbers > 0 && c.numbers >= c.texts ? "value" : "ignore";
       if (old) return old.auto ? { ...old, role } : old;
-      return { role, auto: true, name: plain(c.name), units: "", stat: "", way: "", texts: {}, missing: [], codesFor: "", combine: "", catNames: {}, catCount: false };
+      return { role, auto: true, name: plain(c.name), units: "", stat: "", way: "", texts: {}, otherGap: true, missing: [], codesFor: "", combine: "", catNames: {}, catCount: false };
     });
     t.form ??= cols[firstDate]?.date_forms.length === 1 ? cols[firstDate].date_forms[0] : "";
     t.zones ??= {};
@@ -85,7 +89,6 @@ export function importPane(deps) {
     const cats = t.cols.map((c, j) => [c, j]).filter(([c]) => c.role === "categories");
     if (!vals.length && !cats.length) at("imp-role-0", "choose at least one value or category column");
     for (const [, j] of cats) if (!t.read.columns[j].labels.length) at(`imp-role-${j}`, `${t.read.header[j]} has more than 16 different labels: it is not categories (a value, or left out)`);
-    for (const [c, j] of vals) if (!c.way) at(`imp-way-${j}`, `say what a larger number in ${t.read.header[j]} means`);
     if (repeats(t) && t.place.mode === "one") for (const [c, j] of vals) if (!c.combine) at(`imp-comb-${j}`, `say how rows that share a time combine for ${t.read.header[j]}`);
     if (t.place.mode === "column" && !t.place.column) at("imp-placecol", "choose the place column");
     const ll = [t.place.lat, t.place.lon].filter((x) => String(x).trim() !== "");
@@ -94,6 +97,9 @@ export function importPane(deps) {
     const num = (x) => /^\s*[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?\s*$/.test(String(x)) && Number.isFinite(Number(x));
     const deg = (x, lim) => num(x) && Math.abs(Number(x)) <= lim;
     if (t.place.mode !== "column" && ll.length === 2 && !(deg(t.place.lat, 90) && deg(t.place.lon, 180))) at("imp-lat", "latitude is a number from -90 to 90, longitude from -180 to 180, in decimal degrees with a point");
+    // With values hidden the texts are not named (no cell's text shows), and the engine's refusal
+    // of an unnamed text would quote them: keep other texts as gaps, or show the values first.
+    if (deps.blind()) for (const [c, j] of vals) if (!c.otherGap && t.read.columns[j].texts) at(`imp-other-${j}`, `show values (H) to name each text in ${t.read.header[j]}, or keep other texts as gaps`);
     for (const [c, j] of vals) for (const [k, x] of Object.entries(c.texts)) {
       if (x.as === "flag" && String(x.value ?? "").trim() !== "" && !num(x.value)) at(`imp-role-${j}`, `the value ${k} stands for in ${t.read.header[j]} is a number, or left empty`);
     }
@@ -114,6 +120,7 @@ export function importPane(deps) {
       if (c.role !== "value") return;
       const v = { column: h[j], name: c.name, long_name: h[j], ...(c.units ? { units: c.units } : {}), ...(c.stat && !c.combine ? { statistic: c.stat } : {}), ...(c.way ? { direction: c.way } : {}), ...(c.combine ? { combine: c.combine } : {}), texts: {}, missing: c.missing };
       for (const [k, x] of Object.entries(c.texts)) if (x.as === "gap") v.texts[k] = { as: "gap" }; else if (x.as === "flag") v.texts[k] = { as: "flag", meaning: x.meaning || k, ...(String(x.value ?? "").trim() !== "" ? { value: Number(x.value) } : {}) };
+      if (c.otherGap && t.read.columns[j].texts) v.other_texts = "gap";
       const codes = t.cols.findIndex((y) => y.role === "codes" && y.codesFor === h[j]);
       if (codes >= 0) v.flag_column = h[codes];
       a.values.push(v);
@@ -124,31 +131,45 @@ export function importPane(deps) {
     return a;
   }
 
-  // ---- Left: the table as read.
+  // ---- Left: the table as read, as a grid. Each header: the column's name, its role menu, the
+  // reader's guess while the role is the file's, and the profile (counts and forms; ranges and
+  // common texts only while values show, as the engine reads them). Values hidden: no row.
+  const roleWords = Object.fromEntries(ROLES);
+  function profile(c, blind) {
+    const bits = [];
+    if (c.date_forms.length) bits.push(`dates: ${c.date_forms.map((f) => FORMS[f] || f).join(" or ")}${c.has_time ? ", with times" : ""}${c.has_zone ? ", some with a zone" : ""}`);
+    else {
+      if (c.numbers) bits.push(`${c.numbers.toLocaleString("en")} number${c.numbers === 1 ? "" : "s"}${!blind && c.lowest != null ? ` from ${c.lowest} to ${c.highest}` : ""}`);
+      if (c.texts) bits.push(`${c.texts.toLocaleString("en")} text${c.texts === 1 ? "" : "s"}${!blind && c.common_texts.length ? ` (${c.common_texts.map(([k, n]) => `${k} ${n}`).join(", ")})` : ""}`);
+    }
+    if (c.empty) bits.push(`${c.empty.toLocaleString("en")} empty`);
+    if (c.distinct < c.numbers + c.texts) bits.push(`${c.distinct.toLocaleString("en")} different`);
+    return bits.join("; ");
+  }
   function left(t) {
     const r = t.read, blind = deps.blind(), dl = { ",": "comma", "\t": "tab", ";": "semicolon" }[r.delimiter] || r.delimiter;
-    const head = el("p", { className: "small", textContent: `${t.name}: ${r.rows.toLocaleString("en")} rows, ${dl}-separated, decimal mark ${r.decimal ?? "not known (asked)"}.` });
-    const kids = [head];
-    if (!blind && r.head) {
-      const tbl = el("table", { className: "imp-rows" }, el("caption", { className: "sr", textContent: "The first rows as read" }), el("thead", {}, el("tr", {}, ...r.header.map((x) => el("th", { scope: "col", textContent: x })))),
-        el("tbody", {}, ...r.head.map((row) => el("tr", {}, ...row.map((c) => el("td", { textContent: c == null ? "" : String(c) }))))));
-      kids.push(el("div", { className: "imp-scroll" }, tbl));
-    } else kids.push(el("p", { className: "mute small", textContent: "The rows are hidden while values are hidden; counts and forms show." }));
-    r.columns.forEach((c, j) => {
-      const bits = [];
-      if (c.date_forms.length) bits.push(`dates: ${c.date_forms.map((f) => FORMS[f] || f).join(" or ")}${c.has_time ? ", with times" : ""}${c.has_zone ? ", some with a zone" : ""}`);
-      else {
-        if (c.numbers) bits.push(`${c.numbers.toLocaleString("en")} number${c.numbers === 1 ? "" : "s"}${!blind && c.lowest != null ? ` from ${c.lowest} to ${c.highest}` : ""}`);
-        if (c.texts) bits.push(`${c.texts.toLocaleString("en")} text${c.texts === 1 ? "" : "s"} (${c.common_texts.map(([k, n]) => `${k} ${n}`).join(", ")})`);
-      }
-      if (c.empty) bits.push(`${c.empty.toLocaleString("en")} empty`);
-      if (c.distinct < c.numbers + c.texts) bits.push(`${c.distinct.toLocaleString("en")} different`);
-      const fig = el("figure", { className: "imp-col" }, el("figcaption", {}, el("b", { textContent: c.name }), ` · ${bits.join("; ")}`));
-      if (!blind && r.numbers && c.numbers > 1 && !c.date_forms.length) fig.append(strip(r.numbers[j], `${c.name}: ${c.numbers} numbers in row order`));
-      kids.push(fig);
+    const kids = [el("p", { className: "small", textContent: `${t.name}: ${r.rows.toLocaleString("en")} rows, ${dl}-separated, decimal mark ${r.decimal ?? "not known (asked)"}.` })];
+    const heads = r.columns.map((c, j) => {
+      const h = r.header[j], col = t.cols[j];
+      const role = sel(`Role of ${h}`, ROLES, col.role, (v) => setRole(t, j, v)); role.id = `imp-role-${j}`;
+      const th = el("th", { scope: "col", className: "imp-head" }, el("span", { className: "sr", textContent: `Column ${h}, ` }), el("b", { textContent: h, "aria-hidden": "true" }), role,
+        el("span", { className: "small mute imp-guess", textContent: col.auto ? `read as ${roleWords[col.role]}` : "" }), el("span", { className: "small imp-prof", textContent: profile(c, blind) }));
+      if (!blind && r.numbers && c.numbers > 1 && !c.date_forms.length) th.append(strip(r.numbers[j], `${h}: ${c.numbers} numbers in row order`));
+      return th;
     });
+    const tbl = el("table", { className: "imp-rows imp-grid" }, el("caption", { className: "sr", textContent: blind ? "The columns as read; rows hidden while values are hidden" : "The first rows as read, with each column's role" }), el("thead", {}, el("tr", {}, ...heads)));
+    if (!blind && r.head) tbl.append(el("tbody", {}, ...r.head.map((row) => el("tr", {}, ...row.map((c) => el("td", { textContent: c == null ? "" : String(c) }))))));
+    kids.push(el("div", { className: "imp-scroll" }, tbl));
+    if (blind || !r.head) kids.push(el("p", { className: "mute small", textContent: "The rows are hidden while values are hidden; counts and forms show." }));
     for (const n of r.notes) kids.push(el("p", { className: "mute small", textContent: n }));
     return el("section", { className: "imp-left", "aria-label": "The table as read" }, ...kids);
+  }
+  function setRole(t, j, v) {
+    const c = t.cols[j], h = t.read.header;
+    c.auto = false; if (v === "time" || v === "zone") t.cols.forEach((x) => { if (x.role === v) x.role = "ignore"; });
+    if (v === "place") t.place = { ...t.place, mode: "column", column: h[j] };
+    c.role = v; if (v === "time") t.form = t.read.columns[j].date_forms.length === 1 ? t.read.columns[j].date_forms[0] : "";
+    render(); document.getElementById(`imp-role-${j}`)?.focus();
   }
   function strip(vals, label) {
     const NS = "http://www.w3.org/2000/svg", W = 320, H = 36, got = vals.filter((v) => v != null);
@@ -166,9 +187,9 @@ export function importPane(deps) {
     if (!r.decimal) kids[0].querySelector("select").id = "imp-decimal";
     const cols = el("fieldset", {}, el("legend", { textContent: "Columns" }));
     t.cols.forEach((c, j) => {
-      const row = el("div", { className: "imp-ans" }, el("span", { className: "imp-name", textContent: h[j] }));
-      const role = sel(`Role of ${h[j]}`, ROLES, c.role, (v) => { c.auto = false; if (v === "time" || v === "zone") t.cols.forEach((x) => { if (x.role === v) x.role = "ignore"; }); if (v === "place") t.place = { ...t.place, mode: "column", column: h[j] }; c.role = v; if (v === "time") t.form = r.columns[j].date_forms.length === 1 ? r.columns[j].date_forms[0] : ""; render(); });
-      role.id = `imp-role-${j}`; row.append(role);
+      // The role is chosen in the grid's header; here, what that role needs.
+      if (c.role === "ignore" || c.role === "place") return;
+      const row = el("div", { className: "imp-ans" }, el("span", { className: "imp-name", textContent: `${h[j]}, ${roleWords[c.role]}` }));
       if (c.role === "time") {
         const forms = r.columns[j].date_forms;
         if (forms.length > 1) { const f = sel(`Date form of ${h[j]}`, [["", "which comes first?"], ...forms.map((x) => [x, FORMS[x] || x])], t.form, (v) => { t.form = v; render(); }); f.id = "imp-form"; row.append(f); }
@@ -210,10 +231,18 @@ export function importPane(deps) {
           row.append(el("label", { className: "small" }, "rows that share a time become ", cb));
         }
         const pc = r.columns[j];
-        for (const [k, n] of pc.common_texts) {
+        // Texts in a value column: gaps unless named a flag, and counted in the source.
+        if (pc.texts) {
+          const og = el("input", { type: "checkbox", checked: c.otherGap }); og.id = `imp-other-${j}`;
+          og.addEventListener("change", () => { c.otherGap = og.checked; render(); });
+          row.append(el("label", { className: "small" }, og, ` Other texts are gaps (${pc.texts.toLocaleString("en")} text${pc.texts === 1 ? "" : "s"} in ${h[j]})`));
+        }
+        // While values are hidden no cell's text shows: the texts are named once values show (H).
+        if (deps.blind() && pc.texts && !c.otherGap) row.append(el("span", { className: "small", textContent: `Show values (H) to name each text in ${h[j]}, or keep other texts as gaps.` }));
+        for (const [k, n] of deps.blind() ? [] : pc.common_texts) {
           const x = (c.texts[k] ??= { as: "", meaning: "", value: "" });
           const line = el("div", { className: "imp-text" }, el("span", { className: "small", textContent: `${JSON.stringify(k)} ${n}×` }),
-            sel(`What ${k} in ${h[j]} is`, [["", "choose: a gap or a flag"], ["gap", "a gap"], ["flag", "a flag"]], x.as, (v) => { x.as = v; render(); }));
+            sel(`What ${k} in ${h[j]} is`, [["", c.otherGap ? "a gap, as other texts" : "choose: a gap or a flag"], ["gap", "a gap"], ["flag", "a flag"]], x.as, (v) => { x.as = v; render(); }));
           if (x.as === "flag") line.append(box(`Meaning of ${k}`, x.meaning, (v) => (x.meaning = v), { placeholder: "meaning (trace)" }), box(`Value ${k} stands for`, x.value, (v) => (x.value = v), { placeholder: "value, or none" }));
           row.append(line);
         }
@@ -239,6 +268,8 @@ export function importPane(deps) {
   }
 
   function render() {
+    // A control that redraws the pane (a checkbox, a menu) keeps the focus: found again by its id.
+    const fid = D.contains(document.activeElement) ? document.activeElement.id : "";
     const body = D.querySelector("#imp-body"), tabs = D.querySelector("#imp-tabs");
     tabs.replaceChildren(...T.map((t, k) => {
       const b = el("button", { type: "button", textContent: t.name, "aria-pressed": String(k === cur) }); b.addEventListener("click", () => { cur = k; render(); });
@@ -253,6 +284,7 @@ export function importPane(deps) {
     if (t.readBlind !== deps.blind()) { readTable(t); t.readBlind = deps.blind(); }
     body.replaceChildren(left(t), right(t));
     D.querySelector("#imp-hear").disabled = false;
+    if (fid && !D.contains(document.activeElement)) D.querySelector(`#${CSS.escape(fid)}`)?.focus();
   }
 
   // ---- Hear: each value column, plain, the whole record pressed into 8 seconds.
@@ -299,7 +331,7 @@ export function importPane(deps) {
     }
     const files = [];
     for (const t of T) {
-      try { const a = answers(t); files.push({ name: `${t.id}.src.json`, text: JSON.stringify(deps.run("table.source", { text: t.text, answers: a }).source), answers: a }); }
+      try { const a = answers(t); files.push({ name: `${t.id}.src.json`, text: JSON.stringify(deps.run("table.source", { text: t.text, answers: a }).source), answers: a, table: { name: t.name, text: t.text } }); }
       catch (e) { if (T[cur] !== t) { cur = T.indexOf(t); render(); } msg(`${t.name}: ${e.message}`); return; }
     }
     if (await deps.open(files)) { D.close(); T = []; deps.imported(files); }

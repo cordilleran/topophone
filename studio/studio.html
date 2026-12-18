@@ -68,6 +68,7 @@
     <div id="lanes" class="lanes">
     <div id="ruler" class="ruler" aria-hidden="true"></div>
     <div class="chordrow"><span class="chordhead">Chords <button id="chordadd" type="button" title="S on the lane · Split the chord under the playhead" aria-label="Add a chord at the playhead">+</button></span><div id="chords" class="chords" role="listbox" tabindex="0" aria-label="Chord lane: Left and Right move, Enter opens, S splits at the playhead, Delete merges"></div></div>
+    <div class="chordrow scenerow" aria-hidden="true"><span class="chordhead">Scenes</span><div id="scenebands" class="scenebands"></div></div>
     <div id="tracks"></div>
     </div>
     <div id="loopset" class="loopset">
@@ -75,6 +76,7 @@
       <label>to <input id="loopb" type="range" min="0" max="0" value="0"> <output id="loopbout" class="mono" aria-live="off"></output></label>
       <button id="window" type="button" aria-pressed="false" title="Keep the loop's span as the take's own window, saved with it">Keep as window</button>
       <div id="loopcards" class="loopcards" role="group" aria-label="Loop cards"></div>
+      <div id="scenecards" class="loopcards scenecards" role="group" aria-label="Scenes: the mutes over a span"></div>
     </div>
     <div id="panetabs" role="tablist" aria-label="Bottom pane" class="docktabs panetabs">
       <button role="tab" id="pt-eda" aria-controls="eda" aria-selected="true" title="4 · The selected track's data">EDA</button>
@@ -97,7 +99,7 @@
     </div>
     <p id="dockname" class="dockname"></p>
     <div id="docktabs" role="tablist" aria-label="Styling section" class="docktabs">
-      <button role="tab" id="dt-transform" aria-controls="ds-transform" aria-selected="true" title="1 · Transform: what the layer's steps do to its field, and the take's pace, opening and ending">Transform</button>
+      <button role="tab" id="dt-transform" aria-controls="ds-transform" aria-selected="true" title="1 · Transform: what the layer's steps do to its field, and the take's pace, opening, ending and whole mix">Transform</button>
       <button role="tab" id="dt-sound" aria-controls="ds-sound" aria-selected="false" tabindex="-1" title="2 · Sound: the selected track's voice and channels">Sound</button>
       <button role="tab" id="dt-harmony" aria-controls="ds-harmony" aria-selected="false" tabindex="-1" title="3 · Harmony: the take's key, mode and drone bed">Harmony</button>
     </div>

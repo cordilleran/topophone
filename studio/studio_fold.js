@@ -17,7 +17,7 @@ const FAM = {
   play: ["voice", "held-note", "plays-as", "moves-with", "drone-pitch", "ch-degree", "drum-tuning", "key", "chords", "presets", "levels"],
   when: ["rhythm", "timing", "articulation", "fader-pace", "ends", "drum-decay", "drum-chance"],
   tone: ["ch-velocity", "ch-level", "ch-bright", "drum-accent", "percentiles"],
-  over: ["fader-fade", "fader-bright"],
+  over: ["fader-fade", "fader-bright", "fader-mix"],
   space: ["spacing", "pan"],
   scope: ["region"],
 };
@@ -26,7 +26,7 @@ const FAM_OF = Object.fromEntries(Object.entries(FAM).flatMap(([f, ks]) => ks.ma
 const COLS = {
   sound: [["play", "Voice and pitch"], ["when", "Time and rhythm"], ["tone", "Each note's tone"], ["over", "Over the take"], ["space", "Space"]],
   harmony: [["play", "Key and chords"]],
-  transform: [["play", "Shape and levels"], ["tone", "Which values sound"], ["when", "Pace and ends"]],
+  transform: [["play", "Shape and levels"], ["tone", "Which values sound"], ["when", "Pace and ends"], ["over", "The whole mix"]],
 };
 // Open at first, before any fold is touched: a working pair in Sound, the first card elsewhere.
 const FIRST = { sound: ["voice", "ch-degree", "region"], harmony: ["key"], transform: ["presets", "levels"] };

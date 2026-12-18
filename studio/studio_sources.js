@@ -5,12 +5,13 @@ import { reading } from "./progress.js";
 import { el, lineChart, MON } from "./studio_ui.js";
 import { $, blind, BLOCKS, cmd, S, say, toast } from "./studio_state.js";
 import { addLayer, edit, uniqueId } from "./studio_edits.js";
+import { recodeCard } from "./studio_recode.js";
 // ---- Sources tab ------------------------------------------------------------------------
 // A browser pane over the Sources file (sg-sources.gpkg, read here through its index): every
 // source the starter packs draw on, its provenance, variables and stations, and a way to weave
 // any of it into the open take as a new shaper, so a take is not limited to its pack's song.
 // The page names no source: all of it comes from the index.
-export const SRC = { sel: null, v: null, staged: new Set(), reads: new Map(), picked: {}, stat: {}, told: new Set(), usual: "record_day", month: 3, day: 1 };
+export const SRC = { sel: null, v: null, staged: new Set(), reads: new Map(), picked: {}, stat: {}, told: new Set(), usual: "record_day", month: 3, day: 1, recipe: null, win: null };
 export async function loadSources() {
   if (S.SRCX) return S.SRCX;
   try { S.SRCX = await (await get("data/sources_index.json")).json(); if (S.SRCX?.schema !== "sg-sources-index/1" || !Array.isArray(S.SRCX.sources)) throw new Error("not a sources index"); }
@@ -36,7 +37,8 @@ function ownSources() {
         const gaps = a.reduce((q, x) => q + (x == null || x === 0 || Number.isNaN(x)), 0);
         return { variable: k, units: "", long_name: m.attributes?.long_name || k, n_values: a.length - gaps, n_gaps: gaps, min: null, max: null, cats };
       }
-      return { variable: k, units: m.units || "", long_name: m.attributes?.long_name || k, n_values: fin.length, n_gaps: a.length - fin.length,
+      // Texts an import kept as gaps (texts_as_gaps), counted on the card.
+      return { variable: k, units: m.units || "", long_name: m.attributes?.long_name || k, n_values: fin.length, n_gaps: a.length - fin.length, kept: Number(m.attributes?.texts_as_gaps) || 0,
         min: fin.length ? fin.reduce((p, x) => Math.min(p, x), Infinity) : null, max: fin.length ? fin.reduce((p, x) => Math.max(p, x), -Infinity) : null };
     });
     const stations = sites.map((st, i) => {
@@ -120,7 +122,9 @@ export function renderSourcesTab() {
     el("div", { className: "meta" }, el("span", {}, el("b", { textContent: src.kind })), el("span", { textContent: `${src.first_date} to ${src.last_date}` }), el("span", { textContent: `${src.stations.length} stations` }), el("span", { textContent: src.licence }), el("span", { textContent: src.used_by.length ? `in packs: ${src.used_by.join(", ")}` : "in no pack" })),
     el("details", {}, el("summary", { textContent: "Provenance" }), el("p", { textContent: src.provider }), el("p", { textContent: src.citation }), el("p", { textContent: src.about })),
     v?.cats ? el("p", { className: "mute small", textContent: `${v.variable}: ${v.long_name} · categories, not amounts: ${v.cats.map((c) => `${c.label}${blind() ? "" : ` ${c.n.toLocaleString("en")}`}`).join(", ")}${blind() ? "" : `; no label ${v.n_gaps.toLocaleString("en")}`}` })
-      : v ? el("p", { className: "mute small", textContent: `${v.variable}: ${v.long_name}, ${v.units} · ${v.n_values.toLocaleString("en")} values, ${v.n_gaps.toLocaleString("en")} gaps${blind() ? "" : ` · ${fmt(v.min)} to ${fmt(v.max)}`}` }) : ""));
+      : v ? el("p", { className: "mute small", textContent: `${v.variable}: ${v.long_name}, ${v.units} · ${v.n_values.toLocaleString("en")} values, ${v.n_gaps.toLocaleString("en")} gaps${v.kept ? ` · ${v.long_name}: ${v.kept.toLocaleString("en")} cells, kept as gaps` : ""}${blind() ? "" : ` · ${fmt(v.min)} to ${fmt(v.max)}`}` }) : ""));
+  const rc = recodeCard(src); // an imported source of your own: About and recode
+  if (rc) $("srccard").append(rc);
   const tbl = el("table", { className: "stations" }, el("thead", {}, el("tr", {}, ...["Station", "Id", "Elevation", "From", "To", "Values"].map((h) => el("th", { textContent: h })))));
   const tb = el("tbody");
   for (const st of src.stations) tb.append(el("tr", {}, el("td", { textContent: st.name }), el("td", { className: "mono", textContent: st.id }), el("td", { className: "n", textContent: st.elevation_m == null ? "" : `${Math.round(st.elevation_m)} m` }), el("td", { className: "mono", textContent: st.first_date || "" }), el("td", { className: "mono", textContent: st.last_date || "" }), el("td", { className: "n", textContent: st.n_values.toLocaleString("en") })));
@@ -207,7 +211,9 @@ function renderWeave(src, v) {
   if (side) side.hidden = false;
   if (src.own) { $("srcweave").replaceChildren(el("div", { className: "weave" }, el("p", { className: "why", textContent: "This file is open in the take: add its other variables from the field list in the Studio tab." }))); return; }
   const box = el("div", { className: "weave" }), ck = clockOf();
-  const r = (src.weave || []).find((w) => recipeFits(w.when || {}, src));
+  // Recipes that fit and carry a name are a choice ("Read as"); the first that fits is the default.
+  const fits = (src.weave || []).filter((w) => recipeFits(w.when || {}, src)), named = fits.filter((w) => w.name);
+  const r = (named.length > 1 && named.find((w) => w.name === SRC.recipe)) || fits[0];
   const [a, b] = clockSpan(ck);
   const vars = { variable: v?.variable, units: v?.units, a, b };
   // Nothing to weave: the panel folds away and the reason goes to the status bar and the Log,
@@ -253,7 +259,9 @@ function renderWeave(src, v) {
     live = src.stations.filter((st) => st.first_date && (!b || st.first_date <= b) && (!a || st.last_date >= a) && st.variables.includes(v.variable));
     if (!live.length) { box.append(el("p", { className: "why", textContent: fill(r.none, vars) })); $("srcweave").replaceChildren(box); return; }
   }
-  box.append(el("p", { className: "why", textContent: fill(r.why, vars) }));
+  if (named.length > 1) box.append(el("div", { className: "stack" }, "Read as", chips("Read as", named.map((w) => [w.name, w.name]), r.name, (n) => { SRC.recipe = n; renderSourcesTab(); })));
+  const whyP = el("p", { className: "why" });
+  box.append(whyP);
   if (pick.stations) {
     SRC.picked[key] ||= new Set(live.map((st) => st.id));
     const g = el("div", { className: "picks", role: "group" }); g.setAttribute("aria-label", "Stations to read");
@@ -265,6 +273,10 @@ function renderWeave(src, v) {
   // A clock by period: each step's value is a statistic of the source's values in it.
   const stat = pick.stat ? (r.stats.some(([q]) => q === SRC.stat[key]) ? SRC.stat[key] : r.stat_default?.[v.variable] || r.stats[0][0]) : null;
   if (pick.stat) box.append(el("div", { className: "stack" }, "Each step's value", chips("Each step's value", r.stats, stat, (q) => { SRC.stat[key] = q; renderSourcesTab(); })));
+  // A window of days in each year: its centre, reach and the values it needs, all choices (no value from the data).
+  const w = pick.around ? windowChoice(r.around, box) : null;
+  if (w) Object.assign(vars, { mon: r.around.month_names[w.month - 1], day: w.day, give: w.give, span: 2 * w.give + 1, stat: r.stat_words?.[stat] || stat, least: w.n, rest: fill(w.n > 1 ? r.rest : r.rest_one, { least: w.n }) });
+  whyP.textContent = fill(w && !w.give ? r.why_day : r.why, vars);
   const add = el("button", { type: "button", className: "addbtn", textContent: fill(r.label, vars), disabled: !!pick.stations && !SRC.picked[key].size });
   add.addEventListener("click", async () => {
     try { await stageSource(src); } catch (e) { toast(`Not added: ${e.message}`, 8000); return; }
@@ -273,7 +285,8 @@ function renderWeave(src, v) {
     if (r.span_keys) [value[r.span_keys[0]], value[r.span_keys[1]]] = [a, b];
     const by = (value.bucket || ck.bucket)?.by;
     if (pick.variable) value[pick.variable] = v.variable;
-    if (pick.fields) value[pick.fields] = [{ id: v.variable, variable: v.variable, stat, ...(stat === "sum" ? { min_count: r.min_count[by] ?? 1 } : {}) }];
+    if (pick.fields) value[pick.fields] = [{ id: v.variable, variable: v.variable, stat, ...(w ? { min_count: w.n } : stat === "sum" ? { min_count: r.min_count[by] ?? 1 } : {}) }];
+    if (w) value.bucket = { ...value.bucket, around: { month: w.month, day: w.day, days: w.give } };
     if (pick.stations) value[pick.stations] = live.filter((st) => SRC.picked[key].has(st.id)).map((st) => st.id);
     if (pick.usual) value[pick.usual] = usual;
     if (r.align_from_clock) value.align = Object.fromEntries(Object.entries(r.align_from_clock).map(([k, x]) => [k, typeof x === "string" ? ck[x] ?? 10 : x]));
@@ -281,6 +294,22 @@ function renderWeave(src, v) {
   });
   box.append(add);
   $("srcweave").replaceChildren(box);
+}
+
+// The window's chips (Month, Day, Give or take, At least), kept across sources; returns the
+// choice and the least count it needs: any value 1, half the days, or every day of the window.
+function windowChoice(o, box) {
+  const w = (SRC.win ||= { month: o.month, day: o.day, give: o.give_default, least: o.least_default });
+  if (!o.months.includes(w.month)) w.month = o.month;
+  if (!o.days.includes(w.day)) w.day = o.days[0];
+  if (!o.give.includes(w.give)) w.give = o.give_default;
+  const set = (k) => (x) => { w[k] = x; renderSourcesTab(); };
+  box.append(el("div", { className: "stack" }, "Month", chips("Month", o.months.map((m) => [m, MON[m - 1], o.month_names[m - 1]]), w.month, set("month"))),
+             el("div", { className: "stack" }, "Day", chips("Day", o.days.map((d) => [d, String(d)]), w.day, set("day"))),
+             el("div", { className: "stack" }, "Give or take", chips("Give or take", o.give.map((g) => [g, `${g} days`, `${g} days each side`]), w.give, set("give"))),
+             el("div", { className: "stack" }, "At least", chips("At least", o.least, w.least, set("least"))));
+  const span = 2 * w.give + 1;
+  return { ...w, n: w.least === "every" ? span : w.least === "half" ? Math.ceil(span / 2) : 1 };
 }
 
 // ---- Composer tab -----------------------------------------------------------------------
