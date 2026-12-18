@@ -127,6 +127,11 @@ pub struct Take {
     /// and may queue the next; a take plays the same with or without them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub loops: Vec<Loop>,
+    /// Scenes (0.4.5): spans by step label, at most 16, none overlapping. Inside a scene's span
+    /// its `mute` list replaces every track's `strip.mute`; outside every span the strips hold.
+    /// One score: the WAV and the roll play the arrangement. Data only leaves them out.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub scenes: Vec<Scene>,
     /// A made span before the data (sg-take/4): the first chord held, with no pulse and no
     /// bass, for `seconds`; the data starts that much later. Data only leaves it out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -136,6 +141,45 @@ pub struct Take {
     /// leaves it out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ending: Option<Span>,
+    /// The whole mix (0.4.5): a low-pass on everything heard, drums and reverb too, its corner
+    /// over the take. Absent: the mix is open, and the take scores to the bytes it had.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mix: Option<Mix>,
+}
+
+/// The whole mix: a filter that follows a step field or is drawn, 0 (dark) to 1 (open), and its
+/// peak at the corner, 0 (none, left out) to 1. A gap in a bound field holds the filter where it
+/// was; it never darkens or opens the mix.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Mix {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub filter: Option<Fader>,
+    #[serde(default, skip_serializing_if = "is_zero_f64")]
+    pub resonance: f64,
+    /// The space (0.4.5 P1): how much of the reverb is heard, 0 (little) to 1 (the most), from a
+    /// fader (bound or drawn) or from how busy the take is (the fader's `density`, the one fader
+    /// that may take it). Absent: the reverb as the render spec sets it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub space: Option<Fader>,
+}
+
+/// Space from how busy the take is: the notes and hits that start in each played step over every
+/// sounding track, as a share of the busiest step's; `flip` gives a quiet step more room; a mean
+/// over `smooth_steps` each side (0 to 16); then placed in `range` (within 0 to 1).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Density {
+    #[serde(default)]
+    pub flip: bool,
+    #[serde(default = "unit_range")]
+    pub range: [f64; 2],
+    #[serde(default)]
+    pub smooth_steps: u8,
+}
+
+fn unit_range() -> [f64; 2] {
+    [0.0, 1.0]
 }
 
 /// An opening or an ending: how long it holds, and its chord as semitones above the harmony's
@@ -149,16 +193,24 @@ pub struct Span {
     pub chord: Option<Vec<u8>>,
 }
 
-/// A loop card: a span of steps by label, `from` to `to` inclusive.
+/// A loop card or a scene: a span of steps by label, `from` to `to` inclusive. A scene (0.4.5)
+/// also names the tracks muted inside it, by id, in place of each strip's own mute; a loop card
+/// mutes nothing. One type, not two, so the page's engine stays small.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Loop {
     pub id: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub name: String,
+    /// A scene's muted tracks (left out when none); refused on a loop card.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub mute: Vec<String>,
     pub from: String,
     pub to: String,
 }
+
+/// A scene: a loop card's span with the tracks muted inside it.
+pub type Scene = Loop;
 
 /// A source a take was saved on.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -429,6 +481,20 @@ pub struct Bucket {
     pub by: BucketBy,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub year_start_month: Option<u8>,
+    /// A year's statistic over a window of days: only values within `days` of this month and
+    /// day, in each year, enter it. Left out: the whole year.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub around: Option<Around>,
+}
+
+/// A window of days in each year: the centre (month and day) and the reach each side, so the
+/// window is `2 * days + 1` days long. 29 February is never a centre.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Around {
+    pub month: u8,
+    pub day: u8,
+    pub days: u16,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -544,6 +610,30 @@ pub struct Harmony {
     /// together with `changes` (the data's own progression).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub progression: Vec<Chord>,
+    /// How the chords move (0.4.5): by root (every data pitch jumps with the chord, the
+    /// default, left out), or the short way (each block's root in the octave nearest the last).
+    #[serde(default, skip_serializing_if = "Lead::is_root")]
+    pub lead: Lead,
+}
+
+/// How a chord block's data pitches are placed (0.4.5, Ruling D179). `Root`: on the block's
+/// root, so every pitch moves with the chord. `Nearest`: the block's true root an octave down, up
+/// or not at all, whichever lies nearest the last block's placed root; degree 0 stays the root, so
+/// the chord is heard. Each placed root stays within an octave of its true root, so a change moves
+/// at most six semitones while the last placed root lies within 18 semitones of the new true root,
+/// and more after a long climb or fall, or where a placing would leave MIDI 0 to 127.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Lead {
+    #[default]
+    Root,
+    Nearest,
+}
+
+impl Lead {
+    pub fn is_root(&self) -> bool {
+        *self == Lead::Root
+    }
 }
 
 /// One block of a progression: its root as semitones from the take's root, and its scale (the
@@ -1262,6 +1352,10 @@ pub struct Fader {
     pub gate: Option<Gate>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub drawn: Option<Drawn>,
+    /// From how busy the take is, in place of `bind` or `drawn` (0.4.5): the whole mix's space
+    /// only. A field of the fader, not a type of its own, so the page's engine stays small.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub density: Option<Density>,
 }
 
 /// A gate on a bound fader, on the field's place in the binding's domain (0 to 1, after `flip`),
@@ -1299,6 +1393,12 @@ pub enum Ease {
 /// A fader's values must stay in `lo..=hi`; exactly one of `bind` and `drawn`; a gate only on a
 /// binding.
 pub fn check_fader(path: &str, f: &Fader, lo: f64, hi: f64) -> Result<(), Error> {
+    if f.density.is_some() {
+        return Err(bad(
+            format!("{path}.density"),
+            "only the whole mix's space follows how busy the take is",
+        ));
+    }
     match (&f.bind, &f.drawn) {
         (Some(b), None) => check_num(path, &Num::Bind(b.clone()), lo, hi)?,
         (None, Some(d)) => {
@@ -2063,6 +2163,44 @@ fn is_date(s: &str) -> bool {
                 && d <= u16::from(crate::cftime::days_in_month(crate::cftime::Calendar::Standard, i64::from(y), m as u8)))
 }
 
+/// A window lies inside one year: from the year's start month (1 when unsaid) to the day before
+/// it a year on, checked for every leap pattern around the centre.
+fn check_around(p: &str, b: &Bucket, a: &Around) -> Result<(), Error> {
+    use crate::cftime::{Calendar, civil, days_between};
+    if b.by != BucketBy::Year {
+        return Err(bad(p, "a window of days belongs to a bucket of years"));
+    }
+    let cal = Calendar::Standard;
+    if a.month == 2 && a.day == 29 {
+        return Err(bad(p, "29 February is not in every year: pick another day"));
+    }
+    if civil(cal, 2001, a.month, a.day).is_err() {
+        return Err(bad(p, "a month (1 to 12) and a day of that month"));
+    }
+    if a.days > 183 {
+        return Err(bad(format!("{p}.days"), "0 to 183 days each side"));
+    }
+    let m0 = b.year_start_month.unwrap_or(1);
+    for y in 2000..2004 {
+        let start_y = if a.month >= m0 { y } else { y - 1 };
+        let (Ok(c), Ok(s), Ok(e)) = (
+            civil(cal, y, a.month, a.day),
+            civil(cal, start_y, m0, 1),
+            civil(cal, start_y + 1, m0, 1),
+        ) else {
+            return Err(bad(p, "a month (1 to 12) and a day of that month"));
+        };
+        let d = i64::from(a.days);
+        if d > days_between(cal, c, s) || d >= days_between(cal, e, c) {
+            return Err(bad(
+                p,
+                "the window crosses the start of the year: move the year's start month",
+            ));
+        }
+    }
+    Ok(())
+}
+
 fn check_bucket(p: &str, x: &TimeShaper) -> Result<(), Error> {
     let Some(b) = &x.bucket else {
         if let Some(j) = x
@@ -2090,6 +2228,9 @@ fn check_bucket(p: &str, x: &TimeShaper) -> Result<(), Error> {
             format!("{p}.bucket.year_start_month"),
             "must be 1 to 12, and belongs to a bucket of years",
         ));
+    }
+    if let Some(a) = &b.around {
+        check_around(&format!("{p}.bucket.around"), b, a)?;
     }
     for (j, f) in x.fields.iter().enumerate() {
         let q = format!("{p}.fields[{j}]");
@@ -2405,6 +2546,35 @@ impl Take {
             if l.name.chars().count() > 40 || l.name.chars().any(char::is_control) {
                 return Err(bad(format!("take.loops[{i}].name"), "1 to 40 letters"));
             }
+            if !l.mute.is_empty() {
+                return Err(bad(
+                    format!("take.loops[{i}].mute"),
+                    "a loop card mutes nothing: save the mutes as a scene",
+                ));
+            }
+        }
+        if self.scenes.len() > 16 {
+            return Err(bad("take.scenes", "at most 16 scenes"));
+        }
+        check_ids("take.scenes", self.scenes.iter().map(|c| &c.id))?;
+        for (i, c) in self.scenes.iter().enumerate() {
+            if c.name.chars().count() > 40 || c.name.chars().any(char::is_control) {
+                return Err(bad(format!("take.scenes[{i}].name"), "1 to 40 letters"));
+            }
+            for (j, m) in c.mute.iter().enumerate() {
+                if !self.tracks.iter().any(|t| &t.id == m) {
+                    return Err(bad(
+                        format!("take.scenes[{i}].mute[{j}]"),
+                        format!("no track has the id {m}"),
+                    ));
+                }
+                if c.mute[..j].contains(m) {
+                    return Err(bad(
+                        format!("take.scenes[{i}].mute[{j}]"),
+                        format!("{m} is named twice"),
+                    ));
+                }
+            }
         }
         for (path, s) in [
             ("take.opening", &self.opening),
@@ -2419,6 +2589,42 @@ impl Take {
                     format!("{path}.chord"),
                     "1 to 6 notes, each 0 to 36 semitones above the root (an opening or ending has no bass)",
                 ));
+            }
+        }
+        if let Some(m) = &self.mix {
+            if m.filter.is_none() && m.space.is_none() {
+                return Err(bad("take.mix", "a mix holds a filter, a space or both"));
+            }
+            if let Some(f) = &m.filter {
+                check_fader("take.mix.filter", f, 0.0, 1.0)?;
+            }
+            check_range("take.mix.resonance", m.resonance, 0.0, 1.0)?;
+            if let Some(x) = &m.space {
+                match &x.density {
+                    None => check_fader("take.mix.space", x, 0.0, 1.0)?,
+                    Some(_) if x.bind.is_some() || x.gate.is_some() || x.drawn.is_some() => {
+                        return Err(bad(
+                            "take.mix.space",
+                            "a space follows the take's density or is a fader, not both",
+                        ));
+                    }
+                    Some(d) => {
+                        for (i, x) in d.range.iter().enumerate() {
+                            check_range(
+                                &format!("take.mix.space.density.range[{i}]"),
+                                *x,
+                                0.0,
+                                1.0,
+                            )?;
+                        }
+                        if d.smooth_steps > 16 {
+                            return Err(bad(
+                                "take.mix.space.density.smooth_steps",
+                                "a mean over 0 to 16 steps each side",
+                            ));
+                        }
+                    }
+                }
             }
         }
         check_derive("take.derive", &self.derive, &names)?;

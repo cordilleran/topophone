@@ -113,6 +113,7 @@ pub fn to_v3(v2: &V2, sources: BTreeMap<String, String>) -> Score {
         piece,
         tracks: vec![],
         bar_voices: None,
+        mix: None,
         hits: vec![],
     }
 }

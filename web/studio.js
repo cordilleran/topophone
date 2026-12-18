@@ -26,13 +26,14 @@ import { showPane } from "./studio_pane.js";
 import { splitTrackAt } from "./studio_harmony.js";
 import "./studio_transform.js";
 import "./studio_sound.js";
-import { applyLoop, barWords, directionOf, edgeStep, makingOf, queueSpan, renderHud, renderTracks, setBefore, setPlain, madeParts, madeWords, setWindow, snapEnd, snapStart, unitsOf } from "./studio_tracks.js";
+import { applyLoop, barWords, directionOf, edgeStep, makingOf, queueSpan, renderHud, renderTracks, sceneAt, setBefore, setPlain, madeParts, madeWords, setWindow, snapEnd, snapStart, unitsOf } from "./studio_tracks.js";
 import { mapLayers, moveMapLayer, renderMapPanel, setupMap } from "./studio_map.js";
 import { loadSources, renderComposer, renderSourcesTab, SRC } from "./studio_sources.js";
 import { checkPlan, ensureAudio, GUIDE, holdTake, openDraft, openEntry, seek, takePlans, togglePlay, wake } from "./studio_playback.js";
 import { deletePack, keepAllowed, NOT_KEPT, OWNS, packTakes, SAVE_ACTION, savePack } from "./studio_keep.js";
 import { LEVEL, levelKey, measureLevel, PEAK } from "./studio_level.js";
 import { foldState, initFolds } from "./studio_fold.js";
+import { recode } from "./studio_recode.js";
 // ---- Wiring ------------------------------------------------------------------------------
 function showTab(name) {
   for (const n of TABS) {
@@ -117,7 +118,7 @@ async function openOwnFiles(fs, how = {}) {
     // neither, and is refused before it is read.
     const size = (f) => f.size ?? f.text.length, huge = fs.find((f) => size(f) > max * MAX_FILES);
     if (huge) throw new Error(`${huge.name} is ${mb(size(huge))}; a source file is at most ${mb(max)}, and a pack holds at most ${MAX_FILES} of them`);
-    const texts = await Promise.all(fs.map(async (f) => ({ name: f.name, text: typeof f.text === "string" ? f.text : await f.text(), answers: f.answers })));
+    const texts = await Promise.all(fs.map(async (f) => ({ name: f.name, text: typeof f.text === "string" ? f.text : await f.text(), answers: f.answers, table: f.table })));
     // A pack is known by its parsed schema, wherever the key falls in the file (it was looked for
     // in the first 400 characters only). A file that is not JSON is refused by ownEntry, in words.
     const parsed = texts.map((f) => { try { return JSON.parse(f.text); } catch (_) { return null; } });
@@ -130,6 +131,10 @@ async function openOwnFiles(fs, how = {}) {
     if (big) throw new Error(pack ? `${texts[packAt].name}: source ${files.indexOf(big) + 1} (${big.name}) is ${mb(size(big))}; a source file is at most ${mb(max)}` : `${big.name} is ${mb(size(big))}; a source file is at most ${mb(max)}`);
     const entry = ownEntry(files);
     entry.imports = pack ? pack.imports : texts.map((f) => f.answers).filter(Boolean);
+    // The table each import answered, by its source's id (0.4.5 R2), so the pack keeps it.
+    entry.tables = pack ? pack.tables : texts.flatMap((f, k) => (f.table ? [{ id: entry.reads[k].descriptor.id, name: String(f.table.name).slice(0, 120), text: f.table.text }] : []));
+    const bigT = entry.tables.find((t) => t.text.length > max);
+    if (bigT) throw new Error(`${bigT.name} is ${mb(bigT.text.length)}; a table is at most ${mb(max)}`);
     if (pack) {
       entry.title = pack.title;
       entry.saved = pack.takes;
@@ -466,6 +471,8 @@ window.__studio = {
   sourcesTab: () => { showTab("sources"); return { file: $("srcfile").textContent, tree: [...document.querySelectorAll("#srctree [role=treeitem]")].map((b) => b.textContent), card: $("srccard").textContent, weave: $("srcweave").textContent, stations: $("srcstations").textContent }; },
   links: () => sourceLinks(),
   draftKeys: () => Object.keys(localStorage).filter((k) => k.startsWith("sg.studio.draft.")),
+  sceneAt: (i) => sceneAt(i)?.name ?? null,
+  recode: (id, edits) => recode(id, edits),
   srcSelect: (id, v) => { SRC.sel = id; SRC.v = v ?? null; renderSourcesTab(); },
   srcPick: (k, val) => { SRC[k] = val; renderSourcesTab(); },
   weave: () => [...document.querySelectorAll("#srcweave button")].map((b) => b.textContent),

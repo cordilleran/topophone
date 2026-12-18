@@ -1,11 +1,12 @@
-// The studio: a fader card (sg-take/4 `Fader`), shared by a track's fade (strip.fade) and the
-// take's pace (clock.pace). A fader is Off, follows a field through the mapping card (with a gate
+// The studio: a fader card (sg-take/4 `Fader`), shared by a track's fade (strip.fade), the
+// take's pace (clock.pace) and the whole-mix filter (mix.filter, 0.4.5). A fader is Off, follows a field through the mapping card (with a gate
 // for a fade: it opens above one level of its field and shuts below a lower one, ramping in), or
 // is drawn as points, eased between. Drawn parts are made, and Data only leaves them out.
 import { el, picker, sv } from "./studio_ui.js";
 import { barAt, blind, layerById, layerColor, nowT, S, toast, view, waits } from "./studio_state.js";
 import { edit } from "./studio_edits.js";
 import { domainFor } from "./studio_sound.js";
+import { cornerWords } from "./mix.js";
 // A fader's domain is the field's middle 90% (5th to 95th percentile), not its extremes: the engine
 // clamps beyond it, so one cold snap or flood does not squeeze the season into the middle of the
 // fade (a fade over the full range was heard as faint).
@@ -38,6 +39,29 @@ export const PACE = {
   hint: "How long each step lasts, as a share of the calendar's step: 2 is twice as long (slower). The pace is held through a measure.",
   words: (x) => (Math.abs(x - 1) < 1e-9 ? "the calendar's pace" : x > 1 ? `${+x.toFixed(2)} times as long a step (slower)` : `${+x.toFixed(2)} of a step (faster)`),
 };
+// The whole-mix filter: a low-pass on everything heard, 0 dark to 1 open. Its corner in hertz is
+// the player's law (mix.js); a range read from a field is said as a share, so only a drawn line
+// shows hertz. The take holds it as `mix`, which goes with it when the filter is off.
+export const MIX = {
+  key: "mix", title: "Filter", lo: 0, hi: 1, step: 0.01, rest: 1, gate: false, range: [0.2, 1], made: true,
+  hint: "A low-pass on everything you hear, drums and reverb too. Lower is darker.",
+  words: cornerWords, rangeWords: (x) => (x >= 0.999 ? "open" : `${Math.round(x * 100)}% open`),
+  ops: (v) => mixOps("filter", v),
+};
+// The space (0.4.5 P1): how much of the reverb is heard, 0 the least to 1 the most; drawn, from a
+// field, or from how busy the take is (its own notes and hits, counted by the engine).
+const roomWords = (x) => (x <= 0.005 ? "the least room" : x >= 0.995 ? "the most room" : `${Math.round(x * 100)}% of the most room`);
+export const SPACE = {
+  key: "space", title: "Space", lo: 0, hi: 1, step: 0.01, rest: 0.5, gate: false, range: [0.2, 1], made: true, density: true,
+  hint: "More room when little is playing.", words: roomWords,
+  ops: (v) => mixOps("space", v),
+};
+// One part of the take's mix written; the mix goes when neither the filter nor the space is left.
+function mixOps(k, v) {
+  const m = S.DOC.mix, other = k === "filter" ? "space" : "filter";
+  if (v == null) return !m?.[k] ? [] : [{ op: "remove", path: m[other] ? `/mix/${k}` : "/mix" }];
+  return [{ op: m ? "replace" : "add", path: "/mix", value: { ...(m || {}), [k]: v } }];
+}
 const EASES = [["linear", "Straight", "Straight lines between the points"], ["smooth", "Smooth", "Curves that ease in and out of each point"], ["step", "Steps", "Each point holds until the next"]];
 
 // The fields a fader can follow: one value a step (a summary, or a field of one site).
@@ -52,16 +76,18 @@ function stepFields() {
 export function faderCard(on, path, cur, who) {
   const card = el("div", { className: "card fader", "data-fold": `fader-${on.key}` }, el("h3", { textContent: on.title }), el("p", { className: "hint", textContent: on.hint }));
   const lc = on.title.toLowerCase(), labels = (S.SCORE?.bars || []).map((b) => b.label);
-  const set = (v, words) => edit([v == null ? (cur ? { op: "remove", path } : null) : { op: cur ? "replace" : "add", path, value: v }].filter(Boolean), `${who}: ${words}`);
-  const hidden = blind(), fields = hidden ? [] : stepFields(), mode = cur?.drawn ? "drawn" : cur?.bind ? "bind" : "";
-  const opts = [{ value: "", label: "Off", hint: on === PACE ? "Every step at the calendar's pace" : on === BRIGHT ? "The track's fixed tone" : "No fade: the trim alone" },
+  const set = (v, words) => edit(on.ops ? on.ops(v) : [v == null ? (cur ? { op: "remove", path } : null) : { op: cur ? "replace" : "add", path, value: v }].filter(Boolean), `${who}: ${words}`);
+  const hidden = blind(), fields = hidden ? [] : stepFields(), mode = cur?.drawn ? "drawn" : cur?.bind ? "bind" : cur?.density ? "density" : "";
+  const opts = [{ value: "", label: "Off", hint: on === PACE ? "Every step at the calendar's pace" : on === BRIGHT ? "The track's fixed tone" : on === MIX ? "The mix open: no filter" : on === SPACE ? "The reverb as the render spec sets it" : "No fade: the trim alone" },
     { value: "drawn", label: "Drawn", hint: "Points you place, eased between: made, not data" },
+    ...(on.density ? [{ value: "density", label: "Follows how busy the take is", hint: "More room when little is playing: the take's own notes and hits, counted at each step" }] : []),
     ...fields.map((f) => { const l = layerById(f); return { value: f, label: l?.name || f, color: l ? layerColor(l) : null, hint: `Follows ${l?.name || f}` }; })];
   const at = mode === "bind" ? cur.bind.field : mode;
   if (mode === "bind" && !opts.some((o) => o.value === at)) opts.push({ value: at, label: at, hint: `Follows ${at}` });
   card.append(picker(`${who} ${lc} from`, opts, at, (v) => {
     if (!v) return set(null, `${lc} off`);
-    if (v === "drawn") return set({ drawn: { points: [[labels[0], on.rest], [labels.at(-1), on.rest]], ease: "linear" } }, `${lc} drawn`);
+    if (v === "density") return set({ density: { flip: true, range: on.range, smooth_steps: 4 } }, `${lc} follows how busy the take is, more when quiet`);
+    if (v === "drawn") return set({ drawn: { points: [[labels[0], on.rest], [labels.at(-1), on.rest]], ease: "linear" } }, `${lc} drawn${on.made ? ", made" : ""}`);
     const range = mode === "bind" ? cur.bind.range.map((x) => Math.min(on.hi, Math.max(on.lo, x))) : on.range;
     set({ bind: { field: v, domain: faderDomain(v), range } }, `${lc} follows ${layerById(v)?.name || v}`);
   }, { kind: "chips" }));
@@ -75,9 +101,9 @@ export function faderCard(on, path, cur, who) {
     return el("label", { className: "rng" }, el("span", { textContent: label }), o, r);
   };
   if (mode === "bind") {
-    const b = cur.bind, [lo, hi] = b.range, put = (nb, words) => set({ ...cur, bind: nb }, words);
-    card.append(slider("Lowest", lo, on.lo, on.hi, on.step, on.words, (x) => put({ ...b, range: [x, hi] }, `${lc} from ${on.words(x)}`)),
-      slider("Highest", hi, on.lo, on.hi, on.step, on.words, (x) => put({ ...b, range: [lo, x] }, `${lc} to ${on.words(x)}`)),
+    const b = cur.bind, [lo, hi] = b.range, put = (nb, words) => set({ ...cur, bind: nb }, words), w = on.rangeWords || on.words;
+    card.append(slider("Lowest", lo, on.lo, on.hi, on.step, w, (x) => put({ ...b, range: [x, hi] }, `${lc} from ${w(x)}`)),
+      slider("Highest", hi, on.lo, on.hi, on.step, w, (x) => put({ ...b, range: [lo, x] }, `${lc} to ${w(x)}`)),
       picker(`${who} ${lc} direction`, [{ value: false, label: "Rising", hint: "High values give the highest" }, { value: true, label: "Falling", hint: "High values give the lowest" }], !!b.flip,
         (fl) => put({ ...b, flip: fl }, `${lc} ${fl ? "falling" : "rising"}`), { kind: "seg" }));
     if (on.gate !== false) {
@@ -90,6 +116,14 @@ export function faderCard(on, path, cur, who) {
           slider("Ramp in", g.ramp_seconds ?? 0, 0, 10, 0.5, (x) => `${x} s`, (x) => set({ ...cur, gate: { ...g, ramp_seconds: x } }, `${lc} ramps in over ${x} s`)));
       }
     }
+  } else if (mode === "density") {
+    const d = cur.density, [lo, hi] = d.range ?? [0, 1], put = (nd, words) => set({ density: { ...d, ...nd } }, words);
+    card.append(slider("Lowest", lo, on.lo, on.hi, on.step, on.words, (x) => put({ range: [x, hi] }, `${lc} from ${on.words(x)}`)),
+      slider("Highest", hi, on.lo, on.hi, on.step, on.words, (x) => put({ range: [lo, x] }, `${lc} to ${on.words(x)}`)),
+      picker(`${who} ${lc} direction`, [{ value: true, label: "More when quiet", hint: "Few notes and hits give the most room" }, { value: false, label: "More when busy", hint: "Many notes and hits give the most room" }], !!d.flip,
+        (fl) => put({ flip: fl }, `${lc} ${fl ? "more when quiet" : "more when busy"}`), { kind: "seg" }),
+      picker(`${who} ${lc} smoothing`, [0, 2, 4, 8].map((n) => ({ value: n, label: n ? `${n} steps` : "None", hint: n ? `A mean over ${n} steps each side` : "Each step's own count" })), d.smooth_steps ?? 0,
+        (n) => put({ smooth_steps: n }, `${lc} smoothed over ${n} steps each side`), { kind: "seg" }), lineSignals(on, `follows how busy the take is, more when ${d.flip ? "quiet" : "busy"}`));
   } else if (mode === "drawn") {
     card.append(...pointList(on, cur, labels, who, set));
     if (on === FADE) {
@@ -100,6 +134,7 @@ export function faderCard(on, path, cur, who) {
     }
   }
   if (on === PACE) card.append(...paceSignals(cur));
+  if ((on === MIX || on === SPACE) && mode === "bind") card.append(lineSignals(on, "follows a field"));
   return card;
 }
 
@@ -178,6 +213,16 @@ export function paceSignals(cur) {
   if (secs.length > 40) ul.append(el("li", { textContent: `and ${secs.length - 40} more changes` }));
   out.push(ul);
   return out;
+}
+
+// A filter or space that follows a field or the take's density: how often it changes, and that
+// it holds at a gap. Where it changes would show the data's shape, so with values hidden only the
+// count is said, as the pace: no step and no share.
+function lineSignals(on, how) {
+  const n = Math.max(0, (S.SCORE?.mix?.[on.key === "mix" ? "filter" : on.key]?.length || 1) - 1), lc = on.title.toLowerCase();
+  const more = how === "follows a field" ? " It holds where the field has no value." : "";
+  const times = `${n} time${n === 1 ? "" : "s"}`;
+  return el("p", { className: "mute small", textContent: blind() ? `The ${lc} ${how} and changes ${times}; where is hidden while values are hidden.` : `The ${lc} ${how} and changes ${times}.${more}` });
 }
 
 // Draw mode: a click on the track's lane puts a fade point at that step, its height the

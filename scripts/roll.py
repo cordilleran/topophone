@@ -90,6 +90,11 @@ IMQ = 'import { pick, schedule } from "./loop_queue.js";'
 if eng.count(IMQ) != 1:
     sys.exit("engine_b.js: expected one import of the loop queue")
 eng = eng.replace(IMQ, (WEB / "loop_queue.js").read_text(encoding="utf-8"))
+# The whole-mix stage (web/mix.js) goes in where engine_b.js imports it.
+IMM = 'import { ceiling, dropShort, lineAt, lineGlide, lineTo, mixLine, mixStage, mixWhole, openMix, resonanceQ, spaceFrom, spaceGlide, spaceLine, spaceTo, stageRest } from "./mix.js";'
+if eng.count(IMM) != 1:
+    sys.exit("engine_b.js: expected one import of the mix stage")
+eng = eng.replace(IMM, (WEB / "mix.js").read_text(encoding="utf-8"))
 start = eng.index("export async function loadAssets")
 end = eng.index("// Re-decodes into another context")
 eng = eng[:start] + """async function loadAssets(ctx) {

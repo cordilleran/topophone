@@ -6,6 +6,9 @@ use serde_json::{Value, json};
 use sg_core::source::{SourceDescriptor, VariableDesc};
 use std::collections::BTreeMap;
 
+/// The words for a direction the source does not give.
+pub const NOT_SAID: &str = "not said which way is up";
+
 const DEPTH: usize = 8;
 
 pub struct Describe<'a> {
@@ -126,6 +129,7 @@ impl Describe<'_> {
         self.var(sh, &variable).map(|v| &v.attributes)
     }
 
+    /// A field whose source does not say what a larger number means: nothing is flipped for it.
     pub fn direction(&self, field: &str, depth: usize) -> String {
         if field.is_empty() || depth > DEPTH {
             return String::new();
@@ -144,14 +148,22 @@ impl Describe<'_> {
         if str_of(f, "id") != field.split_once('.').map_or("", |x| x.1) {
             return String::new();
         }
-        match self
-            .var(sh, &variable)
-            .and_then(|v| v.attributes.get("direction"))
-            .map(String::as_str)
-        {
+        let Some(v) = self.var(sh, &variable) else {
+            return String::new();
+        };
+        let a = &v.attributes;
+        match a.get("direction").map(String::as_str) {
             Some("down") => "a larger number is less".into(),
             Some("bearing") => "a compass bearing: 359 and 1 are neighbours".into(),
-            _ => String::new(),
+            Some(_) => String::new(),
+            // Never guessed: a source that does not say is said not to. Labels (a flag
+            // variable) and a count of rows have no way up to say.
+            None if a.contains_key("flag_values")
+                || a.get("statistic").is_some_and(|s| s == "count") =>
+            {
+                String::new()
+            }
+            None => NOT_SAID.into(),
         }
     }
 
@@ -277,5 +289,35 @@ mod tests {
             "made: pca; sign: wetter is up"
         );
         assert_eq!(d.all("nope", true)["units"], "");
+        // A variable with no direction is said not to say; labels and counts have none to say.
+        let src: SourceDescriptor = serde_json::from_value(json!({
+            "id": "imp", "kind": "sg-source-json", "dims": {"time": 3},
+            "variables": {
+                "ice": {"dims": ["time"], "dtype": "f64", "units": "cm", "attributes": {}},
+                "up": {"dims": ["time"], "dtype": "f64", "attributes": {"direction": "up"}},
+                "n": {"dims": ["time"], "dtype": "f64", "attributes": {"statistic": "count"}},
+                "q": {"dims": ["time"], "dtype": "f64", "attributes": {"flag_values": "1 2", "flag_meanings": "a b"}}
+            }
+        }))
+        .unwrap();
+        let sources = BTreeMap::from([("imp".to_string(), src)]);
+        let take = json!({
+            "shapers": [{"id": "s", "source": "imp", "fields": [{"id": "ice", "variable": "ice"}, {"id": "up", "variable": "up"}, {"id": "n", "variable": "n"}, {"id": "q", "variable": "q"}]}],
+            "layers": [{"id": "li", "of": "s.ice", "steps": []}, {"id": "lc", "of": "s.ice", "steps": [{"op": "diff", "lag": 1}]}]
+        });
+        let d = Describe {
+            take: &take,
+            sources: &sources,
+        };
+        assert_eq!(
+            d.all("s.ice", true)["direction"],
+            "not said which way is up"
+        );
+        assert_eq!(d.all("li", false)["direction"], "not said which way is up");
+        assert_eq!(d.all("lc", true)["direction"], "");
+        assert_eq!(d.all("s.ice_n", true)["direction"], "");
+        for f in ["s.up", "s.n", "s.q"] {
+            assert_eq!(d.all(f, true)["direction"], "", "{f}");
+        }
     }
 }

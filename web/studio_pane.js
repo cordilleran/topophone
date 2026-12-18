@@ -4,7 +4,7 @@ import { $, barAt, layerById, medianRow, noteName, nowT, PANE_EL, PANES, pathOf,
 import { applyPreset, BED, BEDS, edit, setBed, setLayer } from "./studio_edits.js";
 import { renderAll } from "./studio_render.js";
 import { renderLevelBars } from "./studio_transform.js";
-import { faderCard, PACE, spanCard } from "./studio_fader.js";
+import { faderCard, MIX, PACE, SPACE, spanCard } from "./studio_fader.js";
 import { renderEda } from "./studio_tracks.js";
 import { ensureAudio, makePlayer } from "./studio_playback.js";
 // ---- The bottom pane: EDA, Drums, Drones (keys 4, 5, 6) ------------------------------
@@ -291,15 +291,21 @@ export function renderDock() {
   renderLevelBars();
   renderTakeShape();
 }
-// The take's pace (drawn, or following a field; the calendar's pace when Off) and its made opening
-// and ending, at the foot of Transform (they shape the whole take, so they sit with the
+// The take's pace (drawn, or following a field; the calendar's pace when Off), its made opening
+// and ending, and the whole mix (its filter), at the foot of Transform (they shape the whole take, so they sit with the
 // transforms, not with the key). Take-wide: shown with or without a layer. Each card replaces last
 // render's in place, so it keeps its place in the console's columns.
 function renderTakeShape() {
   const box = $("ds-transform");
   const pc = faderCard(PACE, "/clock/pace", S.DOC.clock.pace ?? null, "Take");
   pc.id = "takepace"; // the Guide's Pace step points here
-  for (const card of [pc, spanCard()]) {
+  // The whole mix: one card headed so, holding the filter's fader.
+  const mc = faderCard(MIX, "/mix/filter", S.DOC.mix?.filter ?? null, "Whole mix");
+  mc.id = "takemix"; mc.querySelector("h3").replaceWith(el("h3", { textContent: "Whole mix" }), el("h4", { textContent: MIX.title }));
+  // The space beside it, inside the same card: its own heading, no fold of its own.
+  const spc = faderCard(SPACE, "/mix/space", S.DOC.mix?.space ?? null, "Whole mix");
+  spc.querySelector("h3").replaceWith(el("h4", { textContent: SPACE.title })); spc.removeAttribute("data-fold"); spc.className = "fader"; mc.append(spc);
+  for (const card of [pc, spanCard(), mc]) {
     const old = box.querySelector(`[data-fold="${card.dataset.fold}"]`);
     if (!old) { box.append(card); continue; }
     if (old.dataset.at != null) card.dataset.at = old.dataset.at;

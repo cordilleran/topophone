@@ -175,10 +175,23 @@ case("categories_counted", [["year", "frozen"]] + [[str(y), v] for y, v in fz],
       "arrays": {"frozen_0": [float(sum(1 for z, v in fz if z == y and v == "0")) for y in fy], "frozen_1": [float(sum(1 for z, v in fz if z == y and v == "1")) for y in fy]},
       "attrs": {"frozen_0": {"statistic": "count"}, "frozen_1": {"statistic": "count"}}})
 
+# A value column whose other texts are gaps (other_texts, 0.4.5): each text not named is a gap,
+# a named flag stays a flag, and the variable counts the cells of text kept as gaps.
+ice = ["1.5", "Ice", "2", "x", "T", "", "Ice"]
+case("texts_as_gaps", [["date", "level"]] + [[(date(2021, 2, 1) + timedelta(k)).isoformat(), v] for k, v in enumerate(ice)],
+     {"id": "lake", "time": {"column": "date", "form": "year-first"},
+      "values": [{"column": "level", "name": "level", "texts": {"T": {"as": "flag", "meaning": "trace", "value": 0}}, "other_texts": "gap"}]},
+     {"time_units": "days since 2021-02-01", "time": list(range(7)), "sites": [{"id": "lake", "name": "lake"}],
+      "arrays": {"level": [1.5, None, 2.0, None, 0.0, None, None], "level_flag": [0, 0, 0, 0, 1, 0, 0]}, "flags": {"level_flag": "trace"},
+      "attrs": {"level": {"texts_as_gaps": "3"}}})
+
 # Refusals, each in words that say where.
 case("text_not_named", [["date", "rain"], ["2021-01-01", "1"], ["2021-01-02", "Ice"], ["2021-01-03", "Ice"]],
      {"id": "r", "time": {"column": "date", "form": "year-first"}, "values": [{"column": "rain", "name": "rain"}]},
      {"error": ["say what each text in \"rain\" is", "\"Ice\" 2 times (first at row 2 (line 3)"]})
+case("other_texts_not_gap", [["date", "rain"], ["2021-01-01", "1"], ["2021-01-02", "Ice"]],
+     {"id": "r", "time": {"column": "date", "form": "year-first"}, "values": [{"column": "rain", "name": "rain", "other_texts": "flag"}]},
+     {"error": ["other_texts is gap, or left out"]})
 case("same_time_twice", [["date", "v"], ["2021-01-01", "1"], ["2021-01-01", "2"]],
      {"id": "r", "time": {"column": "date", "form": "year-first"}, "values": [{"column": "v", "name": "v"}]},
      {"error": ["row 1 (line 2)", "row 2 (line 3)", "same time and place", "say how they combine for \"v\""]})

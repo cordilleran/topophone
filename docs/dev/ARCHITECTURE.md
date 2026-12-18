@@ -56,7 +56,7 @@ Before 1.0, no format promises stability. A format's number goes up with any cha
 | Take | `sg-take/4` (inside a Session its plan kind is `take/1`) | a newer version reads older takes; an older version refuses newer ones in words. `made_with` records the software that wrote it. A take of your own data carries `sources`, each with an `m1:` hash of the values and their meaning; it is refused on other data |
 | Score | `sg-score/5` (takes); `sg-score/3` (pieces) | none: a score is rebuilt from its take. A score records `engine_version` |
 | Source | `sg-source-json/2` (a place may go without lat and lon; up to 16 flag meanings; agreed attribute names `statistic`, `direction`, `stamp`, `licence`, `credit`, `address`, checked on add) | `/1` files open unchanged and still need a place for every site |
-| Pack of your own | `sg-pack/1`: the sources under their own `own.` ids, the takes, the import answers, `private: true` (written by Save pack, `web/pack.js`) | none yet. The browser keeps a copy in IndexedDB; the file is the real copy |
+| Pack of your own | `sg-pack/1`: the sources under their own `own.` ids, the takes, the import answers, optional `tables` (0.4.5: each `{id, name, text}`, the table `imports[k]` answered, by its source's id, so the source can be recoded; left out when none was kept), `private: true` (written by Save pack, `web/pack.js`) | none yet. The browser keeps a copy in IndexedDB; the file is the real copy |
 | Render spec | `sg-render/1` | none yet |
 | Chart | `sg-chart/1` | none: an internal format |
 | Project file | `sgw-project/1` | none yet |

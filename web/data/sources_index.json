@@ -1,7 +1,7 @@
 {
  "schema": "sg-sources-index/1",
  "file": "sg-sources.gpkg",
- "built": "2026-12-15T19:21:02Z",
+ "built": "2026-12-16T09:36:00Z",
  "sources": [
   {
    "id": "canswe",
@@ -471,6 +471,7 @@
      "when": {
       "clock": "snow_course"
      },
+     "name": "The whole year",
      "action": "add_shaper",
      "shaper": {
       "kind": "time_series",
@@ -535,6 +536,145 @@
      "lay": "{variable}",
      "label": "Add {variable} as a layer",
      "why": "{variable} ({units}) for each water year, October to September, named by the spring it ends in ({a} to {b}), one voice per station. A year the record only partly covers takes the statistic of the values it has; a sum needs most of them.",
+     "none": "No station has {variable} between {a} and {b}."
+    },
+    {
+     "when": {
+      "clock": "snow_course"
+     },
+     "name": "Around a day",
+     "action": "add_shaper",
+     "shaper": {
+      "kind": "time_series",
+      "source": "granby",
+      "time_variable": "time",
+      "bucket": {
+       "by": "year",
+       "year_start_month": 10
+      },
+      "derive": []
+     },
+     "span_keys": [
+      "from",
+      "to"
+     ],
+     "pick": {
+      "fields": "fields",
+      "stations": "sites",
+      "stat": true,
+      "around": true
+     },
+     "around": {
+      "months": [
+       11,
+       12,
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8
+      ],
+      "days": [
+       1,
+       15
+      ],
+      "give": [
+       0,
+       7,
+       14,
+       30
+      ],
+      "month": 4,
+      "day": 1,
+      "give_default": 14,
+      "least": [
+       [
+        "any",
+        "Any value",
+        "A year with one value in the window has a value"
+       ],
+       [
+        "half",
+        "Half the days",
+        "A year needs values on half the window's days"
+       ],
+       [
+        "every",
+        "Every day",
+        "A year needs a value on every day of the window"
+       ]
+      ],
+      "least_default": "half",
+      "month_names": [
+       "January",
+       "February",
+       "March",
+       "April",
+       "May",
+       "June",
+       "July",
+       "August",
+       "September",
+       "October",
+       "November",
+       "December"
+      ]
+     },
+     "stats": [
+      [
+       "mean",
+       "Mean",
+       "The mean of the values in the window"
+      ],
+      [
+       "sum",
+       "Sum",
+       "The total over the window"
+      ],
+      [
+       "lowest",
+       "Lowest",
+       "The lowest value in the window"
+      ],
+      [
+       "highest",
+       "Highest",
+       "The highest value in the window"
+      ],
+      [
+       "median",
+       "Median",
+       "The middle value in the window"
+      ],
+      [
+       "last",
+       "Last",
+       "The last value in the window"
+      ]
+     ],
+     "stat_words": {
+      "mean": "the mean of",
+      "sum": "the sum of",
+      "lowest": "the lowest of",
+      "highest": "the highest of",
+      "median": "the median of",
+      "last": "the last of"
+     },
+     "stat_default": {
+      "discharge": "mean",
+      "discharge_flag": "mean",
+      "level": "mean"
+     },
+     "skip_variables_matching": "_flag$",
+     "lay": "{variable}",
+     "label": "Add {variable} as a layer",
+     "why": "{variable} for {day} {mon}, give or take {give} days, in each year: {stat} the values in those {span} days. {rest}",
+     "why_day": "{variable} on {day} {mon} in each year: the value on that day. {rest}",
+     "rest": "A year with fewer than {least} values there is a rest.",
+     "rest_one": "A year with no value there is a rest.",
      "none": "No station has {variable} between {a} and {b}."
     }
    ]
@@ -748,6 +888,7 @@
      "when": {
       "clock": "snow_course"
      },
+     "name": "The whole year",
      "action": "add_shaper",
      "shaper": {
       "kind": "time_series",
@@ -812,6 +953,145 @@
      "lay": "{variable}",
      "label": "Add {variable} as a layer",
      "why": "{variable} ({units}) for each water year, October to September, named by the spring it ends in ({a} to {b}), one voice per station. A year the record only partly covers takes the statistic of the values it has; a sum needs most of them.",
+     "none": "No station has {variable} between {a} and {b}."
+    },
+    {
+     "when": {
+      "clock": "snow_course"
+     },
+     "name": "Around a day",
+     "action": "add_shaper",
+     "shaper": {
+      "kind": "time_series",
+      "source": "okanagan",
+      "time_variable": "time",
+      "bucket": {
+       "by": "year",
+       "year_start_month": 10
+      },
+      "derive": []
+     },
+     "span_keys": [
+      "from",
+      "to"
+     ],
+     "pick": {
+      "fields": "fields",
+      "stations": "sites",
+      "stat": true,
+      "around": true
+     },
+     "around": {
+      "months": [
+       11,
+       12,
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8
+      ],
+      "days": [
+       1,
+       15
+      ],
+      "give": [
+       0,
+       7,
+       14,
+       30
+      ],
+      "month": 4,
+      "day": 1,
+      "give_default": 14,
+      "least": [
+       [
+        "any",
+        "Any value",
+        "A year with one value in the window has a value"
+       ],
+       [
+        "half",
+        "Half the days",
+        "A year needs values on half the window's days"
+       ],
+       [
+        "every",
+        "Every day",
+        "A year needs a value on every day of the window"
+       ]
+      ],
+      "least_default": "half",
+      "month_names": [
+       "January",
+       "February",
+       "March",
+       "April",
+       "May",
+       "June",
+       "July",
+       "August",
+       "September",
+       "October",
+       "November",
+       "December"
+      ]
+     },
+     "stats": [
+      [
+       "mean",
+       "Mean",
+       "The mean of the values in the window"
+      ],
+      [
+       "sum",
+       "Sum",
+       "The total over the window"
+      ],
+      [
+       "lowest",
+       "Lowest",
+       "The lowest value in the window"
+      ],
+      [
+       "highest",
+       "Highest",
+       "The highest value in the window"
+      ],
+      [
+       "median",
+       "Median",
+       "The middle value in the window"
+      ],
+      [
+       "last",
+       "Last",
+       "The last value in the window"
+      ]
+     ],
+     "stat_words": {
+      "mean": "the mean of",
+      "sum": "the sum of",
+      "lowest": "the lowest of",
+      "highest": "the highest of",
+      "median": "the median of",
+      "last": "the last of"
+     },
+     "stat_default": {
+      "discharge": "mean",
+      "discharge_flag": "mean",
+      "level": "mean"
+     },
+     "skip_variables_matching": "_flag$",
+     "lay": "{variable}",
+     "label": "Add {variable} as a layer",
+     "why": "{variable} for {day} {mon}, give or take {give} days, in each year: {stat} the values in those {span} days. {rest}",
+     "why_day": "{variable} on {day} {mon} in each year: the value on that day. {rest}",
+     "rest": "A year with fewer than {least} values there is a rest.",
+     "rest_one": "A year with no value there is a rest.",
      "none": "No station has {variable} between {a} and {b}."
     }
    ]
@@ -1007,6 +1287,7 @@
      "when": {
       "clock": "snow_course"
      },
+     "name": "The whole year",
      "action": "add_shaper",
      "shaper": {
       "kind": "time_series",
@@ -1072,6 +1353,146 @@
      "lay": "{variable}",
      "label": "Add {variable} as a layer",
      "why": "{variable} ({units}) for each water year, October to September, named by the spring it ends in ({a} to {b}), one voice per station. A year the record only partly covers takes the statistic of the values it has; a sum needs most of them.",
+     "none": "No station has {variable} between {a} and {b}."
+    },
+    {
+     "when": {
+      "clock": "snow_course"
+     },
+     "name": "Around a day",
+     "action": "add_shaper",
+     "shaper": {
+      "kind": "time_series",
+      "source": "summerland",
+      "time_variable": "time",
+      "bucket": {
+       "by": "year",
+       "year_start_month": 10
+      },
+      "derive": []
+     },
+     "span_keys": [
+      "from",
+      "to"
+     ],
+     "pick": {
+      "fields": "fields",
+      "stations": "sites",
+      "stat": true,
+      "around": true
+     },
+     "around": {
+      "months": [
+       11,
+       12,
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8
+      ],
+      "days": [
+       1,
+       15
+      ],
+      "give": [
+       0,
+       7,
+       14,
+       30
+      ],
+      "month": 4,
+      "day": 1,
+      "give_default": 14,
+      "least": [
+       [
+        "any",
+        "Any value",
+        "A year with one value in the window has a value"
+       ],
+       [
+        "half",
+        "Half the days",
+        "A year needs values on half the window's days"
+       ],
+       [
+        "every",
+        "Every day",
+        "A year needs a value on every day of the window"
+       ]
+      ],
+      "least_default": "half",
+      "month_names": [
+       "January",
+       "February",
+       "March",
+       "April",
+       "May",
+       "June",
+       "July",
+       "August",
+       "September",
+       "October",
+       "November",
+       "December"
+      ]
+     },
+     "stats": [
+      [
+       "mean",
+       "Mean",
+       "The mean of the values in the window"
+      ],
+      [
+       "sum",
+       "Sum",
+       "The total over the window"
+      ],
+      [
+       "lowest",
+       "Lowest",
+       "The lowest value in the window"
+      ],
+      [
+       "highest",
+       "Highest",
+       "The highest value in the window"
+      ],
+      [
+       "median",
+       "Median",
+       "The middle value in the window"
+      ],
+      [
+       "last",
+       "Last",
+       "The last value in the window"
+      ]
+     ],
+     "stat_words": {
+      "mean": "the mean of",
+      "sum": "the sum of",
+      "lowest": "the lowest of",
+      "highest": "the highest of",
+      "median": "the median of",
+      "last": "the last of"
+     },
+     "stat_default": {
+      "tmean": "mean",
+      "tmin": "lowest",
+      "tmax": "highest",
+      "precip": "sum"
+     },
+     "skip_variables_matching": "_flag$",
+     "lay": "{variable}",
+     "label": "Add {variable} as a layer",
+     "why": "{variable} for {day} {mon}, give or take {give} days, in each year: {stat} the values in those {span} days. {rest}",
+     "why_day": "{variable} on {day} {mon} in each year: the value on that day. {rest}",
+     "rest": "A year with fewer than {least} values there is a rest.",
+     "rest_one": "A year with no value there is a rest.",
      "none": "No station has {variable} between {a} and {b}."
     }
    ]
@@ -1234,6 +1655,7 @@
      "when": {
       "clock": "snow_course"
      },
+     "name": "The whole year",
      "action": "add_shaper",
      "shaper": {
       "kind": "time_series",
@@ -1296,6 +1718,143 @@
      "lay": "{variable}",
      "label": "Add {variable} as a layer",
      "why": "{variable} ({units}) for each water year, October to September, named by the spring it ends in ({a} to {b}), one voice per station. A year the record only partly covers takes the statistic of the values it has; a sum needs most of them.",
+     "none": "No station has {variable} between {a} and {b}."
+    },
+    {
+     "when": {
+      "clock": "snow_course"
+     },
+     "name": "Around a day",
+     "action": "add_shaper",
+     "shaper": {
+      "kind": "time_series",
+      "source": "daylight",
+      "time_variable": "time",
+      "bucket": {
+       "by": "year",
+       "year_start_month": 10
+      },
+      "derive": []
+     },
+     "span_keys": [
+      "from",
+      "to"
+     ],
+     "pick": {
+      "fields": "fields",
+      "stations": "sites",
+      "stat": true,
+      "around": true
+     },
+     "around": {
+      "months": [
+       11,
+       12,
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8
+      ],
+      "days": [
+       1,
+       15
+      ],
+      "give": [
+       0,
+       7,
+       14,
+       30
+      ],
+      "month": 4,
+      "day": 1,
+      "give_default": 14,
+      "least": [
+       [
+        "any",
+        "Any value",
+        "A year with one value in the window has a value"
+       ],
+       [
+        "half",
+        "Half the days",
+        "A year needs values on half the window's days"
+       ],
+       [
+        "every",
+        "Every day",
+        "A year needs a value on every day of the window"
+       ]
+      ],
+      "least_default": "half",
+      "month_names": [
+       "January",
+       "February",
+       "March",
+       "April",
+       "May",
+       "June",
+       "July",
+       "August",
+       "September",
+       "October",
+       "November",
+       "December"
+      ]
+     },
+     "stats": [
+      [
+       "mean",
+       "Mean",
+       "The mean of the values in the window"
+      ],
+      [
+       "sum",
+       "Sum",
+       "The total over the window"
+      ],
+      [
+       "lowest",
+       "Lowest",
+       "The lowest value in the window"
+      ],
+      [
+       "highest",
+       "Highest",
+       "The highest value in the window"
+      ],
+      [
+       "median",
+       "Median",
+       "The middle value in the window"
+      ],
+      [
+       "last",
+       "Last",
+       "The last value in the window"
+      ]
+     ],
+     "stat_words": {
+      "mean": "the mean of",
+      "sum": "the sum of",
+      "lowest": "the lowest of",
+      "highest": "the highest of",
+      "median": "the median of",
+      "last": "the last of"
+     },
+     "stat_default": {
+      "daylength": "mean"
+     },
+     "skip_variables_matching": "_flag$",
+     "lay": "{variable}",
+     "label": "Add {variable} as a layer",
+     "why": "{variable} for {day} {mon}, give or take {give} days, in each year: {stat} the values in those {span} days. {rest}",
+     "why_day": "{variable} on {day} {mon} in each year: the value on that day. {rest}",
+     "rest": "A year with fewer than {least} values there is a rest.",
+     "rest_one": "A year with no value there is a rest.",
      "none": "No station has {variable} between {a} and {b}."
     }
    ]
@@ -1539,6 +2098,7 @@
      "when": {
       "clock": "snow_course"
      },
+     "name": "The whole year",
      "action": "add_shaper",
      "shaper": {
       "kind": "time_series",
@@ -1602,6 +2162,144 @@
      "lay": "{variable}",
      "label": "Add {variable} as a layer",
      "why": "{variable} ({units}) for each water year, October to September, named by the spring it ends in ({a} to {b}), one voice per station. A year the record only partly covers takes the statistic of the values it has; a sum needs most of them.",
+     "none": "No station has {variable} between {a} and {b}."
+    },
+    {
+     "when": {
+      "clock": "snow_course"
+     },
+     "name": "Around a day",
+     "action": "add_shaper",
+     "shaper": {
+      "kind": "time_series",
+      "source": "okanagan_pillows",
+      "time_variable": "time",
+      "bucket": {
+       "by": "year",
+       "year_start_month": 10
+      },
+      "derive": []
+     },
+     "span_keys": [
+      "from",
+      "to"
+     ],
+     "pick": {
+      "fields": "fields",
+      "stations": "sites",
+      "stat": true,
+      "around": true
+     },
+     "around": {
+      "months": [
+       11,
+       12,
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8
+      ],
+      "days": [
+       1,
+       15
+      ],
+      "give": [
+       0,
+       7,
+       14,
+       30
+      ],
+      "month": 4,
+      "day": 1,
+      "give_default": 14,
+      "least": [
+       [
+        "any",
+        "Any value",
+        "A year with one value in the window has a value"
+       ],
+       [
+        "half",
+        "Half the days",
+        "A year needs values on half the window's days"
+       ],
+       [
+        "every",
+        "Every day",
+        "A year needs a value on every day of the window"
+       ]
+      ],
+      "least_default": "half",
+      "month_names": [
+       "January",
+       "February",
+       "March",
+       "April",
+       "May",
+       "June",
+       "July",
+       "August",
+       "September",
+       "October",
+       "November",
+       "December"
+      ]
+     },
+     "stats": [
+      [
+       "mean",
+       "Mean",
+       "The mean of the values in the window"
+      ],
+      [
+       "sum",
+       "Sum",
+       "The total over the window"
+      ],
+      [
+       "lowest",
+       "Lowest",
+       "The lowest value in the window"
+      ],
+      [
+       "highest",
+       "Highest",
+       "The highest value in the window"
+      ],
+      [
+       "median",
+       "Median",
+       "The middle value in the window"
+      ],
+      [
+       "last",
+       "Last",
+       "The last value in the window"
+      ]
+     ],
+     "stat_words": {
+      "mean": "the mean of",
+      "sum": "the sum of",
+      "lowest": "the lowest of",
+      "highest": "the highest of",
+      "median": "the median of",
+      "last": "the last of"
+     },
+     "stat_default": {
+      "swe": "mean",
+      "swe_flag": "mean"
+     },
+     "skip_variables_matching": "_flag$",
+     "lay": "{variable}",
+     "label": "Add {variable} as a layer",
+     "why": "{variable} for {day} {mon}, give or take {give} days, in each year: {stat} the values in those {span} days. {rest}",
+     "why_day": "{variable} on {day} {mon} in each year: the value on that day. {rest}",
+     "rest": "A year with fewer than {least} values there is a rest.",
+     "rest_one": "A year with no value there is a rest.",
      "none": "No station has {variable} between {a} and {b}."
     }
    ]
@@ -1776,6 +2474,7 @@
      "when": {
       "clock": "snow_course"
      },
+     "name": "The whole year",
      "action": "add_shaper",
      "shaper": {
       "kind": "time_series",
@@ -1839,6 +2538,144 @@
      "lay": "{variable}",
      "label": "Add {variable} as a layer",
      "why": "{variable} ({units}) for each water year, October to September, named by the spring it ends in ({a} to {b}), one voice per station. A year the record only partly covers takes the statistic of the values it has; a sum needs most of them.",
+     "none": "No station has {variable} between {a} and {b}."
+    },
+    {
+     "when": {
+      "clock": "snow_course"
+     },
+     "name": "Around a day",
+     "action": "add_shaper",
+     "shaper": {
+      "kind": "time_series",
+      "source": "granby_pillow",
+      "time_variable": "time",
+      "bucket": {
+       "by": "year",
+       "year_start_month": 10
+      },
+      "derive": []
+     },
+     "span_keys": [
+      "from",
+      "to"
+     ],
+     "pick": {
+      "fields": "fields",
+      "stations": "sites",
+      "stat": true,
+      "around": true
+     },
+     "around": {
+      "months": [
+       11,
+       12,
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8
+      ],
+      "days": [
+       1,
+       15
+      ],
+      "give": [
+       0,
+       7,
+       14,
+       30
+      ],
+      "month": 4,
+      "day": 1,
+      "give_default": 14,
+      "least": [
+       [
+        "any",
+        "Any value",
+        "A year with one value in the window has a value"
+       ],
+       [
+        "half",
+        "Half the days",
+        "A year needs values on half the window's days"
+       ],
+       [
+        "every",
+        "Every day",
+        "A year needs a value on every day of the window"
+       ]
+      ],
+      "least_default": "half",
+      "month_names": [
+       "January",
+       "February",
+       "March",
+       "April",
+       "May",
+       "June",
+       "July",
+       "August",
+       "September",
+       "October",
+       "November",
+       "December"
+      ]
+     },
+     "stats": [
+      [
+       "mean",
+       "Mean",
+       "The mean of the values in the window"
+      ],
+      [
+       "sum",
+       "Sum",
+       "The total over the window"
+      ],
+      [
+       "lowest",
+       "Lowest",
+       "The lowest value in the window"
+      ],
+      [
+       "highest",
+       "Highest",
+       "The highest value in the window"
+      ],
+      [
+       "median",
+       "Median",
+       "The middle value in the window"
+      ],
+      [
+       "last",
+       "Last",
+       "The last value in the window"
+      ]
+     ],
+     "stat_words": {
+      "mean": "the mean of",
+      "sum": "the sum of",
+      "lowest": "the lowest of",
+      "highest": "the highest of",
+      "median": "the median of",
+      "last": "the last of"
+     },
+     "stat_default": {
+      "swe": "mean",
+      "swe_flag": "mean"
+     },
+     "skip_variables_matching": "_flag$",
+     "lay": "{variable}",
+     "label": "Add {variable} as a layer",
+     "why": "{variable} for {day} {mon}, give or take {give} days, in each year: {stat} the values in those {span} days. {rest}",
+     "why_day": "{variable} on {day} {mon} in each year: the value on that day. {rest}",
+     "rest": "A year with fewer than {least} values there is a rest.",
+     "rest_one": "A year with no value there is a rest.",
      "none": "No station has {variable} between {a} and {b}."
     }
    ]
@@ -2066,6 +2903,7 @@
      "when": {
       "clock": "snow_course"
      },
+     "name": "The whole year",
      "action": "add_shaper",
      "shaper": {
       "kind": "time_series",
@@ -2128,6 +2966,143 @@
      "lay": "{variable}",
      "label": "Add {variable} as a layer",
      "why": "{variable} ({units}) for each water year, October to September, named by the spring it ends in ({a} to {b}), one voice per station. A year the record only partly covers takes the statistic of the values it has; a sum needs most of them.",
+     "none": "No station has {variable} between {a} and {b}."
+    },
+    {
+     "when": {
+      "clock": "snow_course"
+     },
+     "name": "Around a day",
+     "action": "add_shaper",
+     "shaper": {
+      "kind": "time_series",
+      "source": "okanagan_era5land_snow",
+      "time_variable": "time",
+      "bucket": {
+       "by": "year",
+       "year_start_month": 10
+      },
+      "derive": []
+     },
+     "span_keys": [
+      "from",
+      "to"
+     ],
+     "pick": {
+      "fields": "fields",
+      "stations": "sites",
+      "stat": true,
+      "around": true
+     },
+     "around": {
+      "months": [
+       11,
+       12,
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8
+      ],
+      "days": [
+       1,
+       15
+      ],
+      "give": [
+       0,
+       7,
+       14,
+       30
+      ],
+      "month": 4,
+      "day": 1,
+      "give_default": 14,
+      "least": [
+       [
+        "any",
+        "Any value",
+        "A year with one value in the window has a value"
+       ],
+       [
+        "half",
+        "Half the days",
+        "A year needs values on half the window's days"
+       ],
+       [
+        "every",
+        "Every day",
+        "A year needs a value on every day of the window"
+       ]
+      ],
+      "least_default": "half",
+      "month_names": [
+       "January",
+       "February",
+       "March",
+       "April",
+       "May",
+       "June",
+       "July",
+       "August",
+       "September",
+       "October",
+       "November",
+       "December"
+      ]
+     },
+     "stats": [
+      [
+       "mean",
+       "Mean",
+       "The mean of the values in the window"
+      ],
+      [
+       "sum",
+       "Sum",
+       "The total over the window"
+      ],
+      [
+       "lowest",
+       "Lowest",
+       "The lowest value in the window"
+      ],
+      [
+       "highest",
+       "Highest",
+       "The highest value in the window"
+      ],
+      [
+       "median",
+       "Median",
+       "The middle value in the window"
+      ],
+      [
+       "last",
+       "Last",
+       "The last value in the window"
+      ]
+     ],
+     "stat_words": {
+      "mean": "the mean of",
+      "sum": "the sum of",
+      "lowest": "the lowest of",
+      "highest": "the highest of",
+      "median": "the median of",
+      "last": "the last of"
+     },
+     "stat_default": {
+      "snow_depth": "mean"
+     },
+     "skip_variables_matching": "_flag$",
+     "lay": "{variable}",
+     "label": "Add {variable} as a layer",
+     "why": "{variable} for {day} {mon}, give or take {give} days, in each year: {stat} the values in those {span} days. {rest}",
+     "why_day": "{variable} on {day} {mon} in each year: the value on that day. {rest}",
+     "rest": "A year with fewer than {least} values there is a rest.",
+     "rest_one": "A year with no value there is a rest.",
      "none": "No station has {variable} between {a} and {b}."
     }
    ]
@@ -2291,6 +3266,7 @@
      "when": {
       "clock": "snow_course"
      },
+     "name": "The whole year",
      "action": "add_shaper",
      "shaper": {
       "kind": "time_series",
@@ -2353,6 +3329,143 @@
      "lay": "{variable}",
      "label": "Add {variable} as a layer",
      "why": "{variable} ({units}) for each water year, October to September, named by the spring it ends in ({a} to {b}), one voice per station. A year the record only partly covers takes the statistic of the values it has; a sum needs most of them.",
+     "none": "No station has {variable} between {a} and {b}."
+    },
+    {
+     "when": {
+      "clock": "snow_course"
+     },
+     "name": "Around a day",
+     "action": "add_shaper",
+     "shaper": {
+      "kind": "time_series",
+      "source": "granby_era5land_snow",
+      "time_variable": "time",
+      "bucket": {
+       "by": "year",
+       "year_start_month": 10
+      },
+      "derive": []
+     },
+     "span_keys": [
+      "from",
+      "to"
+     ],
+     "pick": {
+      "fields": "fields",
+      "stations": "sites",
+      "stat": true,
+      "around": true
+     },
+     "around": {
+      "months": [
+       11,
+       12,
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8
+      ],
+      "days": [
+       1,
+       15
+      ],
+      "give": [
+       0,
+       7,
+       14,
+       30
+      ],
+      "month": 4,
+      "day": 1,
+      "give_default": 14,
+      "least": [
+       [
+        "any",
+        "Any value",
+        "A year with one value in the window has a value"
+       ],
+       [
+        "half",
+        "Half the days",
+        "A year needs values on half the window's days"
+       ],
+       [
+        "every",
+        "Every day",
+        "A year needs a value on every day of the window"
+       ]
+      ],
+      "least_default": "half",
+      "month_names": [
+       "January",
+       "February",
+       "March",
+       "April",
+       "May",
+       "June",
+       "July",
+       "August",
+       "September",
+       "October",
+       "November",
+       "December"
+      ]
+     },
+     "stats": [
+      [
+       "mean",
+       "Mean",
+       "The mean of the values in the window"
+      ],
+      [
+       "sum",
+       "Sum",
+       "The total over the window"
+      ],
+      [
+       "lowest",
+       "Lowest",
+       "The lowest value in the window"
+      ],
+      [
+       "highest",
+       "Highest",
+       "The highest value in the window"
+      ],
+      [
+       "median",
+       "Median",
+       "The middle value in the window"
+      ],
+      [
+       "last",
+       "Last",
+       "The last value in the window"
+      ]
+     ],
+     "stat_words": {
+      "mean": "the mean of",
+      "sum": "the sum of",
+      "lowest": "the lowest of",
+      "highest": "the highest of",
+      "median": "the median of",
+      "last": "the last of"
+     },
+     "stat_default": {
+      "snow_depth": "mean"
+     },
+     "skip_variables_matching": "_flag$",
+     "lay": "{variable}",
+     "label": "Add {variable} as a layer",
+     "why": "{variable} for {day} {mon}, give or take {give} days, in each year: {stat} the values in those {span} days. {rest}",
+     "why_day": "{variable} on {day} {mon} in each year: the value on that day. {rest}",
+     "rest": "A year with fewer than {least} values there is a rest.",
+     "rest_one": "A year with no value there is a rest.",
      "none": "No station has {variable} between {a} and {b}."
     }
    ]
@@ -2567,6 +3680,7 @@
      "when": {
       "clock": "snow_course"
      },
+     "name": "The whole year",
      "action": "add_shaper",
      "shaper": {
       "kind": "time_series",
@@ -2629,6 +3743,143 @@
      "lay": "{variable}",
      "label": "Add {variable} as a layer",
      "why": "{variable} ({units}) for each water year, October to September, named by the spring it ends in ({a} to {b}), one voice per station. A year the record only partly covers takes the statistic of the values it has; a sum needs most of them.",
+     "none": "No station has {variable} between {a} and {b}."
+    },
+    {
+     "when": {
+      "clock": "snow_course"
+     },
+     "name": "Around a day",
+     "action": "add_shaper",
+     "shaper": {
+      "kind": "time_series",
+      "source": "okanagan_wells",
+      "time_variable": "time",
+      "bucket": {
+       "by": "year",
+       "year_start_month": 10
+      },
+      "derive": []
+     },
+     "span_keys": [
+      "from",
+      "to"
+     ],
+     "pick": {
+      "fields": "fields",
+      "stations": "sites",
+      "stat": true,
+      "around": true
+     },
+     "around": {
+      "months": [
+       11,
+       12,
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8
+      ],
+      "days": [
+       1,
+       15
+      ],
+      "give": [
+       0,
+       7,
+       14,
+       30
+      ],
+      "month": 4,
+      "day": 1,
+      "give_default": 14,
+      "least": [
+       [
+        "any",
+        "Any value",
+        "A year with one value in the window has a value"
+       ],
+       [
+        "half",
+        "Half the days",
+        "A year needs values on half the window's days"
+       ],
+       [
+        "every",
+        "Every day",
+        "A year needs a value on every day of the window"
+       ]
+      ],
+      "least_default": "half",
+      "month_names": [
+       "January",
+       "February",
+       "March",
+       "April",
+       "May",
+       "June",
+       "July",
+       "August",
+       "September",
+       "October",
+       "November",
+       "December"
+      ]
+     },
+     "stats": [
+      [
+       "mean",
+       "Mean",
+       "The mean of the values in the window"
+      ],
+      [
+       "sum",
+       "Sum",
+       "The total over the window"
+      ],
+      [
+       "lowest",
+       "Lowest",
+       "The lowest value in the window"
+      ],
+      [
+       "highest",
+       "Highest",
+       "The highest value in the window"
+      ],
+      [
+       "median",
+       "Median",
+       "The middle value in the window"
+      ],
+      [
+       "last",
+       "Last",
+       "The last value in the window"
+      ]
+     ],
+     "stat_words": {
+      "mean": "the mean of",
+      "sum": "the sum of",
+      "lowest": "the lowest of",
+      "highest": "the highest of",
+      "median": "the median of",
+      "last": "the last of"
+     },
+     "stat_default": {
+      "depth": "mean"
+     },
+     "skip_variables_matching": "_flag$",
+     "lay": "{variable}",
+     "label": "Add {variable} as a layer",
+     "why": "{variable} for {day} {mon}, give or take {give} days, in each year: {stat} the values in those {span} days. {rest}",
+     "why_day": "{variable} on {day} {mon} in each year: the value on that day. {rest}",
+     "rest": "A year with fewer than {least} values there is a rest.",
+     "rest_one": "A year with no value there is a rest.",
      "none": "No station has {variable} between {a} and {b}."
     }
    ]
@@ -2792,6 +4043,7 @@
      "when": {
       "clock": "snow_course"
      },
+     "name": "The whole year",
      "action": "add_shaper",
      "shaper": {
       "kind": "time_series",
@@ -2854,6 +4106,143 @@
      "lay": "{variable}",
      "label": "Add {variable} as a layer",
      "why": "{variable} ({units}) for each water year, October to September, named by the spring it ends in ({a} to {b}), one voice per station. A year the record only partly covers takes the statistic of the values it has; a sum needs most of them.",
+     "none": "No station has {variable} between {a} and {b}."
+    },
+    {
+     "when": {
+      "clock": "snow_course"
+     },
+     "name": "Around a day",
+     "action": "add_shaper",
+     "shaper": {
+      "kind": "time_series",
+      "source": "granby_wells",
+      "time_variable": "time",
+      "bucket": {
+       "by": "year",
+       "year_start_month": 10
+      },
+      "derive": []
+     },
+     "span_keys": [
+      "from",
+      "to"
+     ],
+     "pick": {
+      "fields": "fields",
+      "stations": "sites",
+      "stat": true,
+      "around": true
+     },
+     "around": {
+      "months": [
+       11,
+       12,
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8
+      ],
+      "days": [
+       1,
+       15
+      ],
+      "give": [
+       0,
+       7,
+       14,
+       30
+      ],
+      "month": 4,
+      "day": 1,
+      "give_default": 14,
+      "least": [
+       [
+        "any",
+        "Any value",
+        "A year with one value in the window has a value"
+       ],
+       [
+        "half",
+        "Half the days",
+        "A year needs values on half the window's days"
+       ],
+       [
+        "every",
+        "Every day",
+        "A year needs a value on every day of the window"
+       ]
+      ],
+      "least_default": "half",
+      "month_names": [
+       "January",
+       "February",
+       "March",
+       "April",
+       "May",
+       "June",
+       "July",
+       "August",
+       "September",
+       "October",
+       "November",
+       "December"
+      ]
+     },
+     "stats": [
+      [
+       "mean",
+       "Mean",
+       "The mean of the values in the window"
+      ],
+      [
+       "sum",
+       "Sum",
+       "The total over the window"
+      ],
+      [
+       "lowest",
+       "Lowest",
+       "The lowest value in the window"
+      ],
+      [
+       "highest",
+       "Highest",
+       "The highest value in the window"
+      ],
+      [
+       "median",
+       "Median",
+       "The middle value in the window"
+      ],
+      [
+       "last",
+       "Last",
+       "The last value in the window"
+      ]
+     ],
+     "stat_words": {
+      "mean": "the mean of",
+      "sum": "the sum of",
+      "lowest": "the lowest of",
+      "highest": "the highest of",
+      "median": "the median of",
+      "last": "the last of"
+     },
+     "stat_default": {
+      "depth": "mean"
+     },
+     "skip_variables_matching": "_flag$",
+     "lay": "{variable}",
+     "label": "Add {variable} as a layer",
+     "why": "{variable} for {day} {mon}, give or take {give} days, in each year: {stat} the values in those {span} days. {rest}",
+     "why_day": "{variable} on {day} {mon} in each year: the value on that day. {rest}",
+     "rest": "A year with fewer than {least} values there is a rest.",
+     "rest_one": "A year with no value there is a rest.",
      "none": "No station has {variable} between {a} and {b}."
     }
    ]
@@ -3042,6 +4431,7 @@
      "when": {
       "clock": "snow_course"
      },
+     "name": "The whole year",
      "action": "add_shaper",
      "shaper": {
       "kind": "time_series",
@@ -3104,6 +4494,143 @@
      "lay": "{variable}",
      "label": "Add {variable} as a layer",
      "why": "{variable} ({units}) for each water year, October to September, named by the spring it ends in ({a} to {b}), one voice per station. A year the record only partly covers takes the statistic of the values it has; a sum needs most of them.",
+     "none": "No station has {variable} between {a} and {b}."
+    },
+    {
+     "when": {
+      "clock": "snow_course"
+     },
+     "name": "Around a day",
+     "action": "add_shaper",
+     "shaper": {
+      "kind": "time_series",
+      "source": "okanagan_gpp",
+      "time_variable": "time",
+      "bucket": {
+       "by": "year",
+       "year_start_month": 10
+      },
+      "derive": []
+     },
+     "span_keys": [
+      "from",
+      "to"
+     ],
+     "pick": {
+      "fields": "fields",
+      "stations": "sites",
+      "stat": true,
+      "around": true
+     },
+     "around": {
+      "months": [
+       11,
+       12,
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8
+      ],
+      "days": [
+       1,
+       15
+      ],
+      "give": [
+       0,
+       7,
+       14,
+       30
+      ],
+      "month": 4,
+      "day": 1,
+      "give_default": 14,
+      "least": [
+       [
+        "any",
+        "Any value",
+        "A year with one value in the window has a value"
+       ],
+       [
+        "half",
+        "Half the days",
+        "A year needs values on half the window's days"
+       ],
+       [
+        "every",
+        "Every day",
+        "A year needs a value on every day of the window"
+       ]
+      ],
+      "least_default": "half",
+      "month_names": [
+       "January",
+       "February",
+       "March",
+       "April",
+       "May",
+       "June",
+       "July",
+       "August",
+       "September",
+       "October",
+       "November",
+       "December"
+      ]
+     },
+     "stats": [
+      [
+       "mean",
+       "Mean",
+       "The mean of the values in the window"
+      ],
+      [
+       "sum",
+       "Sum",
+       "The total over the window"
+      ],
+      [
+       "lowest",
+       "Lowest",
+       "The lowest value in the window"
+      ],
+      [
+       "highest",
+       "Highest",
+       "The highest value in the window"
+      ],
+      [
+       "median",
+       "Median",
+       "The middle value in the window"
+      ],
+      [
+       "last",
+       "Last",
+       "The last value in the window"
+      ]
+     ],
+     "stat_words": {
+      "mean": "the mean of",
+      "sum": "the sum of",
+      "lowest": "the lowest of",
+      "highest": "the highest of",
+      "median": "the median of",
+      "last": "the last of"
+     },
+     "stat_default": {
+      "gpp": "mean"
+     },
+     "skip_variables_matching": "_flag$",
+     "lay": "{variable}",
+     "label": "Add {variable} as a layer",
+     "why": "{variable} for {day} {mon}, give or take {give} days, in each year: {stat} the values in those {span} days. {rest}",
+     "why_day": "{variable} on {day} {mon} in each year: the value on that day. {rest}",
+     "rest": "A year with fewer than {least} values there is a rest.",
+     "rest_one": "A year with no value there is a rest.",
      "none": "No station has {variable} between {a} and {b}."
     }
    ]
@@ -3267,6 +4794,7 @@
      "when": {
       "clock": "snow_course"
      },
+     "name": "The whole year",
      "action": "add_shaper",
      "shaper": {
       "kind": "time_series",
@@ -3329,6 +4857,143 @@
      "lay": "{variable}",
      "label": "Add {variable} as a layer",
      "why": "{variable} ({units}) for each water year, October to September, named by the spring it ends in ({a} to {b}), one voice per station. A year the record only partly covers takes the statistic of the values it has; a sum needs most of them.",
+     "none": "No station has {variable} between {a} and {b}."
+    },
+    {
+     "when": {
+      "clock": "snow_course"
+     },
+     "name": "Around a day",
+     "action": "add_shaper",
+     "shaper": {
+      "kind": "time_series",
+      "source": "granby_gpp",
+      "time_variable": "time",
+      "bucket": {
+       "by": "year",
+       "year_start_month": 10
+      },
+      "derive": []
+     },
+     "span_keys": [
+      "from",
+      "to"
+     ],
+     "pick": {
+      "fields": "fields",
+      "stations": "sites",
+      "stat": true,
+      "around": true
+     },
+     "around": {
+      "months": [
+       11,
+       12,
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8
+      ],
+      "days": [
+       1,
+       15
+      ],
+      "give": [
+       0,
+       7,
+       14,
+       30
+      ],
+      "month": 4,
+      "day": 1,
+      "give_default": 14,
+      "least": [
+       [
+        "any",
+        "Any value",
+        "A year with one value in the window has a value"
+       ],
+       [
+        "half",
+        "Half the days",
+        "A year needs values on half the window's days"
+       ],
+       [
+        "every",
+        "Every day",
+        "A year needs a value on every day of the window"
+       ]
+      ],
+      "least_default": "half",
+      "month_names": [
+       "January",
+       "February",
+       "March",
+       "April",
+       "May",
+       "June",
+       "July",
+       "August",
+       "September",
+       "October",
+       "November",
+       "December"
+      ]
+     },
+     "stats": [
+      [
+       "mean",
+       "Mean",
+       "The mean of the values in the window"
+      ],
+      [
+       "sum",
+       "Sum",
+       "The total over the window"
+      ],
+      [
+       "lowest",
+       "Lowest",
+       "The lowest value in the window"
+      ],
+      [
+       "highest",
+       "Highest",
+       "The highest value in the window"
+      ],
+      [
+       "median",
+       "Median",
+       "The middle value in the window"
+      ],
+      [
+       "last",
+       "Last",
+       "The last value in the window"
+      ]
+     ],
+     "stat_words": {
+      "mean": "the mean of",
+      "sum": "the sum of",
+      "lowest": "the lowest of",
+      "highest": "the highest of",
+      "median": "the median of",
+      "last": "the last of"
+     },
+     "stat_default": {
+      "gpp": "mean"
+     },
+     "skip_variables_matching": "_flag$",
+     "lay": "{variable}",
+     "label": "Add {variable} as a layer",
+     "why": "{variable} for {day} {mon}, give or take {give} days, in each year: {stat} the values in those {span} days. {rest}",
+     "why_day": "{variable} on {day} {mon} in each year: the value on that day. {rest}",
+     "rest": "A year with fewer than {least} values there is a rest.",
+     "rest_one": "A year with no value there is a rest.",
      "none": "No station has {variable} between {a} and {b}."
     }
    ]
@@ -3674,6 +5339,7 @@
      "when": {
       "clock": "snow_course"
      },
+     "name": "The whole year",
      "action": "add_shaper",
      "shaper": {
       "kind": "time_series",
@@ -3741,6 +5407,148 @@
      "lay": "{variable}",
      "label": "Add {variable} as a layer",
      "why": "{variable} ({units}) for each water year, October to September, named by the spring it ends in ({a} to {b}), one voice per station. A year the record only partly covers takes the statistic of the values it has; a sum needs most of them.",
+     "none": "No station has {variable} between {a} and {b}."
+    },
+    {
+     "when": {
+      "clock": "snow_course"
+     },
+     "name": "Around a day",
+     "action": "add_shaper",
+     "shaper": {
+      "kind": "time_series",
+      "source": "superior",
+      "time_variable": "time",
+      "bucket": {
+       "by": "year",
+       "year_start_month": 10
+      },
+      "derive": []
+     },
+     "span_keys": [
+      "from",
+      "to"
+     ],
+     "pick": {
+      "fields": "fields",
+      "stations": "sites",
+      "stat": true,
+      "around": true
+     },
+     "around": {
+      "months": [
+       11,
+       12,
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8
+      ],
+      "days": [
+       1,
+       15
+      ],
+      "give": [
+       0,
+       7,
+       14,
+       30
+      ],
+      "month": 4,
+      "day": 1,
+      "give_default": 14,
+      "least": [
+       [
+        "any",
+        "Any value",
+        "A year with one value in the window has a value"
+       ],
+       [
+        "half",
+        "Half the days",
+        "A year needs values on half the window's days"
+       ],
+       [
+        "every",
+        "Every day",
+        "A year needs a value on every day of the window"
+       ]
+      ],
+      "least_default": "half",
+      "month_names": [
+       "January",
+       "February",
+       "March",
+       "April",
+       "May",
+       "June",
+       "July",
+       "August",
+       "September",
+       "October",
+       "November",
+       "December"
+      ]
+     },
+     "stats": [
+      [
+       "mean",
+       "Mean",
+       "The mean of the values in the window"
+      ],
+      [
+       "sum",
+       "Sum",
+       "The total over the window"
+      ],
+      [
+       "lowest",
+       "Lowest",
+       "The lowest value in the window"
+      ],
+      [
+       "highest",
+       "Highest",
+       "The highest value in the window"
+      ],
+      [
+       "median",
+       "Median",
+       "The middle value in the window"
+      ],
+      [
+       "last",
+       "Last",
+       "The last value in the window"
+      ]
+     ],
+     "stat_words": {
+      "mean": "the mean of",
+      "sum": "the sum of",
+      "lowest": "the lowest of",
+      "highest": "the highest of",
+      "median": "the median of",
+      "last": "the last of"
+     },
+     "stat_default": {
+      "ice": "mean",
+      "sst": "mean",
+      "tmean": "mean",
+      "wind": "highest",
+      "snow": "sum",
+      "ice_median": "mean"
+     },
+     "skip_variables_matching": "_flag$",
+     "lay": "{variable}",
+     "label": "Add {variable} as a layer",
+     "why": "{variable} for {day} {mon}, give or take {give} days, in each year: {stat} the values in those {span} days. {rest}",
+     "why_day": "{variable} on {day} {mon} in each year: the value on that day. {rest}",
+     "rest": "A year with fewer than {least} values there is a rest.",
+     "rest_one": "A year with no value there is a rest.",
      "none": "No station has {variable} between {a} and {b}."
     }
    ]
@@ -3914,6 +5722,7 @@
      "when": {
       "clock": "snow_course"
      },
+     "name": "The whole year",
      "action": "add_shaper",
      "shaper": {
       "kind": "time_series",
@@ -3977,6 +5786,144 @@
      "lay": "{variable}",
      "label": "Add {variable} as a layer",
      "why": "{variable} ({units}) for each water year, October to September, named by the spring it ends in ({a} to {b}), one voice per station. A year the record only partly covers takes the statistic of the values it has; a sum needs most of them.",
+     "none": "No station has {variable} between {a} and {b}."
+    },
+    {
+     "when": {
+      "clock": "snow_course"
+     },
+     "name": "Around a day",
+     "action": "add_shaper",
+     "shaper": {
+      "kind": "time_series",
+      "source": "midway_river",
+      "time_variable": "time",
+      "bucket": {
+       "by": "year",
+       "year_start_month": 10
+      },
+      "derive": []
+     },
+     "span_keys": [
+      "from",
+      "to"
+     ],
+     "pick": {
+      "fields": "fields",
+      "stations": "sites",
+      "stat": true,
+      "around": true
+     },
+     "around": {
+      "months": [
+       11,
+       12,
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8
+      ],
+      "days": [
+       1,
+       15
+      ],
+      "give": [
+       0,
+       7,
+       14,
+       30
+      ],
+      "month": 4,
+      "day": 1,
+      "give_default": 14,
+      "least": [
+       [
+        "any",
+        "Any value",
+        "A year with one value in the window has a value"
+       ],
+       [
+        "half",
+        "Half the days",
+        "A year needs values on half the window's days"
+       ],
+       [
+        "every",
+        "Every day",
+        "A year needs a value on every day of the window"
+       ]
+      ],
+      "least_default": "half",
+      "month_names": [
+       "January",
+       "February",
+       "March",
+       "April",
+       "May",
+       "June",
+       "July",
+       "August",
+       "September",
+       "October",
+       "November",
+       "December"
+      ]
+     },
+     "stats": [
+      [
+       "mean",
+       "Mean",
+       "The mean of the values in the window"
+      ],
+      [
+       "sum",
+       "Sum",
+       "The total over the window"
+      ],
+      [
+       "lowest",
+       "Lowest",
+       "The lowest value in the window"
+      ],
+      [
+       "highest",
+       "Highest",
+       "The highest value in the window"
+      ],
+      [
+       "median",
+       "Median",
+       "The middle value in the window"
+      ],
+      [
+       "last",
+       "Last",
+       "The last value in the window"
+      ]
+     ],
+     "stat_words": {
+      "mean": "the mean of",
+      "sum": "the sum of",
+      "lowest": "the lowest of",
+      "highest": "the highest of",
+      "median": "the median of",
+      "last": "the last of"
+     },
+     "stat_default": {
+      "flow": "mean",
+      "flow_flag": "mean"
+     },
+     "skip_variables_matching": "_flag$",
+     "lay": "{variable}",
+     "label": "Add {variable} as a layer",
+     "why": "{variable} for {day} {mon}, give or take {give} days, in each year: {stat} the values in those {span} days. {rest}",
+     "why_day": "{variable} on {day} {mon} in each year: the value on that day. {rest}",
+     "rest": "A year with fewer than {least} values there is a rest.",
+     "rest_one": "A year with no value there is a rest.",
      "none": "No station has {variable} between {a} and {b}."
     }
    ]
@@ -4216,6 +6163,7 @@
      "when": {
       "clock": "snow_course"
      },
+     "name": "The whole year",
      "action": "add_shaper",
      "shaper": {
       "kind": "time_series",
@@ -4285,6 +6233,150 @@
      "lay": "{variable}",
      "label": "Add {variable} as a layer",
      "why": "{variable} ({units}) for each water year, October to September, named by the spring it ends in ({a} to {b}), one voice per station. A year the record only partly covers takes the statistic of the values it has; a sum needs most of them.",
+     "none": "No station has {variable} between {a} and {b}."
+    },
+    {
+     "when": {
+      "clock": "snow_course"
+     },
+     "name": "Around a day",
+     "action": "add_shaper",
+     "shaper": {
+      "kind": "time_series",
+      "source": "midway_weather",
+      "time_variable": "time",
+      "bucket": {
+       "by": "year",
+       "year_start_month": 10
+      },
+      "derive": []
+     },
+     "span_keys": [
+      "from",
+      "to"
+     ],
+     "pick": {
+      "fields": "fields",
+      "stations": "sites",
+      "stat": true,
+      "around": true
+     },
+     "around": {
+      "months": [
+       11,
+       12,
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8
+      ],
+      "days": [
+       1,
+       15
+      ],
+      "give": [
+       0,
+       7,
+       14,
+       30
+      ],
+      "month": 4,
+      "day": 1,
+      "give_default": 14,
+      "least": [
+       [
+        "any",
+        "Any value",
+        "A year with one value in the window has a value"
+       ],
+       [
+        "half",
+        "Half the days",
+        "A year needs values on half the window's days"
+       ],
+       [
+        "every",
+        "Every day",
+        "A year needs a value on every day of the window"
+       ]
+      ],
+      "least_default": "half",
+      "month_names": [
+       "January",
+       "February",
+       "March",
+       "April",
+       "May",
+       "June",
+       "July",
+       "August",
+       "September",
+       "October",
+       "November",
+       "December"
+      ]
+     },
+     "stats": [
+      [
+       "mean",
+       "Mean",
+       "The mean of the values in the window"
+      ],
+      [
+       "sum",
+       "Sum",
+       "The total over the window"
+      ],
+      [
+       "lowest",
+       "Lowest",
+       "The lowest value in the window"
+      ],
+      [
+       "highest",
+       "Highest",
+       "The highest value in the window"
+      ],
+      [
+       "median",
+       "Median",
+       "The middle value in the window"
+      ],
+      [
+       "last",
+       "Last",
+       "The last value in the window"
+      ]
+     ],
+     "stat_words": {
+      "mean": "the mean of",
+      "sum": "the sum of",
+      "lowest": "the lowest of",
+      "highest": "the highest of",
+      "median": "the median of",
+      "last": "the last of"
+     },
+     "stat_default": {
+      "rain": "sum",
+      "rain_flag": "mean",
+      "snow": "sum",
+      "snow_flag": "mean",
+      "snow_depth": "mean",
+      "tmean": "mean",
+      "tmin": "lowest",
+      "tmax": "highest"
+     },
+     "skip_variables_matching": "_flag$",
+     "lay": "{variable}",
+     "label": "Add {variable} as a layer",
+     "why": "{variable} for {day} {mon}, give or take {give} days, in each year: {stat} the values in those {span} days. {rest}",
+     "why_day": "{variable} on {day} {mon} in each year: the value on that day. {rest}",
+     "rest": "A year with fewer than {least} values there is a rest.",
+     "rest_one": "A year with no value there is a rest.",
      "none": "No station has {variable} between {a} and {b}."
     }
    ]
@@ -4458,6 +6550,7 @@
      "when": {
       "clock": "snow_course"
      },
+     "name": "The whole year",
      "action": "add_shaper",
      "shaper": {
       "kind": "time_series",
@@ -4521,6 +6614,144 @@
      "lay": "{variable}",
      "label": "Add {variable} as a layer",
      "why": "{variable} ({units}) for each water year, October to September, named by the spring it ends in ({a} to {b}), one voice per station. A year the record only partly covers takes the statistic of the values it has; a sum needs most of them.",
+     "none": "No station has {variable} between {a} and {b}."
+    },
+    {
+     "when": {
+      "clock": "snow_course"
+     },
+     "name": "Around a day",
+     "action": "add_shaper",
+     "shaper": {
+      "kind": "time_series",
+      "source": "midway_well",
+      "time_variable": "time",
+      "bucket": {
+       "by": "year",
+       "year_start_month": 10
+      },
+      "derive": []
+     },
+     "span_keys": [
+      "from",
+      "to"
+     ],
+     "pick": {
+      "fields": "fields",
+      "stations": "sites",
+      "stat": true,
+      "around": true
+     },
+     "around": {
+      "months": [
+       11,
+       12,
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8
+      ],
+      "days": [
+       1,
+       15
+      ],
+      "give": [
+       0,
+       7,
+       14,
+       30
+      ],
+      "month": 4,
+      "day": 1,
+      "give_default": 14,
+      "least": [
+       [
+        "any",
+        "Any value",
+        "A year with one value in the window has a value"
+       ],
+       [
+        "half",
+        "Half the days",
+        "A year needs values on half the window's days"
+       ],
+       [
+        "every",
+        "Every day",
+        "A year needs a value on every day of the window"
+       ]
+      ],
+      "least_default": "half",
+      "month_names": [
+       "January",
+       "February",
+       "March",
+       "April",
+       "May",
+       "June",
+       "July",
+       "August",
+       "September",
+       "October",
+       "November",
+       "December"
+      ]
+     },
+     "stats": [
+      [
+       "mean",
+       "Mean",
+       "The mean of the values in the window"
+      ],
+      [
+       "sum",
+       "Sum",
+       "The total over the window"
+      ],
+      [
+       "lowest",
+       "Lowest",
+       "The lowest value in the window"
+      ],
+      [
+       "highest",
+       "Highest",
+       "The highest value in the window"
+      ],
+      [
+       "median",
+       "Median",
+       "The middle value in the window"
+      ],
+      [
+       "last",
+       "Last",
+       "The last value in the window"
+      ]
+     ],
+     "stat_words": {
+      "mean": "the mean of",
+      "sum": "the sum of",
+      "lowest": "the lowest of",
+      "highest": "the highest of",
+      "median": "the median of",
+      "last": "the last of"
+     },
+     "stat_default": {
+      "depth": "mean",
+      "readings": "sum"
+     },
+     "skip_variables_matching": "_flag$",
+     "lay": "{variable}",
+     "label": "Add {variable} as a layer",
+     "why": "{variable} for {day} {mon}, give or take {give} days, in each year: {stat} the values in those {span} days. {rest}",
+     "why_day": "{variable} on {day} {mon} in each year: the value on that day. {rest}",
+     "rest": "A year with fewer than {least} values there is a rest.",
+     "rest_one": "A year with no value there is a rest.",
      "none": "No station has {variable} between {a} and {b}."
     }
    ]

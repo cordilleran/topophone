@@ -119,6 +119,11 @@ fn finite_score(s: &Score) -> Result<(), Error> {
             return bad(format!("score.texture[{i}]"));
         }
     }
+    if let Some(m) = &s.mix
+        && (!fin(m.resonance) || m.filter.iter().chain(&m.space).flatten().any(|x| !fin(*x)))
+    {
+        return bad("score.mix".into());
+    }
     for (i, b) in s.bars.iter().enumerate() {
         if ![b.t, b.dur].into_iter().all(fin)
             || b.values.iter().flatten().any(|v| !v.is_finite())
@@ -606,14 +611,14 @@ impl Session {
             ));
         }
         let (new, inverse) = patch::apply(&doc, &ops)?;
-        // The parts 0.4 added inside open parts (a pace, a fade, brightness, a bass, a region's
+        // The parts 0.4 added inside open parts (a pace, the whole mix, a fade, brightness, a bass, a region's
         // octave, events within a step, timing, a voice's own turn, where hits are read) stay closed to an agent until they are reviewed,
         // whatever op reaches them.
         if by == By::Agent && new_parts(&doc) != new_parts(&new) {
             return Err(Error::new(
                 "denied",
                 "ops",
-                "an agent does not yet edit a pace, a fade, brightness, a bass, a region's octave, events within a step, timing (jitter), a voice's own turn or where hits are read",
+                "an agent does not yet edit a pace, the whole mix, a fade, brightness, a bass, a region's octave, events within a step, timing (jitter), a voice's own turn or where hits are read",
             ));
         }
         self.put_take(name, new)?;
@@ -1809,6 +1814,9 @@ fn new_parts(doc: &Value) -> Vec<(String, Value)> {
     };
     if let Some(v) = set(doc.pointer("/clock/pace")) {
         out.push(("pace".into(), v));
+    }
+    if let Some(v) = set(doc.pointer("/mix")) {
+        out.push(("mix".into(), v));
     }
     for (k, list) in ["/harmony/progression", "/harmony/changes/modes"]
         .iter()

@@ -48,7 +48,7 @@ Engine B (the page) plays everything a score holds. Engine A (the offline WAV re
 
 | Metric | Now | Direction |
 |---|---|---|
-| sg-web wasm | 1,644 KB | hold |
+| sg-web wasm (wasm-opt -Oz) | 2,052 KB (0.4.3) | hold; 0.4.5 adds at most 54 KB |
 | Studio boot transfer, a pack with no netCDF | 2.5 MB (no gzip) | down |
 | Sampled voices loaded when used (25) and the sampled kit | 10.7 MB in all, 0.02 to 1.6 MB each; the kit 1.0 MB | hold |
 | terrio wasm (netCDF/HDF5 and Zarr), loaded only for a netCDF or Zarr read | 15.6 MB, 5.9 MB gzipped | down (a multidim-only build) |

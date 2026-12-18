@@ -1,0 +1,21 @@
+{
+ "id": "lake",
+ "time": {
+  "column": "date",
+  "form": "year-first"
+ },
+ "values": [
+  {
+   "column": "level",
+   "name": "level",
+   "texts": {
+    "T": {
+     "as": "flag",
+     "meaning": "trace",
+     "value": 0
+    }
+   },
+   "other_texts": "gap"
+  }
+ ]
+}

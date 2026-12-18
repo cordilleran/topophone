@@ -373,7 +373,7 @@ fn mentions(v: &Value, shapers: &[String], ids: &std::collections::BTreeSet<Stri
 }
 
 /// The made parts of a take (as JSON), and the take with them left out (Data only): drawn
-/// faders and pace, an opening and an ending, faders bound to made series, the shapers that read
+/// faders and pace, a drawn whole-mix filter or space, an opening and an ending, scenes, faders bound to made series, the shapers that read
 /// made sources, and every layer, derive step and track that reads them. `made_sources` names the made sources.
 pub fn plain(
     doc: &Value,
@@ -453,12 +453,38 @@ pub fn plain(
         parts.push(json_part("pace", "clock", what(p)));
         out["clock"].as_object_mut().map(|c| c.remove("pace"));
     }
+    // The whole mix's filter and space, drawn or bound to a made series (a space from the take's
+    // density is the take's own, not made); the mix goes when neither is left.
+    for k in ["filter", "space"] {
+        if let Some(f) = doc
+            .pointer(&format!("/mix/{k}"))
+            .filter(|f| !f.is_null() && fader_made(f))
+        {
+            parts.push(json_part(k, "mix", what(f)));
+            out["mix"].as_object_mut().map(|m| m.remove(k));
+        }
+    }
+    if out
+        .get("mix")
+        .is_some_and(|m| m.get("filter").is_none() && m.get("space").is_none())
+    {
+        out.as_object_mut().map(|o| o.remove("mix"));
+    }
     // An opening and an ending are made whole: the chord held before and after the data.
     for k in ["opening", "ending"] {
         if doc.get(k).is_some_and(|v| !v.is_null()) {
             parts.push(json_part(k, "take", "made from the harmony"));
             out.as_object_mut().map(|o| o.remove(k));
         }
+    }
+    // Scenes are arrangement, made by hand over the timeline: Data only plays the strips.
+    if doc
+        .get("scenes")
+        .and_then(Value::as_array)
+        .is_some_and(|a| !a.is_empty())
+    {
+        parts.push(json_part("scenes", "take", "arranged by hand"));
+        out.as_object_mut().map(|o| o.remove("scenes"));
     }
     let mut kept = Vec::new();
     for tr in doc
@@ -538,6 +564,34 @@ mod tests {
             panic!()
         };
         Ok((m, v.clone()))
+    }
+
+    #[test]
+    fn data_only_leaves_out_the_scenes() {
+        let none = std::collections::BTreeSet::new();
+        let doc = json!({"scenes": [{"id": "s1", "mute": ["a"], "from": "x", "to": "y"}]});
+        let (out, parts) = plain(&doc, &none).unwrap();
+        assert!(out.get("scenes").is_none(), "{out}");
+        assert_eq!(parts, vec![json_part("scenes", "take", "arranged by hand")]);
+        let (out, parts) = plain(&json!({"scenes": []}), &none).unwrap();
+        assert_eq!(out, json!({"scenes": []}));
+        assert!(parts.is_empty());
+    }
+
+    #[test]
+    fn data_only_leaves_out_a_drawn_space_and_keeps_a_space_from_the_density() {
+        let none = std::collections::BTreeSet::new();
+        let drawn = json!({"drawn": {"points": [["a", 0.5]]}});
+        let dens = json!({"density": {"flip": true}});
+        let (out, parts) = plain(&json!({"mix": {"space": drawn}}), &none).unwrap();
+        assert!(out.get("mix").is_none(), "{out}");
+        assert_eq!(parts, vec![json_part("space", "mix", "drawn")]);
+        let (out, parts) = plain(&json!({"mix": {"filter": drawn, "space": dens}}), &none).unwrap();
+        assert_eq!(out["mix"], json!({"space": dens}));
+        assert_eq!(parts, vec![json_part("filter", "mix", "drawn")]);
+        let (out, parts) = plain(&json!({"mix": {"space": dens}}), &none).unwrap();
+        assert_eq!(out["mix"], json!({"space": dens}));
+        assert!(parts.is_empty());
     }
 
     #[test]

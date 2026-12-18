@@ -82,6 +82,9 @@ def render(score_path, out_wav, render_path=SPEC_DEFAULT):
     # Drum hits are engine B only until R6: refused with a plain message.
     if s.get("hits"):
         raise SystemExit("this score has drum hits: engine A has no drum kit until R6; play it in the page (engine B)")
+    # The whole mix (0.4.5: its filter and its space) is engine B only for now.
+    if s.get("mix"):
+        raise SystemExit("this score has a whole mix (mix: a filter or a space): engine A has no whole-mix stage yet; play it in the page (engine B)")
     # Breathing drones are engine B only too.
     if any(d.get("sway") for d in s.get("drone", [])):
         raise SystemExit("this score has breathing drones (sway): engine A holds drones steady until R6; play it in the page (engine B)")

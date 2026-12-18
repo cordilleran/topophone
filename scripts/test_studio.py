@@ -611,6 +611,19 @@ try:
                 blur(sid); top0 = js(sid, "return document.getElementById('tracks').getBoundingClientRect().top")
                 keys(sid, "e"); time.sleep(0.3); top1 = js(sid, "return document.getElementById('tracks').getBoundingClientRect().top"); keys(sid, "e"); time.sleep(0.2)
                 need(abs(top1 - top0) < 1 and js(sid, "return !document.getElementById('hudwords').hidden") is False, f"{pk}: Explain overlays and moves nothing ({top0} -> {top1})")
+                # "Not said which way is up" (0.4.5, D187): a shipped pack's field says it in its describe
+                # list only, never in the heading or Explain; that is for data of your own (test_own).
+                ns = js(sid, f"""const S = {S}, was = S.state().sel.track, out = [];
+                  for (const t of S.state().tracks) {{ const tr = S.track(t), f = tr.layer || tr.emitter.gate || tr.emitter.field; if (!f) continue;
+                    S.selectTrack(t); out.push({{ t, way: S.way(f), head: document.getElementById('eda-h').textContent }}); }}
+                  // A field the describe list says is not said (a pack whose shapers list fields), laid down as a track.
+                  const nf = S.fields().find((f) => /^not said/.test(S.way(f))), n0 = S.state().tracks.length;
+                  if (nf) {{ S.add(nf, 'notes'); out.push({{ t: nf, way: S.way(nf), head: document.getElementById('eda-h').textContent }}); }}
+                  document.getElementById('explain').click(); const hud = document.getElementById('hudwords').textContent; document.getElementById('explain').click();
+                  if (nf) S.undo(); const back = S.state().tracks.length === n0;
+                  if (was) S.selectTrack(was); return {{ out, hud, nf, back }};""")
+                need(ns["back"] and not any("not said" in o["head"] for o in ns["out"]) and "not said" not in ns["hud"], f"{pk}: a shipped pack's field is not said in its describe list only, never in the heading or Explain ({ns['nf']} {[o['head'] for o in ns['out'] if 'not said' in o['head']][:2]} {ns['hud'][:120]})")
+                print(f"{pk}: {sum('not said' in o['way'] for o in ns['out'])} of {len(ns['out'])} heard fields not said in the describe list ({ns['nf'] or 'no listed field'} laid down), none in the heading")
                 blur(sid); keys(sid, "2"); time.sleep(0.2)
                 need(js(sid, f"return {S}.dock().sec") == "sound" and js(sid, "return !document.getElementById('ds-sound').hidden"), f"{pk}: key 2 shows the Sound section")
                 wide = js(sid, f"return {S}.dock('sound', true)"); narrow = js(sid, f"return {S}.dock('transform', false)")
@@ -945,6 +958,44 @@ try:
                     d1 = js(sid, f"return {S}.score().duration"); words = js(sid, "return [...document.querySelectorAll('#ds-transform .pacewords li')].map((l) => l.textContent)")
                     need(d1 > d0 and js(sid, f"return {S}.scoreEquals()") and any("times as long a step (slower)" in w for w in words), f"{pk}: a drawn pace lengthens the take and says where ({d0} -> {d1}, {words[:3]})")
                     need(js(sid, "return !!document.querySelector('#ds-transform svg.paceline line.calendar')"), f"{pk}: the pace line has the calendar's pace as a reference")
+                    # The whole mix (0.4.5): a card at the foot of Transform holding the filter. Drawn, the
+                    # score carries the line and its points read the corner; following a field with
+                    # values hidden, the card says only how often it changes, with no hertz and no field list.
+                    need(js(sid, "const c = document.querySelector('#ds-transform [data-fold=fader-mix]'); return !!c && c.querySelector('h3').textContent === 'Whole mix' && c.querySelector('h4').textContent === 'Filter' && c.querySelector('.hint').textContent.startsWith('A low-pass on everything you hear')"), f"{pk}: Transform has a Whole mix card holding the filter")
+                    need(js(sid, f"return {S}.pick('Whole mix filter from', 'Drawn')"), f"{pk}: the whole-mix filter can be drawn"); time.sleep(0.4)
+                    js(sid, "const r = document.querySelector('#ds-transform [aria-label=\"Whole mix filter points\"] [aria-label=\"Point 1 value\"]'); r.value = '0.3'; r.dispatchEvent(new Event('input')); r.dispatchEvent(new Event('change'));"); time.sleep(0.5)
+                    mx = js(sid, f"return {{ mix: {S}.score().mix, vt: document.querySelector('#ds-transform [aria-label=\"Whole mix filter points\"] [aria-label=\"Point 1 value\"]')?.getAttribute('aria-valuetext'), eq: {S}.scoreEquals() }}")
+                    need(mx["mix"] and mx["mix"]["filter"] and abs(mx["mix"]["filter"][0][1] - 0.3) < 1e-9 and mx["vt"] == "darker, 800 Hz" and mx["eq"], f"{pk}: a drawn whole-mix filter is in the score and its point reads the corner ({mx})")
+                    made = js(sid, "return document.getElementById('plainbtn')?.title || ''")
+                    need("the whole mix's filter, drawn" in made, f"{pk}: Data only names the drawn filter as made ({made[-160:]})")
+                    mchips = js(sid, "return [...document.querySelector('#ds-transform [aria-label=\"Whole mix filter from\"]').querySelectorAll('button')].map((b) => b.querySelector('.cap').textContent)")
+                    mf = next((c for c in mchips if c not in ("Off", "Drawn")), None)
+                    if mf:
+                        js(sid, f"{S}.pick('Whole mix filter from', {json.dumps(mf)})"); time.sleep(0.4)
+                        js(sid, "document.getElementById('hide').click()"); time.sleep(0.4)
+                        hid = js(sid, "const c = document.querySelector('#ds-transform [data-fold=fader-mix]'); return { text: c.textContent, chips: [...c.querySelector('[aria-label=\"Whole mix filter from\"]').querySelectorAll('button')].length }")
+                        need("where is hidden while values are hidden" in hid["text"] and "Hz" not in hid["text"] and hid["chips"] <= 3, f"{pk}: values hidden, a filter that follows a field shows no hertz and no field list ({hid})")
+                        js(sid, "document.getElementById('hide').click()"); time.sleep(0.4)
+                    # The space (0.4.5 P1): a second fader in the Whole mix card, with a third mode that
+                    # follows how busy the take is. The score carries its line; with values hidden the
+                    # card says only how often it changes: no step label and no share of the data.
+                    sp = js(sid, "const c = document.querySelector('#ds-transform [data-fold=fader-mix]'); const h = [...c.querySelectorAll('h4')].map((x) => x.textContent); const g = c.querySelector('[aria-label=\"Whole mix space from\"]'); return { h, caps: g ? [...g.querySelectorAll('button')].map((b) => b.querySelector('.cap').textContent) : [], hint: [...c.querySelectorAll('.hint')].map((x) => x.textContent) }")
+                    need(sp["h"] == ["Filter", "Space"] and "Follows how busy the take is" in sp["caps"] and "More room when little is playing." in sp["hint"], f"{pk}: the Whole mix card holds a Space fader with a mode that follows how busy the take is ({sp})")
+                    need(js(sid, f"return {S}.pick('Whole mix space from', 'Follows how busy the take is')"), f"{pk}: the space can follow how busy the take is"); time.sleep(0.5)
+                    sx = js(sid, f"return {{ doc: {S}.plan().mix, line: {S}.score().mix?.space, eq: {S}.scoreEquals(), status: document.getElementById('status')?.textContent || '' }}")
+                    need(sx["doc"].get("space", {}).get("density", {}).get("flip") is True and sx["line"] and sx["eq"], f"{pk}: a space from the take's density is in the take and its score, and the page equals the engine ({str(sx)[:300]})")
+                    # A density written without its range (the engine's default, 0 to 1) draws the card.
+                    js(sid, f"{S}.op([{{ op: 'replace', path: '/mix/space', value: {{ density: {{ flip: true }} }} }}], 'space with the default range')"); time.sleep(0.5)
+                    dr = js(sid, "const c = document.querySelector('#ds-transform [data-fold=fader-mix]'); return c ? [...c.querySelectorAll('input[type=range]')].map((r) => `${r.getAttribute('aria-label')}=${r.value}`).filter((x) => / space /.test(x)) : []")
+                    need(any(x.endswith("space lowest=0") for x in dr) and any(x.endswith("space highest=1") for x in dr) and js(sid, f"return {S}.scoreEquals()"), f"{pk}: a density with no range shows its default, 0 to 1 ({dr})")
+                    js(sid, f"{S}.undo()"); time.sleep(0.4)
+                    js(sid, "document.getElementById('hide').click()"); time.sleep(0.4)
+                    labs = js(sid, f"return {S}.score().bars.map((b) => b.label)")
+                    spw = js(sid, "return [...document.querySelector('#ds-transform [data-fold=fader-mix]').querySelectorAll('p.mute')].map((p) => p.textContent).find((t) => t.startsWith('The space')) || ''")
+                    need("where is hidden while values are hidden" in spw and f"changes {max(0, len(sx['line']) - 1)} time{'' if len(sx['line']) == 2 else 's'}" in spw and not any(l in spw for l in labs) and "%" not in spw, f"{pk}: values hidden, the space from density says only how often it changes ({spw})")
+                    js(sid, "document.getElementById('hide').click()"); time.sleep(0.4)
+                    js(sid, f"{S}.undo()"); time.sleep(0.4)
+                    need(not (js(sid, f"return {S}.plan().mix") or {}).get("space"), f"{pk}: Undo takes the space out")
                     # An opening and an ending, made; the data starts 4 s later, the last chord rings.
                     b0 = js(sid, f"return {S}.score().bars[0].t")
                     need(js(sid, f"return {S}.pick('Take opening', '4 s')"), f"{pk}: the Transform section offers an opening"); time.sleep(0.4)
@@ -1030,6 +1081,17 @@ try:
                     pr = js(sid, f"return {S}.plan().harmony.progression || []")
                     need(len(pr) == 4 and js(sid, "return document.querySelectorAll('#chords .chord').length") == 4 and js(sid, f"return {S}.scoreEquals()"), f"{pk}: I IV V I lays four chords ({len(pr)})")
                     bars = js(sid, f"return {S}.score().bars.map((b) => b.label)")
+                    # How the chords move (0.4.5): a two-way radio group on the chord card. The short way
+                    # keeps every note's pitch class and moves no note more than an octave; Undo restores.
+                    cm = js(sid, "const g = document.querySelector('#harmony [aria-label=\"Chords move\"]'); return g && { role: g.getAttribute('role'), radios: [...g.querySelectorAll('[role=radio]')].map((b) => [b.getAttribute('aria-label'), b.getAttribute('aria-checked')]), words: g.closest('.card').textContent }")
+                    need(cm and cm["role"] == "radiogroup" and [r[0] for r in cm["radios"]] == ["By root (every note jumps with the chord), 1 of 2", "The short way (the chord's root moves up or down, whichever is nearer), 2 of 2"] and cm["radios"][0][1] == "true" and "inversion" not in cm["words"].lower(), f"{pk}: Harmony asks how the chords move, by root first ({cm})")
+                    nr = js(sid, f"return {S}.score().notes.map((n) => n.midi)")
+                    need(js(sid, f"return {S}.pick('Chords move', 'The short way')"), f"{pk}: chords can move the short way"); time.sleep(0.5)
+                    nn = js(sid, f"return {S}.score().notes.map((n) => n.midi)")
+                    need(js(sid, f"return {S}.plan().harmony.lead") == "nearest" and js(sid, f"return {S}.scoreEquals()") and len(nn) == len(nr) and all((a_ - b_) % 12 == 0 and abs(a_ - b_) <= 12 for a_, b_ in zip(nr, nn, strict=True)), f"{pk}: the short way keeps each note's pitch class and the page equals the engine")
+                    need("A region with its own key moves by root" in js(sid, "return document.querySelector('#harmony [aria-label=\"Chords move\"]').closest('.card').textContent"), f"{pk}: the short way says what keeps the root")
+                    js(sid, f"{S}.undo()"); time.sleep(0.4)
+                    need(js(sid, f"return {S}.plan().harmony.lead") is None, f"{pk}: Undo puts the chords back to by root")
                     if len(pr) == 4:
                         b1 = bars.index(pr[1]["from"]); b2 = bars.index(pr[2]["from"])
                         # Block 2 (IV) moves pitches against the one-chord score (an in-key IV may keep
@@ -1137,6 +1199,33 @@ try:
                     js(sid, "document.querySelectorAll('#loopcards .lcard button')[1].click()"); time.sleep(0.4)
                     need((js(sid, f"return {S}.plan().loops") or []) == [] and not js(sid, "return document.querySelector('#loopcards .lcard')"), f"{pk}: a card is removed")
                     js(sid, f"{S}.undo()"); js(sid, f"{S}.undo()"); time.sleep(0.3)
+                    # Scenes: a track muted on its strip, saved as a scene over the loop's span, then
+                    # unmuted: it is silent in the span only (page = engine), the band and the card say
+                    # so, a second scene cannot overlap it, a rename is kept; Undo restores the take.
+                    dig = f"const s = {S}.score(); return [s.notes.length, s.drone.length, s.texture.length, (s.hits || []).length, JSON.stringify(s.notes).length, JSON.stringify(s.tracks)]"
+                    d0 = js(sid, dig)
+                    pick = js(sid, f"const s = {S}.score(), [ia, iz] = arguments[0], a = s.bars[ia].t, b = s.bars[iz].t + s.bars[iz].dur, inn = (x) => x.t >= a - 1e-9 && x.t < b - 1e-9; const k = s.tracks.findIndex((tr, i) => !tr.mute && [...s.notes, ...s.drone, ...s.texture, ...(s.hits || [])].some((x) => x.track === i && inn(x))); if (k < 0) return null; const tr = {S}.plan().tracks.find((t) => t.id === s.tracks[k].id); return [k, tr.id, tr.name || tr.id]", [lpA])
+                    if pick:
+                        k, tid, tname = pick
+                        mute = f"document.querySelector('#tracks button[aria-label=\"Mute ' + arguments[0] + '\"]').click()"
+                        js(sid, mute, [tname]); time.sleep(0.3)
+                        js(sid, "[...document.querySelectorAll('#scenecards button')].find((b) => b.textContent === 'Save mutes as scene').click()"); time.sleep(0.4)
+                        js(sid, mute, [tname]); time.sleep(0.4)
+                        sc = js(sid, f"return {S}.plan().scenes || []")
+                        need(len(sc) == 1 and tid in sc[0].get("mute", []) and [labs.index(sc[0]["from"]), labs.index(sc[0]["to"])] == lpA and js(sid, f"return {S}.scoreEquals()"), f"{pk}: Save mutes as scene keeps the mutes over the loop's span ({sc}, {lpA})")
+                        inside = js(sid, f"const s = {S}.score(), [ia, iz] = arguments[0], a = s.bars[ia].t, b = s.bars[iz].t + s.bars[iz].dur, k = arguments[1]; return [...s.notes, ...s.drone, ...s.texture, ...(s.hits || [])].filter((x) => x.track === k && x.t >= a - 1e-9 && x.t < b - 1e-9).length", [lpA, k])
+                        d1 = js(sid, dig)
+                        need(inside == 0 and d1 != d0 and not js(sid, f"return {S}.plan().tracks.find((t) => t.id === arguments[0]).strip.mute", [tid]), f"{pk}: the scene silences {tid} in its span only, so the score changes ({inside} events inside)")
+                        cw = js(sid, "return [document.querySelector('#scenecards .lcard')?.getAttribute('aria-label') || '', [...document.querySelectorAll('#scenebands div')].map((x) => x.textContent), [...document.querySelectorAll('#scenecards button')].find((b) => b.textContent === 'Save mutes as scene').disabled]")
+                        need(cw[0].startswith("Scene Scene 1: ") and f"{sc[0]['from']} to {sc[0]['to']}" in cw[0] and "mutes " in cw[0] and cw[1] == ["Scene 1"] and cw[2] is True, f"{pk}: the scene's card and band say its name, span and mutes; its span cannot take a second scene ({cw})")
+                        js(sid, "const i = document.querySelector('#scenecards .lcard input'); i.value = 'Break'; i.dispatchEvent(new Event('change'))"); time.sleep(0.4)
+                        need((js(sid, f"return {S}.plan().scenes") or [{}])[0].get("name") == "Break" and js(sid, "return [...document.querySelectorAll('#scenebands div')].map((x) => x.textContent)") == ["Break"], f"{pk}: a scene is renamed")
+                        # The scene under each step, which the live region names as play enters it.
+                        sa = js(sid, f"const [a, z] = arguments[0]; return [{S}.sceneAt(a), {S}.sceneAt(z), a > 0 ? {S}.sceneAt(a - 1) : null, {S}.sceneAt(z + 1)]", [lpA])
+                        need(sa == ["Break", "Break", None, None], f"{pk}: the scene under a step is found by its span ({sa})")
+                        for _ in range(4):
+                            js(sid, f"{S}.undo()"); time.sleep(0.25)
+                        need(not js(sid, f"return {S}.plan().scenes") and js(sid, dig) == d0 and js(sid, f"return {S}.scoreEquals()") and not js(sid, "return document.querySelector('#scenecards .lcard')"), f"{pk}: Undo restores the take without the scene")
                 # a region from the loop keeps the track's notes inside it;
                 # its own mode changes only its track; muting silences it; removing it gives back
                 # the starting score; a rebuild stays under 400 ms.
@@ -1362,6 +1451,59 @@ try:
                     else:
                         not_applicable(f"{pk}: the catalogue's other variables (the take reads every variable of its sources)")
                 print(f"{pk}: sources woven {woven}", file=sys.stderr)
+                # A statistic over a window of days (bucket.around), on a clock by spring year: the
+                # chips set the window, the words say it (choices only, even with values hidden), and
+                # each year's value equals pandas on the source file.
+                if ck.get("kind") == "snow_course":
+                    winsrc = next((x for x in idx["sources"] if any(w.get("name") == "Around a day" for w in x["weave"])), None)
+                    if need(winsrc, f"{pk}: a source offers the window recipe"):
+                        v = next(q["variable"] for q in winsrc["variables"] if not q["variable"].endswith("_flag"))
+                        js(sid, f"{S}.srcSelect('{winsrc['id']}', '{v}')"); time.sleep(0.4)
+                        for c in ("Around a day", "Apr", "1", "14 days", "Half the days", "Mean"):
+                            need(js(sid, f"return {S}.weaveClick({json.dumps(c)})"), f"{pk}: window chip {c}"); time.sleep(0.2)
+                        want_why = f"{v} for 1 April, give or take 14 days, in each year: the mean of the values in those 29 days. A year with fewer than 15 values there is a rest."
+                        why = js(sid, "return [...document.querySelectorAll('#srcweave .why')].map((p) => p.textContent).join('|')")
+                        need(want_why in why, f"{pk}: the window's words ({why})")
+                        pressed = js(sid, "return [...document.querySelectorAll('#srcweave [role=group]')].map((g) => g.getAttribute('aria-label') + ':' + [...g.querySelectorAll('button[aria-pressed=true]')].map((b) => b.textContent).join())")
+                        need(all(x in pressed for x in ("Read as:Around a day", "Month:Apr", "Day:1", "Give or take:14 days", "At least:Half the days")), f"{pk}: the window's chips are pressed buttons in labelled groups ({pressed})")
+                        js(sid, f"{S}.blind(true)"); js(sid, f"{S}.srcSelect('{winsrc['id']}', '{v}')"); time.sleep(0.4)
+                        bwhy = js(sid, "return [...document.querySelectorAll('#srcweave .why')].map((p) => p.textContent).join('|')")
+                        need(want_why in bwhy, f"{pk}: with values hidden the window's words are the same choices ({bwhy})")
+                        js(sid, f"{S}.blind(false)"); js(sid, f"{S}.srcSelect('{winsrc['id']}', '{v}')"); time.sleep(0.4)
+                        before = len(js(sid, f"return {S}.state().tracks"))
+                        need(js(sid, f"return {S}.weaveClick({json.dumps('Add ' + v + ' as a layer')})"), f"{pk}: window Add is enabled"); time.sleep(1.5)
+                        sh = js(sid, f"return {S}.plan().shapers").pop()
+                        need(sh.get("bucket", {}).get("around") == {"month": 4, "day": 1, "days": 14} and sh["fields"][0].get("min_count") == 15 and sh["fields"][0]["stat"] == "mean", f"{pk}: the shaper carries the window ({sh.get('bucket')}, {sh['fields']})")
+                        need(len(js(sid, f"return {S}.state().tracks")) == before + 1 and js(sid, f"return {S}.scoreEquals()"), f"{pk}: the window field woven in and laid down")
+                        # Data parity: pandas on the source file, each site and year.
+                        import numpy as np, pandas as pd
+                        fv = js(sid, f"return {S}.fieldValues({json.dumps(sh['id'] + '.' + v)})")
+                        fp = WEB / winsrc["page"]["url"]
+                        doc = json.loads(fp.read_text(encoding="utf-8"))
+                        tu = doc["descriptor"]["variables"]["time"]["units"]
+                        days = pd.to_datetime(tu.split(" since ")[1].strip()[:10]) + pd.to_timedelta(doc["arrays"]["time"], unit="D")
+                        sites = [x["id"] for x in doc["descriptor"]["sites"]]
+                        arr, n = doc["arrays"][v], len(days)
+                        lo, hi = pd.Timestamp(sh["from"]), pd.Timestamp(sh["to"])
+                        mism, checked = [], 0
+                        # Rows come in the shaper's site order (each row's voice is its place in the take).
+                        for k_, row in enumerate(fv["rows"]):
+                            i = sites.index(sh["sites"][k_])
+                            # The page stages an f32 variable as f32 and the engine reads each as its shortest
+                            # decimal (f32_dec), so pandas is given the same numbers.
+                            f32 = doc["descriptor"]["variables"][v].get("dtype") == "f32"
+                            ser = pd.Series([float("nan") if x is None else float(str(np.float32(x))) if f32 else x for x in arr[i * n:(i + 1) * n]], index=days, dtype=float)
+                            ser = ser[(ser.index >= lo) & (ser.index <= hi)].dropna()
+                            for lab, got in zip(fv["labels"], row["values"]):
+                                c = pd.Timestamp(int(lab), 4, 1)
+                                win = ser[(ser.index >= c - pd.Timedelta(days=14)) & (ser.index <= c + pd.Timedelta(days=14))]
+                                want = win.mean() if len(win) >= 15 else None
+                                checked += 1
+                                if (want is None) != (got is None) or (want is not None and abs(want - got) > 1e-9 * max(1, abs(want))):
+                                    mism.append((sh["sites"][k_], lab, got, want))
+                        need(checked and not mism, f"{pk}: the window's values equal pandas ({checked} site-years, {len(mism)} apart: {mism[:3]})")
+                        print(f"{pk}: window parity {checked} site-years, {sum(1 for r in fv['rows'] for x in r['values'] if x is not None)} with a value", file=sys.stderr)
+                        js(sid, f"{S}.undo()"); js(sid, f"{S}.undo()")
         call("DELETE", f"/session/{sid}")
 finally:
     res["assert_failures"] = fails

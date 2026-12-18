@@ -202,9 +202,13 @@ const done = arguments[arguments.length - 1];
     need(st.cols.map((c) => c.role).join() === "time,value,value" && st.form === "year-first", `roles the file settles: ${st.cols.map((c) => c.role)} ${st.form}`);
     document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "?", bubbles: true }));
     need(document.querySelector("#keys").hidden, "the studio's keys stand down while the pane is open");
-    await I.accept();
-    need(/Still to answer \(2\)/.test(I.msg()) && document.activeElement?.id === "imp-way-1", `Accept says what is open and goes to it: ${I.msg()} · ${document.activeElement?.id}`);
-    I.set((t) => { t.cols[1].way = "down"; t.cols[2].way = "up"; t.cols[2].stat = "sum"; t.cols[1].units = "m"; t.cols[2].units = "mm"; t.licence = "Invented Licence 1.0"; });
+    // What a larger number means is not a gate (0.4.5 R1): it starts as not said.
+    need(I.need().length === 0 && document.querySelector("#imp-way-1")?.value === "" && /not said/.test(document.querySelector("#imp-way-1 option:checked")?.textContent), `direction starts as not said and opens nothing: ${I.need().join(" | ")}`);
+    // The role menus sit in the grid's headers, each a native select, with the reader's guess.
+    const ths = [...document.querySelectorAll("#imp-body .imp-grid thead th")];
+    need(ths.length === 3 && ths.every((th, j) => th.querySelector(`select#imp-role-${j}`)) && /^Column rain, .*read as a value \(an amount\).*40 numbers|^Column rain, .*read as a value/.test(ths[2].textContent), `the grid's headers hold the roles: ${ths.map((th) => th.textContent).join(" | ")}`);
+    // With other texts not kept as gaps, the engine refuses an unnamed text, as in 0.4.3.
+    I.set((t) => { t.cols[1].way = "down"; t.cols[2].way = "up"; t.cols[2].stat = "sum"; t.cols[1].units = "m"; t.cols[2].units = "mm"; t.licence = "Invented Licence 1.0"; t.cols[2].otherGap = false; });
     await I.accept();
     need(/"T" 6 times \(first at row 3 \(line 4\), column "rain"\)/.test(I.msg()), `an unnamed text is refused with where: ${I.msg()}`);
     I.set((t) => { t.cols[2].texts.T = { as: "flag", meaning: "trace", value: "0" }; t.cols[1].missing = [-9999]; });
@@ -214,6 +218,109 @@ const done = arguments[arguments.length - 1];
     need(/Save source file/.test(document.querySelector("#steps").textContent), "the imported source can be saved");
     const dp = imp.find((f) => /depth_m$/.test(f));
     need(S.units(dp) === "m" && /less/.test(S.way(dp)), `units and direction travel: ${S.units(dp)} ${S.way(dp)}`);
+    // Read first (0.4.5 R1): texts in a value column and no direction said. The two answers the
+    // file cannot settle (the comma, the date order) are all Accept needs; the texts are kept as
+    // gaps and counted, and the field says "not said". With values hidden no cell's text shows.
+    I.show();
+    const iceCsv = "when;Ice\n01/02/2021;1,250\n02/02/2021;frozen\n03/02/2021;2,500\n04/02/2021;frozen\n05/02/2021;\n06/02/2021;3,750\n07/02/2021;frozen\n";
+    await I.add("invented_ice.csv", iceCsv);
+    S.blind(true); I.set(() => {});
+    const dlg = document.querySelector("#import"), seen = dlg.textContent + [...dlg.querySelectorAll("*")].flatMap((x) => [...x.attributes].map((a) => a.value)).join(" ");
+    need(!/frozen|01\/02\/2021|1,250|3,750/.test(seen) && dlg.querySelectorAll(".imp-grid thead select").length === 2 && !dlg.querySelector(".imp-grid tbody"), "with values hidden the grid shows headers, roles and counts, and no cell's text");
+    need(/Column Ice, .*read as .*6 texts.*1 empty/.test(dlg.querySelector(".imp-grid thead th:nth-child(2)")?.textContent), `the header says its role and counts: ${dlg.querySelector(".imp-grid thead th:nth-child(2)")?.textContent}`);
+    S.blind(false); I.set(() => {});
+    const n5 = I.need().join(" | ");
+    need(/decimal mark/.test(n5) && /day or month/.test(n5), `the comma and the date order are open: ${n5}`);
+    const dm = document.querySelector("#imp-decimal"); dm.value = "point"; dm.dispatchEvent(new Event("change"));
+    I.set((t) => { t.form = "day-first"; });
+    need(I.state().at(-1).cols[1].otherGap && document.querySelector("#imp-other-1")?.checked, "other texts are gaps by default in the page");
+    // The checkbox keeps the focus when the pane redraws. With values hidden and other texts not
+    // gaps, Accept asks to show the values (the engine's refusal would quote the hidden texts).
+    { const og = document.querySelector("#imp-other-1"); og.focus(); og.click(); }
+    need(document.activeElement?.id === "imp-other-1" && !I.state().at(-1).cols[1].otherGap, `the checkbox keeps the focus: ${document.activeElement?.id}`);
+    S.blind(true); I.set(() => {});
+    need(I.need().some((x) => /show values \(H\) to name each text in Ice/.test(x)), `with values hidden, unnamed texts ask for the values: ${I.need().join(" | ")}`);
+    await I.accept();
+    need(document.querySelector("#import").open && !/frozen/.test(I.msg()) && /show values/.test(I.msg()), `and Accept quotes no hidden text: ${I.msg()}`);
+    S.blind(false); I.set((t) => { t.cols[1].otherGap = true; });
+    need(I.need().length === 0 && I.state().at(-1).cols[1].role === "value" && I.state().at(-1).cols[1].way === "", `two answers, and nothing else is open: ${I.need().join(" | ")}`);
+    await I.accept();
+    const icef = S.fields().find((f) => /invented_ice\.Ice$/.test(f));
+    need(!document.querySelector("#import").open && icef, `accepted with two answers: ${I.msg()} · ${S.fields().join(", ")}`);
+    if (!icef) document.querySelector("#imp-cancel").click();
+    need(icef && S.way(icef) === "not said which way is up", `the field says its direction is not said: ${icef && S.way(icef)}`);
+    if (icef) { S.add(icef, "notes"); S.selectTrack(S.state().tracks.at(-1)); }
+    need(/not said which way is up/.test(document.querySelector("#eda-h").textContent), `the heading says not said: ${document.querySelector("#eda-h").textContent}`);
+    document.querySelector("#explain").click();
+    need(/Ice: not said which way is up/.test(document.querySelector("#hudwords").textContent), `Explain says not said: ${document.querySelector("#hudwords").textContent}`);
+    document.querySelector("#explain").click();
+    {
+      const wait = (ms) => new Promise((res) => setTimeout(res, ms));
+      S.sourcesTab(); await wait(500);
+      [...document.querySelectorAll("#srctree [role=treeitem]")].find((b) => /invented_ice/.test(b.textContent))?.click(); await wait(300);
+      [...document.querySelectorAll("#srctree .kids [role=treeitem]")].find((b) => b.firstChild?.textContent === "Ice")?.click(); await wait(300);
+      need(/Ice: 3 cells, kept as gaps/.test(document.querySelector("#srccard").textContent), `the card counts the texts kept as gaps: ${document.querySelector("#srccard").textContent}`);
+    }
+    // R2 (0.4.5): the pack keeps the table. Saved and opened again, its text is the same, byte
+    // for byte; a pack without tables (0.4.3) opens as before, and its source cannot be recoded.
+    if (icef) {
+      const wait = (ms) => new Promise((res) => setTimeout(res, ms));
+      const pd = S.packDoc(), sid = pd.sources[0].source.descriptor.id;
+      need(pd.tables?.length === 1 && pd.tables[0].text === iceCsv && pd.tables[0].id === sid && pd.tables[0].name === "invented_ice.csv" && pd.imports?.length === 1, `the pack keeps the table: ${JSON.stringify(pd.tables?.map((t) => [t.id, t.name, t.text.length]))}`);
+      need(await S.openOwn([{ name: "kept.sgpack.json", text: JSON.stringify(pd) }]), `the pack with its table opens: ${S.log()[0]}`);
+      const pd2 = S.packDoc();
+      need(pd2.tables?.[0]?.text === iceCsv && JSON.stringify(pd2.tables) === JSON.stringify(pd.tables) && JSON.stringify(pd2.imports) === JSON.stringify(pd.imports), "saved and opened again, the table is the same, byte for byte");
+      const old = { ...pd }; delete old.tables;
+      need(await S.openOwn([{ name: "old.sgpack.json", text: JSON.stringify(old) }]) && !("tables" in S.packDoc()) && JSON.stringify(S.packDoc().sources) === JSON.stringify(pd.sources), `an old pack without tables opens as before: ${S.log()[0]}`);
+      S.sourcesTab(); await wait(300); S.srcSelect(sid); await wait(200);
+      need(/This source cannot be recoded: its table was not kept\./.test(document.querySelector("#srccard").textContent), `an imported source without its table says so: ${document.querySelector("#srccard").textContent.slice(0, 300)}`);
+      const bad = { ...pd, tables: [{ id: sid, name: "x.csv", text: 5 }] };
+      need(!(await S.openOwn([{ name: "bad.sgpack.json", text: JSON.stringify(bad) }])) && /bad\.sgpack\.json: table 1 is not a table/.test(S.log()[0]), `a table that is not one is refused in words: ${S.log()[0]}`);
+      const twice = { ...pd, tables: [pd.tables[0], pd.tables[0]] };
+      need(!(await S.openOwn([{ name: "twice.sgpack.json", text: JSON.stringify(twice) }])) && /twice\.sgpack\.json: table 2 \(invented_ice\.csv\) names a source another table names/.test(S.log()[0]), `two tables of one source are refused in words: ${S.log()[0]}`);
+      // A table that is not the one the answers made the source from: recode refuses it in words,
+      // and the source stays (a value moved: 2,500 is 2,600).
+      need(await S.openOwn([{ name: "swapped.sgpack.json", text: JSON.stringify({ ...pd, tables: [{ ...pd.tables[0], text: iceCsv.replace("2,500", "2,600") }] }) }]), `a pack with another table opens: ${S.log()[0]}`);
+      { const src0 = JSON.stringify(S.packDoc().sources); let r = ""; try { await S.recode(sid, { Ice: { units: "cm" } }); } catch (x) { r = x.message; }
+        need(/converted again, the values of Ice would change/.test(r) && JSON.stringify(S.packDoc().sources) === src0, `a recode that would move a value is refused, the source as it was: ${r}`); }
+      const stray = { ...pd, tables: [{ ...pd.tables[0], id: "own.0.other" }] };
+      need(!(await S.openOwn([{ name: "stray.sgpack.json", text: JSON.stringify(stray) }])) && /stray\.sgpack\.json: table 1 \(invented_ice\.csv\) names no source of the pack/.test(S.log()[0]), `a table of no source is refused in words: ${S.log()[0]}`);
+      need(await S.openOwn([{ name: "kept.sgpack.json", text: JSON.stringify(pd) }]), `the pack opens again: ${S.log()[0]}`);
+      // R3a (0.4.5): About and recode. A recode of direction and units keeps the id, changes the
+      // hash, keeps the values and the open take; a take saved before is refused in words until it
+      // is saved again. The card says what it changes before it applies, shows the recipe, and with
+      // values hidden no text of the table. A recode the engine refuses leaves the old source.
+      {
+        const icf = S.fields().find((f) => /\.Ice$/.test(f)), before = S.exportSources(), saved = { ...S.plan(), sources: before }, tr0 = S.plan().tracks.length;
+        S.sourcesTab(); await wait(300); S.srcSelect(sid); await wait(200);
+        const card = document.querySelector("#recode"), recipe = card?.querySelector("#rc-recipe")?.textContent || "";
+        need(card && /This changes what the source says of itself\. Takes saved on it are stamped again when you save\./.test(card.textContent) && JSON.parse(recipe || "{}").values?.[0]?.name === "Ice" && document.querySelector("#rc-way-0") && document.querySelector("#rc-units-0"), `the card says what a recode changes, with the recipe: ${card?.textContent.slice(0, 300)}`);
+        S.blind(true); S.srcSelect(sid); await wait(200);
+        const hid = document.querySelector("#recode"), hidText = hid ? hid.textContent + [...hid.querySelectorAll("*")].flatMap((x) => [...x.attributes].map((a) => a.value)).join(" ") : "";
+        need(hid && !hid.querySelector("#rc-recipe") && !/frozen|1,250|3,750|01\/02\/2021/.test(hidText), "with values hidden the card shows no text of the table");
+        S.blind(false); S.srcSelect(sid); await wait(200);
+        const wy = document.querySelector("#rc-way-0"), un = document.querySelector("#rc-units-0");
+        wy.value = "down"; un.value = "cm";
+        document.querySelector("#rc-apply").click();
+        for (let i = 0; i < 100 && JSON.stringify(S.exportSources()) === JSON.stringify(before); i++) await wait(100);
+        await wait(300);
+        const after = S.exportSources(), pa = S.packDoc();
+        need(after.length === before.length && after.every((x, i) => x.id === before[i].id) && after[0].id === sid && after[0].hash !== before[0].hash && pa.sources[0].source.descriptor.id === sid, `a recode keeps the id and changes the hash: ${JSON.stringify(before)} -> ${JSON.stringify(after)}`);
+        need(S.scoreEquals() && S.score().notes.length > 0 && S.plan().tracks.length === tr0, `the open take still builds, with its tracks: ${S.plan().tracks.length} of ${tr0}`);
+        need(S.way(icf) === "a larger number is less" && S.units(icf) === "cm", `the field says what the recode says: ${S.units(icf)} ${S.way(icf)}`);
+        need(JSON.stringify(pa.sources[0].source.arrays) === JSON.stringify(pd.sources[0].source.arrays) && pa.tables[0].text === iceCsv, "the values and the kept table do not change");
+        need(pa.imports[0].values[0].direction === "down" && pa.imports[0].values[0].units === "cm", `the pack's answers are the recoded ones: ${JSON.stringify(pa.imports[0].values[0])}`);
+        let refused = ""; try { await S.importPlan(saved); } catch (e) { refused = e.message; }
+        need(/saved on other data/.test(refused), `a take saved before the recode is refused in words: ${refused}`);
+        const again = pa.takes.find((t) => t.take.tracks?.length === tr0)?.take;
+        let opened = ""; try { opened = await S.importPlan(again); } catch (e) { opened = `refused: ${e.message}`; }
+        need(again?.sources?.[0]?.hash === after[0].hash && opened === "opened_test", `saved again, it opens: ${opened}`);
+        // A recode the engine refuses leaves the old source in place: the score before equals the score after.
+        const sc0 = JSON.stringify(S.score()), src0 = JSON.stringify(S.exportSources()), pk0 = JSON.stringify(S.packDoc().sources);
+        let r5 = ""; try { await S.recode(sid, { Ice: { direction: "sideways" } }); } catch (e) { r5 = e.message; }
+        need(/direction is one of/.test(r5) && JSON.stringify(S.score()) === sc0 && JSON.stringify(S.exportSources()) === src0 && JSON.stringify(S.packDoc().sources) === pk0 && S.way(icf) === "a larger number is less", `a refused recode leaves the old source: ${r5}`);
+      }
+    }
     // Day or month first, and the comma: asked, never guessed.
     I.show();
     await I.add("invented_dates.csv", "when;v\n03/04/2020;1,500\n05/06/2020;2,250\n");
@@ -246,6 +353,17 @@ const done = arguments[arguments.length - 1];
     const sf = S.fields().find((f) => /storms\.intensity$/.test(f));
     need(!document.querySelector("#import").open && sf, `counted years with storms combined import: ${I.msg()} · ${S.fields().join(", ")}`);
     document.querySelector("#imp-cancel").click();
+    // About and recode on a combined value: the statistic is the combine's, said in words and not
+    // offered; a recode leaves it out (another would be refused).
+    if (sf) {
+      const wait = (ms) => new Promise((res) => setTimeout(res, ms)), id = S.packDoc().sources[0].source.descriptor.id;
+      S.sourcesTab(); await wait(300); S.srcSelect(id); await wait(200);
+      const st = document.querySelector("#rc-statistic-0");
+      need(st && st.tagName === "SPAN" && /Each value is a highest, from the rows that share a time/.test(st.textContent) && !document.querySelector("#rc-stat-0") && document.querySelector("#rc-units-0")?.tagName === "INPUT", `a combined value's statistic is said, not offered: ${st?.outerHTML}`);
+      let r = ""; try { r = await S.recode(id, { intensity: { statistic: "mean", units: "km/h" } }); } catch (x) { r = `refused: ${x.message}`; }
+      const v = S.packDoc().imports[0].values[0];
+      need(/recoded/.test(r) && v.units === "km/h" && !("statistic" in v), `a recode leaves the combine's statistic alone: ${r} ${JSON.stringify(v)}`);
+    }
     // A USGS-style export (invented values): comment lines, a format row, and the zone
     // of each row in its own column across the autumn change. The zone column is found and its
     // zones shown; the import opens.

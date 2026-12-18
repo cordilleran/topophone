@@ -96,6 +96,25 @@
         "plan": "take_fused_roll"
       },
       "out": "take_fused_roll_score.json"
+    },
+    {
+      "id": "plan.set",
+      "params": {
+        "name": "take_fused_mix",
+        "plan": {
+          "$file": "../take_fused_mix.json",
+          "$merge": {
+            "kind": "take/1"
+          }
+        }
+      }
+    },
+    {
+      "id": "score.build",
+      "params": {
+        "plan": "take_fused_mix"
+      },
+      "out": "take_fused_mix_score.json"
     }
   ]
 }

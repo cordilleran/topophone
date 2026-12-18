@@ -1897,6 +1897,157 @@ fn a_bucket_steps_by_calendar_period_and_counts_its_values() {
 }
 
 #[test]
+fn a_window_of_days_takes_its_statistic_by_hand() {
+    // An invented daily series from 2026-10-16 noon: day i has the value i, and day 160 is a gap.
+    // 1 April is day 167 (2027), 533 (2028, a leap year between) and 898 (2029); the data end on
+    // day 899, so the 2029 window holds days 884 to 899 only.
+    let t: Vec<f64> = (0..900).map(|i| 24.0 * f64::from(i)).collect();
+    let mut v: Vec<f64> = (0..900).map(f64::from).collect();
+    v[160] = f64::NAN;
+    let win = |v: &[f64], days: u16, least: u32| {
+        let f = json!([{"id": "x", "variable": "x", "stat": "mean", "min_count": least}]);
+        let b = json!({"by": "year", "year_start_month": 10, "around": {"month": 4, "day": 1, "days": days}});
+        stamped(&bucketed(json!({"bucket": b, "fields": f})), &t, v).unwrap()
+    };
+    let p = win(&v, 14, 15);
+    assert_eq!(
+        p.labels,
+        ["2027", "2028", "2029"],
+        "the labels are the year's"
+    );
+    // 2027: days 153 to 181 less the gap, (29 * 167 - 160) / 28; 2028: 519 to 547; 2029: 884 to 899.
+    let hand_2027 = ((153..=181).sum::<i32>() - 160) as f64 / 28.0;
+    assert_eq!(hand_2027, 167.25);
+    assert_eq!(
+        p.voice_fields["x"][0],
+        [Some(hand_2027), Some(533.0), Some(891.5)]
+    );
+    assert_eq!(
+        p.voice_fields["x_n"][0],
+        [Some(28.0), Some(29.0), Some(16.0)]
+    );
+    assert_eq!(
+        p.value_words,
+        "mean of the year, within 14 days of 1 April, degC"
+    );
+    // A thin window is a rest, its count kept.
+    let thin = win(&v, 14, 17);
+    assert_eq!(
+        thin.voice_fields["x"][0],
+        [Some(hand_2027), Some(533.0), None]
+    );
+    assert_eq!(thin.voice_fields["x_n"][0][2], Some(16.0));
+    // 0 days is the value on the day; a gap on it is a rest with a count of 0.
+    let on = win(&v, 0, 1);
+    assert_eq!(
+        on.voice_fields["x"][0],
+        [Some(167.0), Some(533.0), Some(898.0)]
+    );
+    assert_eq!(on.value_words, "mean of the year, on 1 April, degC");
+    v[533] = f64::NAN;
+    let gap = win(&v, 0, 1);
+    assert_eq!(gap.voice_fields["x"][0][1], None);
+    assert_eq!(gap.voice_fields["x_n"][0][1], Some(0.0));
+    // A sum by hand over a calendar year (no start month): 10 January give or take 2, in 2027
+    // (days 84 to 88), 2028 (449 to 453) and 2029 (815 to 819).
+    let f = json!([{"id": "x", "variable": "x", "stat": "sum", "min_count": 5}]);
+    let b = json!({"by": "year", "around": {"month": 1, "day": 10, "days": 2}});
+    let s = stamped(&bucketed(json!({"bucket": b, "fields": f})), &t, &v).unwrap();
+    assert_eq!(s.labels, ["2026", "2027", "2028", "2029"]);
+    assert_eq!(
+        s.voice_fields["x"][0],
+        [None, Some(430.0), Some(2255.0), Some(4085.0)]
+    );
+    assert_eq!(
+        s.voice_fields["x_n"][0],
+        [Some(0.0), Some(5.0), Some(5.0), Some(5.0)]
+    );
+    // Without a window, the whole year as before, and no around in the file.
+    let whole = stamped(
+        &bucketed(json!({"bucket": {"by": "year", "year_start_month": 10}})),
+        &t,
+        &v,
+    )
+    .unwrap();
+    assert_eq!(whole.labels, p.labels);
+    assert_eq!(whole.value_words, "mean of the year, degC");
+    let j = serde_json::to_value(bucketed(json!({"bucket": {"by": "year"}}))).unwrap();
+    assert_eq!(j["bucket"], json!({"by": "year"}));
+}
+
+#[test]
+fn a_window_of_days_refuses_in_words() {
+    let m = |b: Value| {
+        let mut t = take(
+            json!([series(json!({}))]),
+            json!([]),
+            json!({"root_midi": 48, "scale": [0]}),
+        );
+        t.shapers = vec![sg_core::take::Shaper::TimeSeries(bucketed(
+            json!({"bucket": b}),
+        ))];
+        t.validate().map(|_| ()).map_err(|e| (e.path, e.message))
+    };
+    let at = |month: u8, day: u8, days: u16| json!({"month": month, "day": day, "days": days});
+    let p = "take.shapers[0].bucket.around".to_string();
+    let crosses = "the window crosses the start of the year: move the year's start month";
+    for (b, path, words) in [
+        (
+            json!({"by": "month", "around": at(4, 1, 14)}),
+            &p,
+            "belongs to a bucket of years",
+        ),
+        (
+            json!({"by": "year", "around": at(2, 29, 0)}),
+            &p,
+            "29 February",
+        ),
+        (
+            json!({"by": "year", "around": at(4, 31, 0)}),
+            &p,
+            "a day of that month",
+        ),
+        (
+            json!({"by": "year", "around": at(13, 1, 0)}),
+            &p,
+            "a day of that month",
+        ),
+        (
+            json!({"by": "year", "around": at(7, 1, 184)}),
+            &format!("{p}.days"),
+            "0 to 183",
+        ),
+        (
+            json!({"by": "year", "year_start_month": 10, "around": at(10, 5, 7)}),
+            &p,
+            crosses,
+        ),
+        (
+            json!({"by": "year", "year_start_month": 10, "around": at(9, 28, 3)}),
+            &p,
+            crosses,
+        ),
+        (json!({"by": "year", "around": at(1, 1, 1)}), &p, crosses),
+        (json!({"by": "year", "around": at(12, 31, 1)}), &p, crosses),
+        (json!({"by": "year", "around": at(7, 2, 183)}), &p, crosses),
+    ] {
+        let (gp, gw) = m(b.clone()).unwrap_err();
+        assert_eq!(&gp, path, "{b}");
+        assert!(gw.contains(words), "{b}: {gw}");
+    }
+    for b in [
+        json!({"by": "year", "year_start_month": 10, "around": at(9, 27, 3)}),
+        json!({"by": "year", "year_start_month": 10, "around": at(10, 8, 7)}),
+        json!({"by": "year", "around": at(1, 1, 0)}),
+        json!({"by": "year", "around": at(12, 31, 0)}),
+        json!({"by": "year", "year_start_month": 3, "around": at(2, 28, 0)}),
+        json!({"by": "year", "around": at(7, 2, 181)}),
+    ] {
+        assert!(m(b.clone()).is_ok(), "{b}");
+    }
+}
+
+#[test]
 fn a_bucket_refuses_in_words() {
     let m = |x: Value, t: &[f64]| {
         stamped(&bucketed(x), t, &vec![1.0; t.len()])
@@ -3498,4 +3649,692 @@ fn a_jitter_spread_of_half_a_step_or_more_is_refused_on_the_step_it_meets() {
     t.clock = serde_json::from_value(c).unwrap();
     let e = build(&t).unwrap_err();
     assert!(e.message.contains("step d4"), "{}", e.message);
+}
+
+// ---- 0.4.5: the whole mix ----
+
+/// The faded take with a whole mix as given.
+fn mixed(mix: Value) -> Result<Score, Error> {
+    let mut tr = series(json!({}));
+    tr["strip"] = json!({});
+    let mut t = take(
+        json!([tr]),
+        json!([]),
+        json!({"root_midi": 48, "scale": PENT}),
+    );
+    t.mix = serde_json::from_value(mix).map_err(|e| Error::invalid("take.mix", e.to_string()))?;
+    t.validate()?;
+    build(&t)
+}
+
+#[test]
+fn the_mix_line_is_the_fader_at_each_played_step_and_a_gap_writes_no_point() {
+    // mode: 0 0 1 1 gap 2 2 0, so the filter is 0 0 .5 .5 - 1 1 0.
+    let f = json!({"bind": {"field": "s.mode", "domain": [0.0, 2.0], "range": [0.0, 1.0]}});
+    let s = mixed(json!({"filter": f})).unwrap();
+    let line = s.mix.as_ref().unwrap().filter.clone();
+    // One point where the value changes, at its step's start; none at the gap (d4, 4 s).
+    assert_eq!(
+        line,
+        vec![[0.0, 0.0], [2.0, 0.5], [5.0, 1.0], [7.0, 0.0]],
+        "{line:?}"
+    );
+    // The line equals the same fader as a track's brightness, at every played step with a value.
+    let br = faded(json!({"bright": f}), json!({})).unwrap();
+    for (bar, t, _, b) in v0(&br) {
+        let held = line.iter().rev().find(|p| p[0] <= t).unwrap()[1];
+        assert_eq!(Some(held), b, "step {bar}");
+    }
+    // A drawn line eases as a drawn fader does, and holds past its last point.
+    let d = json!({"drawn": {"points": [["d2", 0.2], ["d6", 1.0]]}});
+    let s = mixed(json!({"filter": d})).unwrap();
+    let line = &s.mix.as_ref().unwrap().filter;
+    let want = [[0.0, 0.2], [3.0, 0.4], [4.0, 0.6], [5.0, 0.8], [6.0, 1.0]];
+    assert!(
+        line.len() == want.len()
+            && line
+                .iter()
+                .zip(&want)
+                .all(|(a, b)| a[0] == b[0] && (a[1] - b[1]).abs() < 1e-12),
+        "{line:?}"
+    );
+}
+
+#[test]
+fn a_take_without_a_mix_scores_as_before_and_resonance_is_left_out_at_0() {
+    let plain = faded(json!({}), json!({})).unwrap();
+    assert!(plain.mix.is_none());
+    let bytes = serde_json::to_string(&plain).unwrap();
+    assert!(
+        !bytes.contains("\"mix\""),
+        "no mix key in a score without one"
+    );
+    // A take with no mix keeps its bytes too.
+    let mut tr = series(json!({}));
+    tr["strip"] = json!({});
+    let t = take(
+        json!([tr]),
+        json!([]),
+        json!({"root_midi": 48, "scale": PENT}),
+    );
+    assert!(!serde_json::to_string(&t).unwrap().contains("\"mix\""));
+    // A drawn mix leaves every event as it was: the mix acts in the player, not on the notes.
+    let d = json!({"drawn": {"points": [["d0", 0.3]]}});
+    let s = mixed(json!({"filter": d})).unwrap();
+    assert_eq!(s.notes, plain.notes);
+    assert_eq!(s.bars, plain.bars);
+    let j = serde_json::to_value(&s).unwrap();
+    assert_eq!(j["mix"], json!({"filter": [[0.0, 0.3]]}));
+    let s = mixed(json!({"filter": d, "resonance": 0.4})).unwrap();
+    assert_eq!(
+        serde_json::to_value(&s).unwrap()["mix"]["resonance"],
+        json!(0.4)
+    );
+    let back: sg_core::take::Mix =
+        serde_json::from_value(json!({"filter": d, "resonance": 0.0})).unwrap();
+    assert!(!serde_json::to_string(&back).unwrap().contains("resonance"));
+}
+
+#[test]
+fn a_mix_is_checked_as_a_fader_and_its_resonance_in_range() {
+    let d = json!({"drawn": {"points": [["d0", 0.3]]}});
+    let e = mixed(json!({"filter": {"drawn": {"points": [["d0", 1.5]]}}})).unwrap_err();
+    assert!(e.path.starts_with("take.mix.filter"), "{e:?}");
+    let e = mixed(json!({"filter": d, "resonance": 2.0})).unwrap_err();
+    assert_eq!(e.path, "take.mix.resonance");
+    let e = mixed(json!({"filter": {}})).unwrap_err();
+    assert!(e.message.contains("not both or neither"), "{e:?}");
+    assert!(
+        mixed(json!({"resonance": 0.5})).is_err(),
+        "a mix holds a filter"
+    );
+    assert!(
+        mixed(json!({"filter": d, "echo": 1})).is_err(),
+        "no unknown fields"
+    );
+}
+
+// ---- 0.4.5: how the chords move (harmony.lead) ----
+
+/// The steps' (root, scale) for a run of block roots, each one step long.
+fn blocks(roots: &[u8], scale: &[u8]) -> Vec<(u8, Vec<u8>)> {
+    roots.iter().map(|r| (*r, scale.to_vec())).collect()
+}
+
+/// Every degree's movement at each change of block, summed: one octave of degrees, 0 to n - 1.
+fn movement(m: &[(u8, Vec<u8>)]) -> u32 {
+    m.windows(2)
+        .map(|w| {
+            (0..w[1].1.len())
+                .map(|d| {
+                    let a = i32::from(crate::util::degree_midi(w[0].0, &w[0].1, d));
+                    let b = i32::from(crate::util::degree_midi(w[1].0, &w[1].1, d));
+                    (a - b).unsigned_abs()
+                })
+                .sum::<u32>()
+        })
+        .sum()
+}
+
+fn pitch_classes(m: &(u8, Vec<u8>)) -> std::collections::BTreeSet<u8> {
+    (0..m.1.len())
+        .map(|d| crate::util::degree_midi(m.0, &m.1, d) % 12)
+        .collect()
+}
+
+#[test]
+fn chords_the_short_way_move_less_than_by_root_and_keep_each_blocks_tones() {
+    use sg_core::take::Lead;
+    const TRIAD: [u8; 3] = [0, 4, 7];
+    const MAJOR: [u8; 7] = [0, 2, 4, 5, 7, 9, 11];
+    // I IV V I on C (48). By root every tone moves 5, 2, then 7 semitones. The short way, worked
+    // by hand: F is nearest at 53 (41 is 7 away, 65 is 12), G at 55 (43 is 12, 67 is 12), and C
+    // at 60 (48 is 7 away, 60 is 5), so every tone moves 5, 2, then 5.
+    let i_iv_v_i = [48, 53, 55, 48];
+    for (scale, by_root, nearest) in [(&TRIAD[..], 42, 36), (&MAJOR[..], 98, 84)] {
+        let m = blocks(&i_iv_v_i, scale);
+        let led = voiced(Lead::Nearest, &m);
+        assert_eq!(
+            led.iter().map(|x| x.0).collect::<Vec<_>>(),
+            vec![48, 53, 55, 60]
+        );
+        assert_eq!(movement(&m), by_root, "by root, {scale:?}");
+        assert_eq!(movement(&led), nearest, "the short way, {scale:?}");
+        assert!(nearest < by_root);
+        // Each block keeps its pitch classes, and its root is the chord's root.
+        for (a, b) in m.iter().zip(led.iter()) {
+            assert_eq!(pitch_classes(a), pitch_classes(b));
+            assert_eq!(a.0 % 12, b.0 % 12);
+        }
+        // By root is the harmony unchanged.
+        assert_eq!(&voiced(Lead::Root, &m)[..], &m[..]);
+    }
+    // I V: the short way goes down a fourth (43), not up a fifth: every tone moves 5, not 7.
+    let m = blocks(&[48, 55], &TRIAD);
+    let led = voiced(Lead::Nearest, &m);
+    assert_eq!(led[1].0, 43);
+    assert_eq!((movement(&m), movement(&led)), (21, 15));
+    // A run of steps in one block is one block: every step of it is placed alike.
+    let m = blocks(&[48, 48, 55, 55, 55, 48], &TRIAD);
+    let led = voiced(Lead::Nearest, &m);
+    assert_eq!(
+        led.iter().map(|x| x.0).collect::<Vec<_>>(),
+        vec![48, 48, 43, 43, 43, 48]
+    );
+    // A tie keeps the root where it is: a tritone (6 semitones) up stays up.
+    let placed = |roots: &[u8], scale: &[u8]| -> Vec<u8> {
+        voiced(Lead::Nearest, &blocks(roots, scale))
+            .iter()
+            .map(|x| x.0)
+            .collect()
+    };
+    assert_eq!(placed(&[48, 54], &TRIAD), vec![48, 54]);
+    // A placing that takes the block's octave out of 0 to 127 is skipped.
+    assert_eq!(
+        placed(&[120, 110], &[0, 7]),
+        vec![120, 110],
+        "122 + 7 is past 127"
+    );
+    assert_eq!(placed(&[0, 11], &[0, 7]), vec![0, 11], "-1 is below 0");
+    assert_eq!(placed(&[3, 13], &[0, 7]), vec![3, 1]);
+}
+
+/// A take with a series track on degree 0 and a following drone, I IV V I by step.
+fn led_take(lead: Option<&str>, changes: bool) -> Take {
+    let mut h = if changes {
+        // mode: 0 0 1 1 gap 2 2 0: C, C, F, F, C (a gap is mode 0), G, G, C.
+        json!({"root_midi": 48, "scale": [0, 4, 7], "changes": {"field": "s.mode", "edges": [1.0, 2.0],
+            "modes": [{"id": "i", "scale": [0, 4, 7]}, {"id": "iv", "root_offset": 5, "scale": [0, 4, 7]},
+                      {"id": "v", "root_offset": 7, "scale": [0, 4, 7]}]}})
+    } else {
+        json!({"root_midi": 48, "scale": [0, 4, 7], "progression": [
+            {"id": "i", "from": "d0"}, {"id": "iv", "from": "d2", "root_offset": 5},
+            {"id": "v", "from": "d4", "root_offset": 7}, {"id": "i2", "from": "d6"}]})
+    };
+    if let Some(l) = lead {
+        h["lead"] = json!(l);
+    }
+    let tracks = json!([series(json!({"degree": {"fixed": 0.0}})),
+        {"id": "bed", "kind": "drone", "emitter": {"type": "hold", "midi": 36, "level": {"fixed": 0.2}, "follow": true}},
+        {"id": "low", "kind": "drone", "emitter": {"type": "hold", "midi": 36, "level": {"fixed": 0.2}, "bass": true}}]);
+    take(tracks, json!([]), h)
+}
+
+fn v0_midi(s: &Score) -> Vec<u8> {
+    (0..8)
+        .map(|b| {
+            s.notes
+                .iter()
+                .find(|n| n.bar == b && n.voice == 0)
+                .map_or(0, |n| n.midi)
+        })
+        .collect()
+}
+
+#[test]
+fn the_short_way_moves_the_data_pitches_only_and_a_take_without_lead_keeps_its_bytes() {
+    let root = build(&led_take(None, false)).unwrap();
+    let near = build(&led_take(Some("nearest"), false)).unwrap();
+    assert_eq!(v0_midi(&root), vec![48, 48, 53, 53, 55, 55, 48, 48]);
+    assert_eq!(v0_midi(&near), vec![48, 48, 53, 53, 55, 55, 60, 60]);
+    // The drones that follow the chord and the bass keep the true root.
+    assert_eq!(
+        serde_json::to_value(&root.drone).unwrap(),
+        serde_json::to_value(&near.drone).unwrap()
+    );
+    // Lead absent and lead "root" score alike, and "root" is left out of the take.
+    let explicit = led_take(Some("root"), false);
+    assert!(
+        !serde_json::to_string(&explicit)
+            .unwrap()
+            .contains("\"lead\"")
+    );
+    assert_eq!(
+        serde_json::to_string(&build(&explicit).unwrap()).unwrap(),
+        serde_json::to_string(&root).unwrap()
+    );
+    assert!(
+        serde_json::to_string(&led_take(Some("nearest"), false))
+            .unwrap()
+            .contains("\"lead\":\"nearest\"")
+    );
+    // Under changes too: C C F F C G G C; the short way puts G down (43), then C back (48).
+    let root = build(&led_take(None, true)).unwrap();
+    let near = build(&led_take(Some("nearest"), true)).unwrap();
+    assert_eq!(v0_midi(&root)[5..7], [55, 55]);
+    assert_eq!(v0_midi(&near), vec![48, 48, 53, 53, 48, 43, 43, 48]);
+    assert_eq!(
+        serde_json::to_value(&root.drone).unwrap(),
+        serde_json::to_value(&near.drone).unwrap()
+    );
+    // An unknown lead is refused.
+    let mut h = serde_json::to_value(&led_take(None, false).harmony).unwrap();
+    h["lead"] = json!("inversion");
+    assert!(serde_json::from_value::<sg_core::take::Harmony>(h).is_err());
+}
+
+#[test]
+fn the_short_way_starts_at_the_first_played_step() {
+    // C C F F G G C C, played from d6: the chain starts there, so the first C heard keeps its
+    // true root (48), not the 60 the chain over the whole table gives it. From d4, G is first and
+    // keeps 55; C then goes up to 60, as over the whole table.
+    let played = |from: &str| {
+        let mut t = led_take(Some("nearest"), false);
+        let mut c = serde_json::to_value(&t.clock).unwrap();
+        c["play"] = json!([from, "d7"]);
+        t.clock = serde_json::from_value(c).unwrap();
+        let s = build(&t).unwrap();
+        let mut m: Vec<(usize, u8)> = s
+            .notes
+            .iter()
+            .filter(|n| n.voice == 0)
+            .map(|n| (n.bar, n.midi))
+            .collect();
+        m.sort_unstable();
+        m.dedup();
+        m.into_iter().map(|x| x.1).collect::<Vec<_>>()
+    };
+    assert_eq!(played("d6"), vec![48, 48]);
+    assert_eq!(played("d4"), vec![55, 55, 60, 60]);
+}
+
+#[test]
+fn a_region_with_its_own_harmony_keeps_its_root_under_the_short_way() {
+    let mut t = led_take(Some("nearest"), false);
+    let mut tr = serde_json::to_value(&t.tracks[0]).unwrap();
+    tr["regions"] = json!([{"id": "r", "from": "d6", "to": "d7", "harmony": {"root_offset": 0, "scale": [0, 4, 7]}}]);
+    t.tracks[0] = serde_json::from_value(tr).unwrap();
+    let s = build(&t).unwrap();
+    assert_eq!(v0_midi(&s)[6..], [48, 48], "the region keeps by root");
+}
+
+// ---- 0.4.5: the space (mix.space) ----
+
+/// A series track (two voices; voice b has a gap at d3) and a drum track over d2 to d7, with a
+/// whole mix as given; `mute` mutes both tracks.
+fn spaced(mix: Value, mute: bool) -> Result<Score, Error> {
+    let mut tr = series(json!({}));
+    tr["strip"] = json!({"mute": mute});
+    let dr = json!({"id": "dr", "kind": "kit", "strip": {"mute": mute}, "emitter": {"type": "drums", "length": 4, "rows": [
+        {"id": "k", "drum": "kick", "steps": "x.xx"}]}});
+    let mut t = take(
+        json!([tr, dr]),
+        json!([]),
+        json!({"root_midi": 48, "scale": PENT}),
+    );
+    let mut c = serde_json::to_value(&t.clock).unwrap();
+    c["play"] = json!(["d2", "d7"]);
+    t.clock = serde_json::from_value(c).unwrap();
+    t.mix = serde_json::from_value(mix).map_err(|e| Error::invalid("take.mix", e.to_string()))?;
+    t.validate()?;
+    build(&t)
+}
+
+/// The space at each played step worked by the test from the score's own notes and hits: counted
+/// by each event's step, as a share of the busiest, flipped, a mean over `w` steps each side, then
+/// placed in [lo, hi]; six places at each stage.
+fn density_by_hand(s: &Score, flip: bool, w: usize, lo: f64, hi: f64) -> Vec<f64> {
+    let r6 = |x: f64| (x * 1e6).round() / 1e6;
+    let n = s.bars.len();
+    let mut c = vec![0u32; n];
+    for b in s
+        .notes
+        .iter()
+        .map(|x| x.bar)
+        .chain(s.hits.iter().map(|h| h.bar))
+    {
+        c[b] += 1;
+    }
+    let most = f64::from(*c.iter().max().unwrap());
+    let u: Vec<f64> = c
+        .iter()
+        .map(|x| {
+            let v = r6(f64::from(*x) / most);
+            if flip { r6(1.0 - v) } else { v }
+        })
+        .collect();
+    (0..n)
+        .map(|b| {
+            let (a, z) = (b.saturating_sub(w), (b + w).min(n - 1));
+            r6(lo + (hi - lo) * r6(u[a..=z].iter().sum::<f64>() / (z - a + 1) as f64))
+        })
+        .collect()
+}
+
+/// The line as one value a played step: the last point at or before each step's start.
+fn line_at_steps(s: &Score, line: &[[f64; 2]]) -> Vec<f64> {
+    s.bars
+        .iter()
+        .map(|b| line.iter().rev().find(|p| p[0] <= b.t).unwrap()[1])
+        .collect()
+}
+
+#[test]
+fn the_space_follows_the_takes_density_counted_from_its_notes_and_hits() {
+    for (flip, w, lo, hi) in [
+        (false, 0, 0.0, 1.0),
+        (true, 0, 0.2, 1.0),
+        (true, 1, 0.2, 0.9),
+        (true, 16, 0.0, 1.0),
+    ] {
+        let m = json!({"space": {"density": {"flip": flip, "range": [lo, hi], "smooth_steps": w}}});
+        let s = spaced(m, false).unwrap();
+        assert_eq!(s.bars.len(), 6, "a play window of six steps");
+        assert!(s.notes.iter().any(|n| n.bar == 1) && !s.hits.is_empty());
+        let line = s.mix.as_ref().unwrap().space.clone();
+        let want = density_by_hand(&s, flip, w, lo, hi);
+        assert_eq!(
+            line_at_steps(&s, &line),
+            want,
+            "flip {flip}, smooth {w}: {line:?}"
+        );
+        // One point where the value changes, at its step's start, and none elsewhere.
+        assert!(line.windows(2).all(|p| p[0][1] != p[1][1]));
+        assert_eq!(line[0][0], s.bars[0].t);
+        assert!(line.iter().all(|p| s.bars.iter().any(|b| b.t == p[0])));
+    }
+    // The busy steps differ from the quiet ones: d3's gap in voice b makes it quieter.
+    let s = spaced(json!({"space": {"density": {"flip": true}}}), false).unwrap();
+    assert!(line_at_steps(&s, &s.mix.as_ref().unwrap().space)[1] > 0.0);
+    // Every track muted: nothing to count, no busiest step, no division by zero, no points.
+    let s = spaced(
+        json!({"space": {"density": {"flip": true, "range": [0.2, 1.0]}}}),
+        true,
+    )
+    .unwrap();
+    assert!(s.notes.is_empty() && s.hits.is_empty());
+    let mx = s.mix.as_ref().unwrap();
+    assert!(mx.space.is_empty() && mx.filter.is_empty());
+    let j = serde_json::to_value(&s).unwrap();
+    assert_eq!(
+        j["mix"],
+        json!({}),
+        "no space points and no filter: neither key"
+    );
+}
+
+#[test]
+fn a_space_fader_is_a_line_as_the_filter_and_a_space_is_checked() {
+    let d = json!({"drawn": {"points": [["d2", 0.0], ["d7", 1.0]]}});
+    let s = spaced(json!({"space": d}), false).unwrap();
+    let j = serde_json::to_value(&s).unwrap();
+    assert!(j["mix"].get("filter").is_none(), "{}", j["mix"]);
+    assert_eq!(j["mix"]["space"].as_array().unwrap().len(), 6);
+    assert_eq!(j["mix"]["space"][0], json!([s.bars[0].t, 0.0]));
+    // A filter and a space together; a filter alone keeps M1's line and has no space key.
+    let s = spaced(json!({"filter": d, "space": {"density": {}}}), false).unwrap();
+    assert!(
+        !s.mix.as_ref().unwrap().filter.is_empty() && !s.mix.as_ref().unwrap().space.is_empty()
+    );
+    let s = spaced(json!({"filter": d}), false).unwrap();
+    assert!(
+        serde_json::to_value(&s).unwrap()["mix"]
+            .get("space")
+            .is_none()
+    );
+    // Density's defaults: no flip, the full range, no smoothing; they round-trip as given.
+    let back: sg_core::take::Mix =
+        serde_json::from_value(json!({"space": {"density": {}}})).unwrap();
+    assert_eq!(
+        serde_json::to_value(&back).unwrap(),
+        json!({"space": {"density": {"flip": false, "range": [0.0, 1.0], "smooth_steps": 0}}})
+    );
+    for (bad, at) in [
+        (
+            json!({"space": {"density": {"range": [0.0, 1.5]}}}),
+            "take.mix.space.density.range[1]",
+        ),
+        (
+            json!({"space": {"density": {"range": [-0.1, 1.0]}}}),
+            "take.mix.space.density.range[0]",
+        ),
+        (
+            json!({"space": {"density": {"smooth_steps": 17}}}),
+            "take.mix.space.density.smooth_steps",
+        ),
+        (
+            json!({"space": {"drawn": {"points": [["d2", 1.2]]}}}),
+            "take.mix.space",
+        ),
+        (json!({"resonance": 0.2}), "take.mix"),
+    ] {
+        let e = spaced(bad.clone(), false).unwrap_err();
+        assert!(e.path.starts_with(at), "{bad}: {e:?}");
+    }
+    assert!(
+        spaced(
+            json!({"space": {"density": {"flip": true, "echo": 1}}}),
+            false
+        )
+        .is_err()
+    );
+    assert!(spaced(json!({"space": 0.5}), false).is_err());
+    let e = spaced(
+        json!({"space": {"density": {}, "drawn": {"points": [["d2", 0.5]]}}}),
+        false,
+    )
+    .unwrap_err();
+    assert!(e.message.contains("not both"), "{e:?}");
+    // Only the space follows the take's density: a filter or a track's fade refuses it.
+    let e = spaced(json!({"filter": {"density": {}}}), false).unwrap_err();
+    assert_eq!(e.path, "take.mix.filter.density");
+    let e = faded(json!({"fade": {"density": {}}}), json!({})).unwrap_err();
+    assert!(e.path.ends_with("strip.fade.density"), "{e:?}");
+}
+
+// ---- Scenes (0.4.5 S1): spans on the timeline, compiled into the one score ----
+
+/// Three tracks: `n` (a note a step a voice), `long` (notes that ring three steps) and `bed`
+/// (a held drone, one run), with `scenes` and the strips' mutes as given.
+fn scened(scenes: Value, strip_mute: &[&str]) -> Take {
+    let mut long = series(json!({"ring_slots": 3.0}));
+    long["id"] = json!("long");
+    let mut tracks = json!([series(json!({})), long,
+        {"id": "bed", "kind": "drone", "emitter": {"type": "hold", "midi": 36, "level": {"fixed": 0.2}}}]);
+    for tr in tracks.as_array_mut().unwrap() {
+        if strip_mute.contains(&tr["id"].as_str().unwrap()) {
+            tr["strip"] = json!({"mute": true});
+        }
+    }
+    let mut t = take(tracks, json!([]), json!({"root_midi": 48, "scale": PENT}));
+    t.scenes = serde_json::from_value(scenes).unwrap();
+    t
+}
+
+fn track_of(s: &Score, id: &str) -> usize {
+    s.tracks.iter().position(|x| x.id == id).unwrap()
+}
+
+#[test]
+fn a_scene_mutes_its_tracks_inside_its_span_and_the_strips_hold_outside() {
+    let plain = build(&scened(json!([]), &[])).unwrap();
+    // d2 to d4 (2 s to 5 s): n is silent there; bed, muted on its strip, sounds there only.
+    let s = build(&scened(
+        json!([{"id": "s1", "name": "Break", "mute": ["n"], "from": "d2", "to": "d4"}]),
+        &["bed"],
+    ))
+    .unwrap();
+    let (n, bed) = (track_of(&s, "n"), track_of(&s, "bed"));
+    let inside = |t: f64| (2.0 - 1e-9..5.0 - 1e-9).contains(&t);
+    let mine: Vec<&Note> = s.notes.iter().filter(|x| x.track == Some(n)).collect();
+    assert!(
+        !mine.is_empty() && mine.iter().all(|x| !inside(x.t)),
+        "{mine:?}"
+    );
+    // Outside the span n is as it was.
+    let was: Vec<&Note> = plain
+        .notes
+        .iter()
+        .filter(|x| x.track == Some(n) && !inside(x.t))
+        .collect();
+    assert_eq!(mine, was);
+    assert_eq!(s.tracks[n].events, mine.len());
+    let beds: Vec<&Drone> = s.drone.iter().filter(|x| x.track == Some(bed)).collect();
+    assert!(
+        !beds.is_empty()
+            && beds
+                .iter()
+                .all(|x| inside(x.t) && x.t + x.dur <= 5.0 + 1e-9)
+    );
+    assert_eq!(s.tracks[bed].events, beds.len());
+    // Solo stays on top: a soloed track keeps the rest silent, scenes or not.
+    let mut solo = scened(
+        json!([{"id": "s1", "mute": ["n"], "from": "d2", "to": "d4"}]),
+        &["bed"],
+    );
+    solo.tracks[1].strip.solo = true;
+    let s = build(&solo).unwrap();
+    assert!(
+        s.notes
+            .iter()
+            .all(|x| x.track == Some(track_of(&s, "long")))
+    );
+    assert!(s.drone.is_empty());
+}
+
+#[test]
+fn a_held_note_ends_at_the_edge_where_its_track_is_muted_and_never_starts_late() {
+    let plain = build(&scened(json!([]), &[])).unwrap();
+    let s = build(&scened(
+        json!([{"id": "s1", "mute": ["long"], "from": "d3", "to": "d4"}]),
+        &[],
+    ))
+    .unwrap();
+    let k = track_of(&s, "long");
+    let was: Vec<&Note> = plain.notes.iter().filter(|x| x.track == Some(k)).collect();
+    let now: Vec<&Note> = s.notes.iter().filter(|x| x.track == Some(k)).collect();
+    // Notes that start in d3 or d4 are gone; none starts at the span's end in their place.
+    assert!(now.iter().all(|x| !(3.0 - 1e-9..5.0 - 1e-9).contains(&x.t)));
+    assert_eq!(
+        now.len(),
+        was.iter()
+            .filter(|x| !(3.0 - 1e-9..5.0 - 1e-9).contains(&x.t))
+            .count()
+    );
+    // A note from d1 or d2 that rang into d3 ends at 3 s; the rest keep their length.
+    let mut cut = 0;
+    for x in &now {
+        let w = was
+            .iter()
+            .find(|w| w.t == x.t && w.voice == x.voice)
+            .unwrap();
+        if w.t < 3.0 && w.t + w.dur > 3.0 + 1e-9 {
+            assert!((x.t + x.dur - 3.0).abs() < 1e-9, "{x:?}");
+            cut += 1;
+        } else {
+            assert_eq!(x.dur, w.dur);
+        }
+    }
+    assert!(cut > 0, "the take has a note that rings into the span");
+    // The drone's run ends at the edge where a scene mutes it, and comes back after.
+    let s = build(&scened(
+        json!([{"id": "s1", "mute": ["bed"], "from": "d3", "to": "d4"}]),
+        &[],
+    ))
+    .unwrap();
+    let b = track_of(&s, "bed");
+    let beds: Vec<&Drone> = s.drone.iter().filter(|x| x.track == Some(b)).collect();
+    assert!(
+        beds.iter()
+            .all(|x| x.t + x.dur <= 3.0 + 1e-9 || x.t >= 5.0 - 1e-9)
+    );
+    assert!(beds.iter().any(|x| x.t >= 5.0 - 1e-9) && beds.iter().any(|x| x.t < 3.0));
+}
+
+#[test]
+fn scenes_are_checked_by_label_and_may_not_overlap() {
+    let t = scened(
+        json!([{"id": "a", "name": "Verse", "mute": [], "from": "d1", "to": "d3"},
+               {"id": "b", "name": "Break", "mute": ["n"], "from": "d3", "to": "d5"}]),
+        &[],
+    );
+    t.validate().unwrap();
+    let e = build(&t).unwrap_err();
+    assert_eq!(e.path, "take.scenes");
+    assert!(e.message.contains("Verse and Break overlap at d3"), "{e:?}");
+    let e = build(&scened(
+        json!([{"id": "a", "mute": [], "from": "d3", "to": "d1"}]),
+        &[],
+    ))
+    .unwrap_err();
+    assert!(e.message.contains("forward"));
+    let e = build(&scened(
+        json!([{"id": "a", "mute": [], "from": "d9", "to": "d1"}]),
+        &[],
+    ))
+    .unwrap_err();
+    assert!(e.message.contains("no step is labelled d9"));
+    // Track ids are checked, once each; ids distinct; at most 16.
+    let bad = |v: Value| scened(v, &[]).validate().unwrap_err();
+    assert!(
+        bad(json!([{"id": "a", "mute": ["zz"], "from": "d1", "to": "d1"}]))
+            .message
+            .contains("no track has the id zz")
+    );
+    assert!(
+        bad(json!([{"id": "a", "mute": ["n", "n"], "from": "d1", "to": "d1"}]))
+            .message
+            .contains("named twice")
+    );
+    assert!(
+        bad(json!([{"id": "a", "from": "d1", "to": "d1"}, {"id": "a", "from": "d2", "to": "d2"}]))
+            .message
+            .contains("distinct")
+    );
+    let many: Vec<Value> = (0..17)
+        .map(|i| json!({"id": format!("s{i}"), "from": "d0", "to": "d0"}))
+        .collect();
+    assert!(bad(json!(many)).message.contains("at most 16"));
+    // A loop card shares the shape and mutes nothing.
+    let mut t = scened(json!([]), &[]);
+    t.loops = serde_json::from_value(json!([{"id": "l", "mute": ["n"], "from": "d1", "to": "d2"}]))
+        .unwrap();
+    assert!(t.validate().unwrap_err().message.contains("mutes nothing"));
+    // Adjacent spans are fine.
+    build(&scened(
+        json!([{"id": "a", "mute": ["n"], "from": "d1", "to": "d2"},
+               {"id": "b", "mute": ["bed"], "from": "d3", "to": "d5"}]),
+        &[],
+    ))
+    .unwrap();
+}
+
+#[test]
+fn scenes_that_mute_as_the_strips_do_score_as_the_take_without_them() {
+    for strips in [&[][..], &["bed"][..], &["n", "long"][..]] {
+        let plain = build(&scened(json!([]), strips)).unwrap();
+        let same: Vec<Value> = [("d0", "d1"), ("d2", "d2"), ("d5", "d7")]
+            .iter()
+            .enumerate()
+            .map(|(i, (a, z))| json!({"id": format!("s{i}"), "mute": strips, "from": a, "to": z}))
+            .collect();
+        let t = scened(json!(same), strips);
+        assert!(serde_json::to_string(&t).unwrap().contains("\"scenes\""));
+        assert_eq!(
+            serde_json::to_string(&build(&t).unwrap()).unwrap(),
+            serde_json::to_string(&plain).unwrap(),
+            "{strips:?}"
+        );
+    }
+    // No scenes: the field is left out of the take, so its bytes are the 0.4.3 bytes.
+    assert!(
+        !serde_json::to_string(&scened(json!([]), &[]))
+            .unwrap()
+            .contains("scenes")
+    );
+}
+
+#[test]
+fn the_space_counts_density_after_the_scenes() {
+    let mut t = scened(
+        json!([{"id": "s1", "mute": ["n", "long"], "from": "d2", "to": "d3"}]),
+        &[],
+    );
+    t.mix = Some(serde_json::from_value(json!({"space": {"density": {"flip": true}}})).unwrap());
+    let s = build(&t).unwrap();
+    assert!(!s.notes.iter().any(|x| x.bar == 2 || x.bar == 3));
+    let want = density_by_hand(&s, true, 0, 0.0, 1.0);
+    assert_eq!(line_at_steps(&s, &s.mix.as_ref().unwrap().space), want);
+    // The muted steps are the quietest, so they get the most room.
+    assert_eq!(want[2], 1.0);
 }

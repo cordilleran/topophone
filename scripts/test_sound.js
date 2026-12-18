@@ -118,6 +118,36 @@ const done = arguments[arguments.length - 1];
     need(bruns === 1 && rms(bx, 150, 180) < rms(bx, 10, 40) * 0.95, "a drone's brightness moves inside the run");
     const gap = mk(want); gap.drone[100].level = 0; need(E.droneRuns(gap).length === 2, "a silent step ends a drone's run");
   }
+  // The whole-mix filter (0.4.5): white noise offline through the stage, the filter set by a mix
+  // line at 0.2 and at 1. Above 4 kHz the noise falls by 24 dB or more at 0.2, by under 0.5 dB open.
+  {
+    const M = await import("./mix.js"), fs = 44100, n = 1 << 16, N = 4096;
+    const fft = (re, im) => {
+      for (let i = 1, j = 0; i < N; i++) { let bit = N >> 1; for (; j & bit; bit >>= 1) j ^= bit; j ^= bit; if (i < j) { [re[i], re[j]] = [re[j], re[i]]; [im[i], im[j]] = [im[j], im[i]]; } }
+      for (let len = 2; len <= N; len <<= 1) {
+        const a = (-2 * Math.PI) / len, wr = Math.cos(a), wi = Math.sin(a), h = len >> 1;
+        for (let i = 0; i < N; i += len) { let cr = 1, ci = 0; for (let k = 0; k < h; k++) { const p = i + k, q = p + h, vr = re[q] * cr - im[q] * ci, vi = re[q] * ci + im[q] * cr; re[q] = re[p] - vr; im[q] = im[p] - vi; re[p] += vr; im[p] += vi; const t = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = t; } }
+      }
+    };
+    // The power above f0, summed over Hann-windowed frames (the first frame left out: the filter settles).
+    const above = (x, f0) => { let e = 0; const k0 = Math.ceil((f0 * N) / fs); for (let a = N; a + N <= x.length; a += N) { const re = new Float64Array(N), im = new Float64Array(N); for (let i = 0; i < N; i++) re[i] = x[a + i] * (0.5 - 0.5 * Math.cos((2 * Math.PI * i) / N)); fft(re, im); for (let k = k0; k < N / 2; k++) e += re[k] * re[k] + im[k] * im[k]; } return e; };
+    const noise = new Float32Array(n); let seed = 5; for (let i = 0; i < n; i++) { seed = (seed * 1664525 + 1013904223) >>> 0; noise[i] = (seed / 4294967296 - 0.5) * 0.2; }
+    const through = async (v) => {
+      const c = new OfflineAudioContext(1, n, fs), b = c.createBuffer(1, n, fs), src = c.createBufferSource(), st = M.mixStage(c, render.engine.b, false);
+      b.copyToChannel(noise, 0); src.buffer = b; M.mixWhole(st, { bars: [], mix: { filter: [[0, v]] } }, fs);
+      // The filter is the stage's input: read at its own output, so the compressor's gain is not in the measure.
+      src.connect(st.input); st.lp.connect(c.destination); src.start(0);
+      return (await c.startRendering()).getChannelData(0);
+    };
+    const fall = async (v) => 10 * Math.log10(above(await through(v), 4000) / above(noise, 4000));
+    const dark = await fall(0.2), open = await fall(1);
+    need(dark <= -24, `the whole-mix filter at 0.2 takes 24 dB or more off the noise above 4 kHz (${dark.toFixed(1)} dB)`);
+    need(Math.abs(open) < 0.5, `the whole-mix filter open leaves the noise above 4 kHz within 0.5 dB (${open.toFixed(3)} dB)`);
+    // The line: each point reached at its time, gliding over the step before it, held through a gap.
+    const k = M.mixLine({ bars: [0, 1, 2, 3, 4, 5].map((t) => ({ t })), mix: { filter: [[0, 0.2], [2, 0.6], [5, 1]] } });
+    need(JSON.stringify(k) === "[[0,0.2],[1,0.2],[2,0.6],[4,0.6],[5,1]]" && M.lineAt(k, 0.5) === 0.2 && Math.abs(M.lineAt(k, 4.5) - 0.8) < 1e-12 && M.lineAt(k, 9) === 1, `the mix line glides over the step before each point and holds between (${JSON.stringify(k)})`);
+    need(M.cornerHz(0, 48000) === 200 && Math.abs(M.cornerHz(0.5, 48000) - 2000) < 1e-6 && M.cornerHz(0.999, 48000) === 24000 && M.cornerWords(1) === "open" && M.cornerWords(0.3) === "darker, 800 Hz", "the corner law: 200 Hz at 0, equal octaves, open at 0.999");
+  }
   // The ceiling: a mix driven far too hard stays under 0.991, and the make-up gain acts below it.
   {
     const loud = (mk, n = 8) => E.renderOffline({ duration: 1, voices: [{}], notes: Array.from({ length: n }, (_, i) => note("sine", { midi: 48 + 3 * i, vel: 1 })), drone: [], texture: [], tracks: [] }, A, render, sr, mk);
@@ -130,6 +160,41 @@ const done = arguments[arguments.length - 1];
     const s = { duration: 20, voices: [{}], tracks: [], notes: Array.from({ length: 40 }, (_, i) => note("marimba", { t: i / 2 })), drone: Array.from({ length: 40 }, (_, i) => ({ t: i / 2, dur: 0.5, midi: 47, level: 0.5, track: 0 })), texture: [], hits: [{ t: 9, drum: kit.drums[0].id, amp: 0.5, tune: 0, decay: 0.2, pan: 0 }] };
     const parts = await E.renderDry(s, A, dry, sr), whole = (await play(24, (g) => { g.setTextureVoices(s); for (const e of s.notes) g.note(e, e.t); for (const r of E.droneRuns(s)) g.droneRun(r, r.t); for (const h of s.hits) g.hit(h, h.t); }))[0];
     need(rms(parts[0].map((v, i) => v - (whole[i] ?? 0))) < rms(whole) * 1e-3, "the level is measured on the whole take");
+  }
+  // The space (0.4.5 P1): the wet energy of one struck note, through renderDry (the WAV's dry mix),
+  // at space 0 and at 1, differs by the designed ratio (1.6 / 0.3 of the spec's wet gain) within
+  // 1 dB. The wet part is the dry mix less the same score with no send.
+  {
+    const M = await import("./mix.js"), one = (v) => ({ duration: 6, voices: [{}], tracks: [], bars: [{ t: 0 }], notes: [note("marimba", { t: 0.5 })], drone: [], texture: [], hits: [], ...(v == null ? {} : { mix: { space: [[0, v]] } }) });
+    const noSend = await E.renderDry(one(null), A, dry, sr), wetE = async (v) => { const d = await E.renderDry(one(v), A, render, sr); let e = 0; for (let c = 0; c < 2; c++) for (let i = 0; i < d[c].length; i++) e += (d[c][i] - noSend[c][i]) ** 2; return e; };
+    const got = 10 * Math.log10((await wetE(1)) / (await wetE(0))), want = 20 * Math.log10(M.SPACE_HI / M.SPACE_LO);
+    need(Math.abs(got - want) < 1, `the space at 1 against 0 is the designed ratio of wet energy within 1 dB (${got.toFixed(2)} dB, ${want.toFixed(2)} dB)`);
+    need(M.spaceGain(0, 0.35) === 0.35 * 0.3 && Math.abs(M.spaceGain(1, 0.35) - 0.56) < 1e-12 && M.openMix({ mix: { space: [[0, 1]] }, duration: 1 }).mix === undefined, "the space's gain law and the level's open mix");
+    // The tail (0.4.5 P2): the space shares the return between the hall and its short copy with
+    // equal power. An impulse into the reverb's send, offline: the time for its tail to fall 30 dB
+    // (in 20 ms windows, from the loudest) is under 1.5 s at space 0, and at 1 the hall's own, at
+    // least twice as long. (The spec's "over 2.5 s at 1" cannot hold: the shipped 3.2 s hall's own
+    // impulse falls 30 dB in about 1 s, its highs first; a struck note's low tail takes 2.7 s.) The
+    // two returns' energies below MATCH_HZ are matched in shortIr; the P1 check above holds with them.
+    const tail = async (v) => {
+      const c = new OfflineAudioContext(2, Math.ceil(5 * sr), sr), g = new E.Graph(c, A, 1, render, false);
+      g.master.disconnect(); g.master.connect(c.destination);
+      const b = new AudioBuffer({ length: 1, sampleRate: sr, numberOfChannels: 1 }); b.getChannelData(0)[0] = 1;
+      const src = new AudioBufferSourceNode(c, { buffer: b }); src.connect(g.stage.send); src.start(0.1);
+      if (v != null) M.spaceFrom(g.stage, { bars: [{ t: 0 }], mix: { space: [[0, v]] } }, 0);
+      const out = await c.startRendering(), d = [0, 1].map((k) => out.getChannelData(k)), n = Math.round(0.02 * sr), e = [];
+      for (let i = 0; i + n <= d[0].length; i += n) { let q = 0; for (const x of d) for (let j = i; j < i + n; j++) q += x[j] ** 2; e.push(q); }
+      let p = 0; e.forEach((x, i) => { if (x > e[p]) p = i; });
+      const k = e.findIndex((x, i) => i > p && x < e[p] / 1000);
+      return { t30: k < 0 ? Infinity : (k - p) * 0.02 };
+    };
+    const [s0, s1, hall] = [await tail(0), await tail(1), await tail(null)];
+    need(s0.t30 < 1.5 && Math.abs(s1.t30 - hall.t30) <= 0.04 && s1.t30 >= 2 * s0.t30, `the tail falls 30 dB in ${s0.t30.toFixed(2)} s at space 0 and ${s1.t30.toFixed(2)} s at 1 (the hall alone ${hall.t30.toFixed(2)} s)`);
+    need(M.shortIr(A.ir).buffer.duration <= M.SHORT_S + 1 / sr && M.spaceLine({ bars: [{ t: 0 }, { t: 1 }], mix: { space: [[0, 0], [1, 1]] } }).length === 9, "the short copy and the space line's points");
+    // The short return's gain is finite and bounded: the shipped hall's is under the bound (so the
+    // bound changes nothing heard); a response silent below MATCH_HZ gets 1, an empty one no copy.
+    const quiet = new AudioBuffer({ length: sr, sampleRate: sr, numberOfChannels: 1 }), kq = M.shortIr(quiet).k, k0 = M.shortIr(A.ir).k;
+    need(k0 > 0 && k0 < M.K_MOST && kq === 1 && M.shortIr(new AudioBuffer({ length: 1, sampleRate: sr, numberOfChannels: 1 })).buffer.length === 1, `the short return's gain: the hall's ${k0.toFixed(3)} under ${M.K_MOST}, a silent response's ${kq}`);
   }
   // A WAV is what the page plays: same level in every 8 s, no click where the parts join, the take's
   // length and its ring, at the level given (not normalised), with its words in the file.
@@ -159,6 +224,35 @@ const done = arguments[arguments.length - 1];
       const late = S({ notes: s.notes.filter((e) => e.t > 1).map((e) => ({ ...e, t: e.t + 0.013 })), drone: [], hits: [] }), w = await E.renderHeard(late, AH, render48, hz, 1), whole = await E.renderOffline(late, AH, render48, hz, 1), N = whole.getChannelData(0);
       let most = 0; for (let i = 0; i < 5 * hz; i++) most = Math.max(most, Math.abs(w[0][i] - N[i]));
       need(most < 1e-3, `the first sound after a lead-in is as heard (${most})`);
+    }
+    // With a whole-mix line: the WAV (the line over the whole dry mix, then the compressor) is the
+    // live graph's render (the filter before the compressor), and the line darkens it.
+    {
+      const m = S({ mix: { filter: [[2, 0.15], [12, 0.8], [22, 0.3]], resonance: 0.3 } }), w = await E.renderHeard(m, AH, render48, hz, 9), whole = await E.renderOffline(m, AH, render48, hz, 9), N = [0, 1].map((c) => whole.getChannelData(c));
+      let off = 0, most = 0;
+      for (let t = 0; t + 8 <= 32; t += 8) for (const c of [0, 1]) off = Math.max(off, Math.abs(20 * Math.log10(rms(w[c].subarray(t * hz, Math.min(30, t + 8) * hz)) / rms(N[c].subarray(t * hz, Math.min(30, t + 8) * hz)))));
+      for (const c of [0, 1]) for (let i = 0; i < 30 * hz; i++) most = Math.max(most, Math.abs(w[c][i] - N[c][i]));
+      need(off < 0.1 && most < 0.01, `with a whole-mix line, a WAV is the live graph's render (${off} dB, ${most})`);
+      const plain = await E.renderOffline(s, AH, render48, hz, 9), df = (x) => x.map((v, i, a) => v - (a[i - 1] ?? 0)), d = (x) => rms(df(df(df(x.subarray(3 * hz, 6 * hz)))));
+      need(d(N[0]) < d(plain.getChannelData(0)) * 0.5, `a dark mix line takes the high sound out (${d(N[0])}, ${d(plain.getChannelData(0))})`);
+    }
+    // With a space line that moves through the take: the WAV, whose 8 s parts each follow the line
+    // from their own start, is the one-piece render within 0.1 dB in every 8 s; and the line moves
+    // the sound (against the take with no space).
+    {
+      const m = S({ mix: { space: [[0, 0], [5, 1], [11, 0.05], [19, 1], [26, 0.2]] }, bars: Array.from({ length: 30 }, (_, i) => ({ t: i })) }), w = await E.renderHeard(m, AH, render48, hz, 1), whole = await E.renderOffline(m, AH, render48, hz, 1), N = [0, 1].map((c) => whole.getChannelData(c));
+      const plain = (await E.renderOffline(s, AH, render48, hz, 1)).getChannelData(0);
+      let off = 0, most = 0, moved = 0;
+      for (let t = 0; t + 8 <= 32; t += 8) for (const c of [0, 1]) off = Math.max(off, Math.abs(20 * Math.log10(rms(w[c].subarray(t * hz, Math.min(30, t + 8) * hz)) / rms(N[c].subarray(t * hz, Math.min(30, t + 8) * hz)))));
+      for (const c of [0, 1]) for (let i = 0; i < 30 * hz; i++) most = Math.max(most, Math.abs(w[c][i] - N[c][i]));
+      for (let t = 0; t + 2 <= 30; t += 2) moved = Math.max(moved, rms(N[0].subarray(t * hz, (t + 2) * hz).map((v, i) => v - plain[t * hz + i])) / rms(plain.subarray(t * hz, (t + 2) * hz)));
+      // The same on what the space changes alone (each render less its take with no space line), where
+      // a part that follows the line from the wrong start shows in dB.
+      const wh = await E.renderHeard(s, AH, render48, hz, 1);
+      let offWet = 0;
+      for (let t = 0; t + 8 <= 32; t += 8) { const e = Math.min(30, t + 8) * hz, d = (x, y) => x.subarray(t * hz, e).map((v, i) => v - y[t * hz + i]); offWet = Math.max(offWet, Math.abs(20 * Math.log10(rms(d(w[0], wh[0])) / rms(d(N[0], plain))))); }
+      need(off < 0.1 && most < 0.01 && offWet < 0.1, `with a moving space line, a WAV is the one-piece render (${off} dB, ${most}; what the space changes, ${offWet} dB)`);
+      need(moved > 0.02, `a space line moves the sound (the change is ${moved} of the sound at most)`);
     }
     need((await E.renderHeard(s, AH, render48, hz, 1, null, () => true)) === null, "a WAV can be stopped");
     const loudEnd = await E.renderHeard(S({ duration: 29.9 }), AH, render48, hz, 1); need(Math.abs(loudEnd[0].at(-1)) < 1e-6, "a WAV ends at silence");
@@ -194,6 +288,42 @@ const done = arguments[arguments.length - 1];
     const sw = run(null, 0, 45, 11.3), f = sw.filter((x) => x[0] === "fade");
     need(f.length === 1 && sw.some((x) => x[0] === "drone" && x[3] > 0 && Math.abs(x[2] - f[0][2]) < 1e-6), "swap: the held layers fade once and come back at the cut");
     need(count(sw, "notes") === 80 && count(sw, "hits") === 80, `swap: no note or hit lost or doubled (${count(sw, "notes")}, ${count(sw, "hits")})`);
+    // The whole-mix line in live play: every event lies on the line at its own time, every point is
+    // reached, and at each wrap the corner glides to the loop's start over 40 ms.
+    {
+      const M = await import("./mix.js"), sc = { ...score, bars: Array.from({ length: 40 }, (_, i) => ({ t: i })), mix: { filter: [[0, 0.2], [5, 0.9], [12, 0.4], [30, 1]] } }, k = M.mixLine(sc), hzAt = (t) => M.cornerHz(M.lineAt(k, t), 48000);
+      const lineRun = (loop, from, upTo) => {
+        const ctx = { currentTime: 100 }, log = [], f = { setValueAtTime: (v, t) => log.push(["set", t, v]), exponentialRampToValueAtTime: (v, t) => log.push(["ramp", t, v]), cancelScheduledValues: (t) => log.push(["cancel", t]) };
+        const g = { ctx, stage: { lp: { frequency: f, Q: {}, context: { sampleRate: 48000 } } }, voiceOf: { sine: [1] }, setTextureVoices() {}, stopAll() {}, note() {}, hit() {}, textureBar() {}, droneRun() {}, fadeHeld() {} };
+        const p = new E.Player(g, sc, tr); if (loop) p.loop = { a: loop[0], b: loop[1] };
+        p.start(from); clearInterval(p.timer);
+        while (p.playing && ctx.currentTime < 100 + upTo) { ctx.currentTime += 0.025; p.tick(); }
+        clearInterval(p.timer);
+        return log.filter((x) => x[0] !== "cancel");
+      };
+      const near = (a, b) => Math.abs(a / b - 1) < 1e-9, all = lineRun(null, 0, 35), ramps = all.filter((x) => x[0] === "ramp" && x[1] >= 100.08);
+      need(ramps.every((x) => near(x[2], hzAt(x[1] - 100.08))) && all.every((x, i) => i === 0 || x[1] >= all[i - 1][1] - 1e-12), "live: the whole-mix line is scheduled on the line, in time order");
+      need(k.filter(([t]) => t > 0).every(([t, v]) => ramps.some((x) => Math.abs(x[1] - 100.08 - t) < 1e-9 && near(x[2], M.cornerHz(v, 48000)))), "live: every point of the whole-mix line is reached at its time");
+      const lp = lineRun([10, 14], 10, 13), wraps = [1, 2].map((i) => 100.08 + 4 * i);
+      need(wraps.every((at) => lp.some((x) => x[0] === "ramp" && Math.abs(x[1] - at - 0.04) < 1e-9 && near(x[2], hzAt(10))) && !lp.some((x) => x[1] > at + 1e-9 && x[1] < at + 0.04 - 1e-9)), "loop: at each wrap the whole-mix corner glides to the loop's start over 40 ms");
+      // A space line gained by an edit in play: the hall's return holds the spec's gain to the cut,
+      // then glides to the new line over 40 ms (it ramped from the start of play, a jump at once).
+      // At a stop the filter opens and the space goes back to the spec's gain over 40 ms.
+      {
+        const ctx = { currentTime: 100 }, log = [], P = (n) => ({ value: 1, setValueAtTime: (v, t) => log.push([n, "set", t, v]), linearRampToValueAtTime: (v, t) => log.push([n, "ramp", t, v]), exponentialRampToValueAtTime: (v, t) => log.push([n, "ramp", t, v]), cancelScheduledValues: (t) => log.push([n, "cancel", t]) });
+        const stage = { lp: { frequency: P("lp"), Q: {}, context: { sampleRate: 48000 } }, wet: { gain: P("wet") }, wet0: 0.35 };
+        const g = { ctx, stage, voiceOf: { sine: [1] }, setTextureVoices() {}, stopAll() {}, note() {}, hit() {}, textureBar() {}, droneRun() {}, fadeHeld() {} };
+        const plain = { ...score, bars: Array.from({ length: 40 }, (_, i) => ({ t: i })) }, spaced = { ...plain, mix: { space: [[0, 1]] } };
+        const p = new E.Player(g, plain, tr); p.start(0); clearInterval(p.timer);
+        while (ctx.currentTime < 105) { ctx.currentTime += 0.025; p.tick(); }
+        const cut = ctx.currentTime + 0.05, n0 = log.length; p.swap(spaced);
+        const w = log.slice(n0).filter((x) => x[0] === "wet"), hi = M.spaceGain(1, 0.35);
+        need(w[0]?.[1] === "cancel" && Math.abs(w[0][2] - cut) < 1e-9 && w[1]?.[1] === "set" && Math.abs(w[1][2] - cut) < 1e-9 && w[1][3] === 0.35 && w.some((x) => x[1] === "ramp" && Math.abs(x[2] - cut - 0.04) < 1e-9 && Math.abs(x[3] - hi) < 1e-9), `swap: a space line gained in play glides from the spec's gain at the cut (${JSON.stringify(w.slice(0, 3))})`);
+        const n1 = log.length, at = ctx.currentTime; p.stop(); clearInterval(p.timer);
+        const r = log.slice(n1), rest = (n, v) => r.some((x) => x[0] === n && x[1] === "ramp" && Math.abs(x[2] - at - 0.04) < 1e-9 && x[3] === v);
+        need(rest("lp", 24000) && rest("wet", 0.35), `stop: the filter opens and the space goes back to the spec's gain (${JSON.stringify(r)})`);
+      }
+    }
     // The loop queue in the Player: a queued loop is heard at the wrap, its notes start there and
     // none of the old loop's after it, and an edit between the pick and the wrap keeps it.
     for (const edit of [false, true]) {

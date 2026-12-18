@@ -15,7 +15,7 @@ A take is a JSON document that says how data becomes sound. The types are in `cr
 | `made_with` | no | the software and version that last wrote it, such as `"Topophone 0.1.0"`. Informative only |
 | `shapers` | yes | 1 to 8 shapers: each reads a source into the step table |
 | `clock` | yes | `step_seconds` (the length of one step), `lead_in_seconds`, `play` (an optional first and last step label), and `measure_steps` (optional, 2 to 64: series and pattern slots are laid over this many steps, counted from the table's first step) |
-| `harmony` | yes | `root_midi`, `scale` (semitones from the root), and either `changes` (a progression from the data) or `progression` (chords set by hand) |
+| `harmony` | yes | `root_midi`, `scale` (semitones from the root), and either `changes` (a progression from the data) or `progression` (chords set by hand); `lead` (0.4.5), how the chords move: see "How the chords move" |
 | `derive` | no | fields computed from other fields, in order: `baseline`, `ratio`, `sum` (`of + to * mul`), `reduce`, `rescale`, `smooth` (with an optional `stat`), `diff`, `affine`, `crossings`, `rank`, `slice`, `crowd`, `bin`, `on_day`, `measure` (needs `clock.measure_steps`) |
 | `layers` | no | a field through its transform steps, which a track can play |
 | `tracks` | yes | what sounds; see below |
@@ -24,6 +24,8 @@ A take is a JSON document that says how data becomes sound. The types are in `cr
 | `words` | no | the words for each step |
 | `map` | no | the map layers: their order and style |
 | `sources` | no | the sources the take was saved on: each `{id, hash}`, the hash `m1:` and 16 hex digits over the values (read as f64, minus zero as zero, every gap alike) and what they mean (each variable's dims, units, calendar, statistic, direction, stamp and flags; each site's id and place). A take carrying it opens only on the same; licence and credit are not part of it. Written on Save take for your own data and in a pack; absent on a pack's own takes and on drafts |
+| `mix` | no | the whole mix (0.4.5): `{filter?, resonance?, space?}`, a low-pass on everything heard, drums and reverb too, and how much reverb is heard; at least one of `filter` and `space`; see "The whole mix" |
+| `scenes` | no | scenes (0.4.5): up to 16 spans `{id, name, mute, from, to}` by step label, none overlapping; inside a span the scene's `mute` (track ids) replaces every strip's mute; see "Scenes" |
 | `opening`, `ending` | no | made spans from the harmony (0.4): `{seconds, chord?}`, 1 to 30 s; `chord` is 1 to 6 notes, 0 to 36 semitones above the root at that step. The opening holds the first chord (default: root, fifth, the scale's third an octave up) and starts the data that much later; the ending slows the last measures covering at least 4 steps, by measure, to twice their length, then holds the last chord. Both sound as drones on no track; see "Made data and Data only" |
 
 ## Shapers
@@ -33,7 +35,7 @@ A take is a JSON document that says how data becomes sound. The types are in `cr
 | `snow_course` | April 1 snow per course per spring year, from a CanSWE-style source | `apr1`, `apr1_shown`, the step field `pillow_apr1`, and other survey days |
 | `daily_series` | one water year of a daily series per gauge | `value`, `usual` |
 | `time_series` | a window of a time-stamped source on a fixed grid (`step_minutes`), labels with their offset from UTC; a missing stamp is a rest | one per `fields` entry, and the step fields `hour` and `elapsed_hours` |
-| `time_series` with a `bucket` | the same source by calendar period: `by` day, week (from Monday), month or year (`year_start_month`; a year that starts after January is named by the year it ends). Each field says its `stat` (mean, median, sum, lowest, highest, last); a period with fewer than `min_count` values is a rest, and a sum must say its `min_count`. `from` and `to` are dates and set the steps whatever the source covers, so tables join. No `step_minutes` | one per `fields` entry, and `<id>_n`, how many values the period had |
+| `time_series` with a `bucket` | the same source by calendar period: `by` day, week (from Monday), month or year (`year_start_month`; a year that starts after January is named by the year it ends). Each field says its `stat` (mean, median, sum, lowest, highest, last); a period with fewer than `min_count` values is a rest, and a sum must say its `min_count`. A year bucket may name a window, `around: {month, day, days}`: only values within `days` (0 to 183) of that month and day in each year enter the statistic, so the window is `2 * days + 1` days long; left out, the whole year. The window may not cross the year's start, and 29 February is never its centre. `from` and `to` are dates and set the steps whatever the source covers, so tables join. No `step_minutes` | one per `fields` entry, and `<id>_n`, how many values the period had |
 
 ## Layers and transform steps
 
@@ -94,20 +96,38 @@ A bound fader may have a `gate`: `{"open", "close", "ramp_seconds"}`. It reads t
 
 A kernel track takes no fade or brightness.
 
+## The whole mix (0.4.5)
+
+`mix.filter` is a fader (above), 0 (dark) to 1 (open): a low-pass on the whole mix, after every track's bus and the reverb's return, before the compressor. `mix.resonance` (0 to 1, left out at 0) is its peak at the corner. A gap in a bound field writes nothing: the filter holds where the field has no value, so a gap in one field neither darkens nor opens the mix. `strip.bright` stays a track's own.
+
+In the score (`sg-score/5`) the line is `mix: {filter?: [[t, value], ...], resonance?, space?}`: one point at each played step whose value differs from the point before (the space below). It is left out when the take has no mix, so every other score keeps its bytes. The corner in hertz is the page's (`web/mix.js`): 0 is 200 Hz, 1 is open, in equal octave steps between; the player glides to each point over the step before it. Engine A refuses a score with a `mix` in words. A drawn filter or space, or one bound to a made series, is a made part: Data only leaves it out (and the mix, when nothing is left).
+
+`mix.space` (0.4.5) is how much of the reverb is heard, 0 (the least) to 1 (the most): either a fader, or `{"density": {"flip", "range", "smooth_steps"}}`, the take's own density. Density counts the notes and hits that start in each played step, over every track that sounds (after mutes and solo), divides by the busiest step's count and rounds to 6 places; `flip` (default false) gives a quiet step more room (1 minus the share); `smooth_steps` (0 to 16, default 0) takes a mean over that many steps each side, fewer at the take's ends; the result is placed in `range` (default `[0, 1]`, each end within 0 to 1). A take with every track muted has no points. The score's `mix.space` holds the points as the filter's (one where the value changes; left out when there are none, as is an empty `filter`). The page scales the reverb's return from 0.3 (at 0) to 1.6 (at 1) times the render spec's `wet_gain`, straight between points (the amount), and shares the return between the hall and a short copy of it with equal power (the tail, 0.4.5 P2): at 0 the short copy plays alone, at 1 the hall. The page makes the copy at load from the same response (its first 1.2 s under an exponential window falling 60 dB) and raises it to the hall's energy below 500 Hz, so the space changes the tail's length, not the amount; the second convolver exists only for a score with a space line. No new asset or render-spec key. The take's level is measured with the filter open and the space at the spec's own gain (D182); the WAV, the roll and live play go through both lines.
+
+## How the chords move (0.4.5)
+
+`harmony.lead` is `"root"` (the default, left out) or `"nearest"`. By root, every data pitch of a series, pattern or events track moves with the chord: a block a fourth up moves them all a fourth up. The short way (`"nearest"`) places each chord block after the first with its root in the octave nearest the last block's placed root: an octave down, up or not at all (a tie stays), never a placing that takes the block's first octave (its root to its scale's top tone) out of MIDI 0 to 127. Degree 0 stays the chord's root and the scale does not change, so each block keeps its tones; only their octave moves. Each placed root stays within an octave of its block's true root, so a change of root moves at most six semitones while the last placed root lies within 18 semitones of the new true root; after a long climb or fall, or where a placing would leave MIDI 0 to 127, it moves more. The chain runs over the played steps: with `clock.play` the first block heard keeps its true root, as it does when the take plays from its first step. A block is a run of steps with one root and scale, so it applies to `progression` and to `changes` alike. The bass, a drone that follows the chord, a kernel's notes, the opening and ending chords keep the true root, and a region with its own harmony moves by root. A take without `lead` keeps its bytes.
+
+## Scenes (0.4.5)
+
+`scenes` holds up to 16 scenes, each `{id, name?, mute: [track id, ...], from, to}`: a span of steps by label, `from` to `to` inclusive, as a loop card's. Ids are distinct, names at most 40 letters, each track id names a track of the take once, the span runs forward, and no two spans share a step (the message names the two). Inside a scene's span its `mute` list replaces every track's `strip.mute`: a track muted on its strip but not in the list sounds there, and a track in the list is silent there. Outside every span the strips hold. Solo stays on top: while a track is soloed, the others stay silent in every scene.
+
+The scenes are compiled into the one score, so live play, the roll and the WAV all play them. A note, drone, texture or hit that starts where its track is muted is left out whole: it does not start late when the span ends. A note or drone that starts where its track sounds and runs on to where it is muted ends at that edge (a Follow path keeps its points up to the new end); a drone's run ends there and starts again where its track sounds. A track's `events` in the score counts what is left. The space's density (above) is counted after the scenes, so a scene with fewer tracks gets more room. A take with no scenes leaves the field out and keeps its bytes; scenes whose lists equal the strips' mutes score as the take without them. Scenes are arrangement, a made part: Data only leaves them out. An agent does not yet edit them.
+
 ## Made data and Data only
 
 A made series is a source of its own, kind `made`, made by `source.make` on another source's time axis: typed points `{id, name?, like, points: [[time, value]], ease?}` (time in that source's own units, eased `linear`, `step` or `smooth`, the nearest point held outside them) or a seeded model `{id, name?, like, model, seed}` (`uniform`, `normal`, `skewed`, `bimodal`, `random_walk`, `seasonal`, `trend`, `spikes`, rescaled to 0 to 1). Its one variable, `value`, says how it was made in `method`; the recipe is kept in the descriptor's `path_hint` (`made:{...}`) so a surface can make it again. A shaper reads it like any source, with the one site `made`. It never changes or fills a data source.
 
-`take.made` lists a take's made parts: an opening and an ending, a drawn pace or fader, a fader bound to a made series, each shaper that reads a made source, and every layer, derive step and track that reads one. `score.build` with `plain: true` builds the take with all of them left out (Data only). A take whose steps are read from a made series has no Data only form and is refused in words.
+`take.made` lists a take's made parts: an opening and an ending, the scenes, a drawn pace or fader (the whole mix's filter and space too), a fader bound to a made series, each shaper that reads a made source, and every layer, derive step and track that reads one. `score.build` with `plain: true` builds the take with all of them left out (Data only). A take whose steps are read from a made series has no Data only form and is refused in words.
 
 ## Bass, loops, a region's octave, events within a step (0.4)
 
 - A chord block or a `changes` mode may set `bass_offset` (semitones from the take's root, -24 to 24). A `hold` track with `bass: true` moves by the step's bass (the block's `bass_offset`, else its root offset), apart from the chord, so no data pitch moves. It needs a progression or changes, and does not also `follow`.
-- `loops`: up to 32 cards `{id, name, from, to}` by step label. They change nothing in the score; the player loops one and may queue the next. A queued loop starts when the loop playing ends; a pick in the last 0.3 s (the player's look-ahead) starts one loop later, and a loop under 0.3 s cannot be queued (`web/loop_queue.js`).
+- `loops`: up to 32 cards `{id, name, from, to}` by step label (a scene's shape; a card takes no `mute`). They change nothing in the score; the player loops one and may queue the next. A queued loop starts when the loop playing ends; a pick in the last 0.3 s (the player's look-ahead) starts one loop later, and a loop under 0.3 s cannot be queued (`web/loop_queue.js`).
 - A region's `octave` (-4 to 4) moves the notes of a series or pattern track inside its span.
 - An `events` track's `within`: `together` (at the step's start) or `in_order` (spread evenly through the step in the table's order), for events in a period with no time inside it.
 
-An agent does not yet edit a pace, a fade, brightness, a bass, a region's octave, events within a step, or the loops.
+An agent does not yet edit a pace, the whole mix, a fade, brightness, a bass, a region's octave, events within a step, the loops or the scenes.
 
 ## Drum kits
 
@@ -122,5 +142,7 @@ Each drum row has a `level_db`, -24 to +12 dB (0.4.2; to +6 before). A hit's lou
 `sg-take/3` (0.3) adds the `bucket` of a `time_series` shaper, with its fields' `stat` and `min_count`, and lets a take have no tracks. A `sg-take/2` take opens unchanged.
 
 `sg-take/4` (0.4) adds a spread's `rotate_by` and `hits_read`, a track's `jitter`, a strip's `fade` and `bright`, the clock's `pace`, a block's or mode's `bass_offset`, a drone's `bass`, a region's `octave`, an events track's `within` and the take's `loops`, all optional. A `sg-take/3` take opens unchanged and scores to the same bytes. A step label a take uses must name one step.
+
+0.4.5 adds, all optional, the take's `mix` (`filter`, `resonance`, `space`, and a fader's `density` under `space`), `harmony.lead`, `scenes` (with each scene's `mute`), and a year bucket's `around`; the score's `mix`; and the import answers' `values[].other_texts`. They stay on `sg-take/4` and `sg-score/5` (Ruling D176): a take without them keeps its bytes. Each is refused as an unknown field by 0.4.3: its page refuses a take that has one, and its engine and `sgu` refuse answers with `other_texts`.
 
 Before 1.0, the take format makes no stability promise. The number in `schema` goes up with any change to the format. Each new number comes with a step that carries older takes forward, so a newer Topophone opens an older take. An older Topophone refuses a newer take and says which version made it.

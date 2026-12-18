@@ -2000,6 +2000,12 @@ fn the_0_4_parts_stay_closed_to_an_agent_whatever_op_reaches_them() {
         ("replace", "/clock", clock),
         ("add", "/tracks/@flow/strip/fade", fade.clone()),
         ("add", "/tracks/@flow/strip/bright", fade.clone()),
+        ("add", "/mix", json!({"filter": fade.clone()})),
+        (
+            "add",
+            "/scenes",
+            json!([{"id": "s1", "mute": [], "from": "2023-10-01", "to": "2023-10-02"}]),
+        ),
         (
             "add",
             "/loops",
@@ -2086,7 +2092,8 @@ fn data_only_leaves_out_every_made_part_and_equals_the_take_without_them() {
         {"op": "add", "path": "/clock/pace", "value": {"drawn": {"points": [[label, 1.5]]}}},
         {"op": "add", "path": format!("/tracks/@{first}/strip/fade"), "value": {"drawn": {"points": [[label, 0.5]]}}},
         {"op": "add", "path": "/opening", "value": {"seconds": 4.0}},
-        {"op": "add", "path": "/ending", "value": {"seconds": 6.0, "chord": [0, 7, 12]}}
+        {"op": "add", "path": "/ending", "value": {"seconds": 6.0, "chord": [0, 7, 12]}},
+        {"op": "add", "path": "/mix", "value": {"filter": {"drawn": {"points": [[label, 0.3]]}}, "resonance": 0.5}}
     ]);
     s.run("take.op", &json!({"take": "t", "rev": 0, "ops": ops}))
         .unwrap();
@@ -2104,6 +2111,15 @@ fn data_only_leaves_out_every_made_part_and_equals_the_take_without_them() {
         .unwrap();
     let with = s.run("score.build", &json!({"plan": "t"})).unwrap()["score"].clone();
     assert_ne!(with["bars"], base["bars"], "the pace bends the steps");
+    assert_eq!(
+        with["mix"]["resonance"],
+        json!(0.5),
+        "the take's mix is in its score"
+    );
+    assert!(
+        base.get("mix").is_none(),
+        "a take with no mix has none in its score"
+    );
     let plain = s
         .run("score.build", &json!({"plan": "t", "plain": true}))
         .unwrap()["score"]
@@ -2138,6 +2154,7 @@ fn data_only_leaves_out_every_made_part_and_equals_the_take_without_them() {
         );
     }
     assert!(parts.contains(&format!("fade {first} drawn")), "{parts:?}");
+    assert!(parts.contains(&"filter mix drawn".to_string()), "{parts:?}");
     assert!(
         parts.contains(&format!("bright {first} bound to a made series")),
         "{parts:?}"

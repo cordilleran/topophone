@@ -166,6 +166,30 @@ pub struct Score {
     /// and the bars belong to one of them (sg-score/5); all voices when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bar_voices: Option<[usize; 2]>,
+    /// The whole mix over the take (sg-score/5, 0.4.5); left out when the take has none, so a
+    /// score without it keeps its bytes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mix: Option<MixLine>,
+}
+
+/// The whole-mix line: the filter as `[t, value]` points, 0 (dark) to 1 (open), one at each
+/// played step whose value differs from the point before. A gap writes no point, so the
+/// player holds the last corner. `resonance` (0 to 1) is the filter's peak, left out at 0.
+/// The corner in hertz is the page's own law, so no transcendental function is in the score.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct MixLine {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub filter: Vec<[f64; 2]>,
+    #[serde(skip_serializing_if = "is_zero")]
+    pub resonance: f64,
+    /// The space (0.4.5 P1), points as the filter's, 0 (little reverb) to 1 (the most); left out
+    /// when the take has none. The page scales the reverb's return by it.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub space: Vec<[f64; 2]>,
+}
+
+fn is_zero(x: &f64) -> bool {
+    *x == 0.0
 }
 
 impl Score {

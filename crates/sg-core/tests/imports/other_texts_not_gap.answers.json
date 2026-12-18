@@ -1,0 +1,14 @@
+{
+ "id": "r",
+ "time": {
+  "column": "date",
+  "form": "year-first"
+ },
+ "values": [
+  {
+   "column": "rain",
+   "name": "rain",
+   "other_texts": "flag"
+  }
+ ]
+}

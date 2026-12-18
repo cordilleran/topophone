@@ -118,6 +118,10 @@ pub struct ValueCol {
     /// left out, which refuses the table.
     #[serde(default)]
     pub texts: BTreeMap<String, TextAs>,
+    /// `gap`: every text not named in `texts` is a gap, counted in the variable's `texts_as_gaps`.
+    /// Left out, such a text refuses the table, as before.
+    #[serde(default)]
+    pub other_texts: Option<String>,
     /// A column of codes beside the values (A, P, e...): each becomes a flag of its own.
     #[serde(default)]
     pub flag_column: Option<String>,
@@ -630,6 +634,18 @@ pub fn to_source(text: &str, a: &Answers) -> Result<Value, Error> {
             Vec::new()
         };
         let mut unnamed: BTreeMap<&str, (usize, usize)> = BTreeMap::new();
+        let other_gap = match v.other_texts.as_deref() {
+            None => false,
+            Some("gap") => true,
+            Some(_) => {
+                return Err(Error::invalid(
+                    format!("{path}.other_texts"),
+                    "other_texts is gap, or left out",
+                ));
+            }
+        };
+        // Cells of text that became gaps (named a gap, or other texts), said when other_texts is.
+        let mut text_gaps = 0usize;
         for (k, r) in t.rows.iter().enumerate() {
             let at = site_of[k] * n + pos(times[k]);
             if combine.is_some() {
@@ -644,7 +660,7 @@ pub fn to_source(text: &str, a: &Answers) -> Result<Value, Error> {
                     }
                     Cell::Text(s) => {
                         match v.texts.get(s.as_str()).or_else(|| v.texts.get(s.trim())) {
-                            Some(TextAs::Gap) => {}
+                            Some(TextAs::Gap) => text_gaps += 1,
                             Some(TextAs::Flag { .. }) => {
                                 return Err(Error::invalid(
                                     format!("{path}.texts"),
@@ -654,6 +670,7 @@ pub fn to_source(text: &str, a: &Answers) -> Result<Value, Error> {
                                     ),
                                 ));
                             }
+                            None if other_gap => text_gaps += 1,
                             None => {
                                 let e = unnamed.entry(s.as_str()).or_insert((0, k));
                                 e.0 += 1;
@@ -669,11 +686,12 @@ pub fn to_source(text: &str, a: &Answers) -> Result<Value, Error> {
                 Cell::Number(x) if v.missing.contains(x) => {}
                 Cell::Number(x) => vals[at] = Some(*x),
                 Cell::Text(s) => match v.texts.get(s.as_str()).or_else(|| v.texts.get(s.trim())) {
-                    Some(TextAs::Gap) => {}
+                    Some(TextAs::Gap) => text_gaps += 1,
                     Some(TextAs::Flag { meaning, value }) => {
                         vals[at] = *value;
                         flags[at] = flag_of(meaning);
                     }
+                    None if other_gap => text_gaps += 1,
                     None => {
                         let e = unnamed.entry(s.as_str()).or_insert((0, k));
                         e.0 += 1;
@@ -757,6 +775,9 @@ pub fn to_source(text: &str, a: &Answers) -> Result<Value, Error> {
             }
         }
         attrs.extend(shared.clone());
+        if other_gap && text_gaps > 0 {
+            attrs.insert("texts_as_gaps".into(), json!(text_gaps.to_string()));
+        }
         let texts: Vec<String> = v
             .texts
             .iter()
@@ -784,6 +805,9 @@ pub fn to_source(text: &str, a: &Answers) -> Result<Value, Error> {
         }
         if !texts.is_empty() {
             note.push_str(&format!("; texts: {}", texts.join(", ")));
+        }
+        if other_gap {
+            note.push_str("; other texts a gap");
         }
         notes.push(note);
         // A count of rows is a number of rows, whatever the column measured.

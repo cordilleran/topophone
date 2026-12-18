@@ -128,7 +128,7 @@ def recipes(sid, meta, page, snow, dates, variables):
         # A take that steps by spring year (snow courses): the source read over each water year,
         # October to September, named by the spring it ends in, so its labels are the clock's
         # years and the engine joins them by label. from and to come from the clock's years.
-        out.append({"when": {"clock": "snow_course"}, "action": "add_shaper",
+        out.append({"when": {"clock": "snow_course"}, "name": "The whole year", "action": "add_shaper",
                     "shaper": {"kind": "time_series", "source": sid, "time_variable": "time", "bucket": {"by": "year", "year_start_month": 10}, "derive": []},
                     "span_keys": ["from", "to"], "pick": {"fields": "fields", "stations": "sites", "stat": True},
                     "stats": [["mean", "Mean", "The mean over each water year"], ["sum", "Sum", "The total over each water year; a year with too few values is a rest"],
@@ -138,6 +138,26 @@ def recipes(sid, meta, page, snow, dates, variables):
                     "min_count": {"year": 330},
                     "skip_variables_matching": "_flag$", "lay": "{variable}", "label": "Add {variable} as a layer",
                     "why": "{variable} ({units}) for each water year, October to September, named by the spring it ends in ({a} to {b}), one voice per station. A year the record only partly covers takes the statistic of the values it has; a sum needs most of them.", "none": "No station has {variable} between {a} and {b}."})
+        # The same water years, with only the values within so many days of a month and day in
+        # each year (bucket.around): a window that never crosses the year's start (October), so
+        # its months run November to August. "At least" sets min_count: a thin window is a rest.
+        out.append({"when": {"clock": "snow_course"}, "name": "Around a day", "action": "add_shaper",
+                    "shaper": {"kind": "time_series", "source": sid, "time_variable": "time", "bucket": {"by": "year", "year_start_month": 10}, "derive": []},
+                    "span_keys": ["from", "to"], "pick": {"fields": "fields", "stations": "sites", "stat": True, "around": True},
+                    "around": {"months": [11, 12, 1, 2, 3, 4, 5, 6, 7, 8], "days": [1, 15], "give": [0, 7, 14, 30], "month": 4, "day": 1, "give_default": 14,
+                               "least": [["any", "Any value", "A year with one value in the window has a value"], ["half", "Half the days", "A year needs values on half the window's days"], ["every", "Every day", "A year needs a value on every day of the window"]],
+                               "least_default": "half",
+                               "month_names": ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]},
+                    "stats": [["mean", "Mean", "The mean of the values in the window"], ["sum", "Sum", "The total over the window"],
+                              ["lowest", "Lowest", "The lowest value in the window"], ["highest", "Highest", "The highest value in the window"],
+                              ["median", "Median", "The middle value in the window"], ["last", "Last", "The last value in the window"]],
+                    "stat_words": {"mean": "the mean of", "sum": "the sum of", "lowest": "the lowest of", "highest": "the highest of", "median": "the median of", "last": "the last of"},
+                    "stat_default": {v["variable"]: stat_for(v) for v in variables},
+                    "skip_variables_matching": "_flag$", "lay": "{variable}", "label": "Add {variable} as a layer",
+                    "why": "{variable} for {day} {mon}, give or take {give} days, in each year: {stat} the values in those {span} days. {rest}",
+                    "why_day": "{variable} on {day} {mon} in each year: the value on that day. {rest}",
+                    "rest": "A year with fewer than {least} values there is a rest.", "rest_one": "A year with no value there is a rest.",
+                    "none": "No station has {variable} between {a} and {b}."})
     if sid in snow:
         t = snow[sid]
         out.append({"when": {"clock": "daily_series", "lacks": "snow_course"}, "action": "add_shaper",

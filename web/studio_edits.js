@@ -157,6 +157,8 @@ export function moveTrack(id, to) {
   }
   return false;
 }
+// The op that takes removed tracks out of every scene's mute list, if a scene names one.
+const unscene = (gone) => ((S.DOC.scenes || []).some((c) => (c.mute || []).some((m) => gone.has(m))) ? [{ op: "replace", path: "/scenes", value: S.DOC.scenes.map((c) => ({ ...c, mute: (c.mute || []).filter((m) => !gone.has(m)) })) }] : []);
 export function removeLayer(l) {
   // Pin the other layers' colours first, so none shifts when this one goes.
   const pins = (S.DOC.layers || []).filter((x) => x !== l && x.color == null).map((x) => ({ op: "add", path: `/layers/@${x.id}/color`, value: slotOf(x) % 6 }));
@@ -165,6 +167,7 @@ export function removeLayer(l) {
   ops.push({ op: "remove", path: `/layers/@${l.id}` });
   // A map layer lit by a removed track goes unlit.
   const gone = new Set(S.DOC.tracks.filter((t) => t.layer === l.id).map((t) => t.id));
+  ops.push(...unscene(gone));
   if (S.DOC.map?.layers?.some((m) => gone.has(m.lit_by))) ops.push({ op: "replace", path: "/map/layers", value: S.DOC.map.layers.map((m) => { if (!gone.has(m.lit_by)) return m; const y = { ...m }; delete y.lit_by; return y; }) });
   ops.unshift(...pins);
   if (edit(ops, `${l.name || l.id} removed, with its ${nt === 1 ? "track" : `${nt} tracks`} (Undo brings it back)`)) { if (S.selLayer === l.id) S.selLayer = null; renderAll(); S.focusKey = null; document.querySelector("#layers input[type=checkbox]")?.focus(); }
@@ -186,6 +189,7 @@ export function setBed(spec) {
   // A new bed keeps the old one's breathing, following and brightness.
   const old = S.DOC.tracks.find((t) => BED.test(t.id))?.emitter, keep = old ? Object.fromEntries(["sway", "follow", "bright"].filter((k) => old[k] != null && old[k] !== false).map((k) => [k, old[k]])) : {};
   const ops = S.DOC.tracks.filter((t) => BED.test(t.id)).map((t) => ({ op: "remove", path: `/tracks/@${t.id}` }));
+  ops.push(...unscene(new Set(S.DOC.tracks.filter((t) => BED.test(t.id) && !want.includes(Number(t.id.slice(4)))).map((t) => t.id))));
   for (const iv of want) ops.push({ op: "add", path: "/tracks/-", value: { id: `bed_${iv}`, name: `Drone bed, ${iv === 0 ? "root" : iv === 7 ? "fifth" : "octave"}`, kind: "drone",
     emitter: { type: "hold", midi: bedMidi(S.DOC.harmony.root_midi, iv), level: { fixed: 0.18 / want.length }, variants: [], ...structuredClone(keep) }, strip: { level: 1, mute: false, solo: false }, origin: { pack: null, take: null, by: "studio drone bed" } } });
   if (ops.length) edit(ops, want.length ? `Drone bed: ${BEDS.find((b) => b[0] === spec)?.[1].toLowerCase() ?? spec}` : "Drone bed off");

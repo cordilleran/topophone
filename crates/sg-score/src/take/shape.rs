@@ -11,7 +11,7 @@ use sg_core::daily_series::Usual;
 use sg_core::score::{VoiceInfo, f32_dec};
 use sg_core::snow_course::{MappingSpec, Plan as SnowPlan};
 use sg_core::take::{
-    Bucket, BucketBy, BucketStat, Clock, DailyShaper, MAX_STEPS, SnowShaper, TimeShaper,
+    Around, Bucket, BucketBy, BucketStat, Clock, DailyShaper, MAX_STEPS, SnowShaper, TimeShaper,
     offset_suffix,
 };
 use sg_timeseries::median;
@@ -458,6 +458,50 @@ fn period(b: &Bucket, c: CivilDate) -> Result<i64, Error> {
     })
 }
 
+/// The centre of a window of days in period `k`'s year: a year from October holds October to
+/// December of the year before it.
+fn centre(b: &Bucket, w: &Around, k: i64) -> Result<CivilDate, Error> {
+    let m0 = b.year_start_month.unwrap_or(1);
+    let y = if m0 != 1 && w.month >= m0 { k - 1 } else { k };
+    civil(Calendar::Standard, y as i32, w.month, w.day)
+        .map_err(|e| Error::invalid("take.shapers.bucket.around", e.0))
+}
+
+const MONTHS: [&str; 12] = [
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+];
+
+/// The window in words (a choice, never a value), or nothing for the whole period.
+fn window_words(b: &Bucket) -> String {
+    match &b.around {
+        None => String::new(),
+        Some(w) => {
+            let on = format!(
+                "{} {}",
+                w.day,
+                MONTHS[usize::from(w.month.clamp(1, 12)) - 1]
+            );
+            if w.days == 0 {
+                format!(", on {on}")
+            } else {
+                let s = if w.days == 1 { "" } else { "s" };
+                format!(", within {} day{s} of {on}", w.days)
+            }
+        }
+    }
+}
+
 fn period_label(b: &Bucket, k: i64) -> Result<String, Error> {
     let on = |days: i64| -> Result<String, Error> {
         let axis = TimeAxis::parse(MONDAY, "standard").map_err(|e| Error::invalid("time", e.0))?;
@@ -536,15 +580,24 @@ fn bucket_part(
         ));
     }
     let shift = f64::from(x.utc_offset_minutes) * 60.0 / axis.unit_seconds;
-    // Each row in the window, with its period.
+    // Each row between from and to, with its period. With a window of days, only the rows
+    // within it enter a statistic; the others still set the steps, so the labels are the year's.
     let mut at: Vec<(usize, i64)> = Vec::new();
+    let mut inside: Vec<bool> = Vec::new();
     for (i, v) in t.iter().enumerate() {
         let c = axis
             .decode(v + shift)
             .ok_or_else(|| bad("time", "a time step is not a date".into()))?;
         let l = format!("{:04}-{:02}-{:02}", c.year, c.month, c.day);
         if x.from.as_ref().is_none_or(|a| l >= *a) && x.to.as_ref().is_none_or(|z| l <= *z) {
-            at.push((i, period(b, c)?));
+            let k = period(b, c)?;
+            inside.push(match &b.around {
+                Some(w) => {
+                    days_between(Calendar::Standard, c, centre(b, w, k)?).abs() <= i64::from(w.days)
+                }
+                None => true,
+            });
+            at.push((i, k));
         }
     }
     let end = |s: &Option<String>, k: &str, seen: Option<&(usize, i64)>| match s {
@@ -585,7 +638,7 @@ fn bucket_part(
         let (mut vals, mut counts) = (Vec::new(), Vec::new());
         for r in rows {
             let mut got: Vec<Vec<f64>> = vec![Vec::new(); n as usize];
-            for (i, k) in &at {
+            for ((i, k), _) in at.iter().zip(&inside).filter(|(_, x)| **x) {
                 if let Some(v) = r.get(*i).filter(|v| v.is_finite()) {
                     got[(k - k0) as usize].push(*v);
                 }
@@ -618,14 +671,14 @@ fn bucket_part(
     // is named with its field (the first field's statistic was said for all of them).
     let first = word(x.fields.first().and_then(|f| f.stat));
     let stat = if x.fields.iter().all(|f| word(f.stat) == first) {
-        format!("{first} of the {noun}")
+        format!("{first} of the {noun}{}", window_words(b))
     } else {
         let each: Vec<String> = x
             .fields
             .iter()
             .map(|f| format!("{} of {}", word(f.stat), f.id))
             .collect();
-        format!("the {noun}'s {}", each.join(" and "))
+        format!("the {noun}'s {}{}", each.join(" and "), window_words(b))
     };
     let mut piece = serde_json::Map::new();
     piece.insert("bucket".into(), json!(noun));

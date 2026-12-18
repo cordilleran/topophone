@@ -214,6 +214,7 @@ pub fn build(
             "usual_by_bar": usual_by_bar, "placed": placed }),
         tracks: vec![],
         bar_voices: None,
+        mix: None,
     })
 }
 

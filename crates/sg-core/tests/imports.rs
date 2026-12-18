@@ -37,7 +37,7 @@ fn every_table_becomes_its_computed_source_or_is_refused_with_where() {
         })
         .collect();
     names.sort();
-    assert_eq!(names.len(), 24, "the import set has 24 cases");
+    assert_eq!(names.len(), 26, "the import set has 26 cases");
     for name in names {
         let read = |ext: &str| std::fs::read_to_string(dir.join(format!("{name}.{ext}"))).unwrap();
         let expect: Value = serde_json::from_str(&read("expect.json")).unwrap();

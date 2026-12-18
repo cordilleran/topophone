@@ -15,8 +15,8 @@ use sg_core::score::{
     Bar, Drone, Hit, Note, SCHEMA_TAKE, Score, Texture, TrackInfo, VoiceInfo, f32_dec,
 };
 use sg_core::take::{
-    Binding, Count, Derive, Ease, Emitter, Fader, HitsRead, Num, Order, Over, Pan, Predicate, Stat,
-    Take, Within,
+    Binding, Count, Density, Derive, Ease, Emitter, Fader, HitsRead, Num, Order, Over, Pan,
+    Predicate, Stat, Take, Within,
 };
 use sg_timeseries::median;
 use std::collections::BTreeMap;
@@ -802,6 +802,42 @@ fn harmony(take: &Take, t: &Table) -> Result<Vec<(u8, Vec<u8>)>, Error> {
         .collect())
 }
 
+/// The steps' harmony as the data's pitches are placed (0.4.5, `harmony.lead`, Ruling D179). By
+/// root: the harmony as it is. The short way: a block (a run of steps with one root and scale)
+/// after the first has its root placed an octave down, up or not at all (o in -1, 0, +1) from its
+/// true root, whichever lies nearest the last block's placed root (so a change moves at most six
+/// semitones only while that lies within 18 of the new true root); a tie keeps o = 0, and a placing that
+/// would take the block's first octave (its root to its scale's top tone) outside 0 to 127 is
+/// skipped. The scale does not change, so each block keeps its pitch classes and degree 0 stays
+/// the chord's root. Integers only. The bass, a drone that follows the chord, the opening and
+/// ending chords and a region's own harmony keep the true root: they read `harmony()`.
+pub(crate) fn voiced(
+    lead: sg_core::take::Lead,
+    modes: &[(u8, Vec<u8>)],
+) -> std::borrow::Cow<'_, [(u8, Vec<u8>)]> {
+    if lead == sg_core::take::Lead::Root || modes.is_empty() {
+        return std::borrow::Cow::Borrowed(modes);
+    }
+    let mut out = modes.to_vec();
+    for k in 1..modes.len() {
+        if modes[k] == modes[k - 1] {
+            out[k].0 = out[k - 1].0;
+            continue;
+        }
+        let (prev, r) = (i16::from(out[k - 1].0), i16::from(modes[k].0));
+        let top = i16::from(modes[k].1.iter().copied().max().unwrap_or(0));
+        let mut best = r;
+        for o in [-1i16, 1] {
+            let c = r + 12 * o;
+            if c >= 0 && c + top <= 127 && (c - prev).abs() < (best - prev).abs() {
+                best = c;
+            }
+        }
+        out[k].0 = best as u8;
+    }
+    std::borrow::Cow::Owned(out)
+}
+
 /// A fader's values at each table step, and where a gate last opened.
 type FaderSteps = (Vec<Option<f64>>, Vec<Option<usize>>);
 
@@ -1458,6 +1494,18 @@ pub fn compile_table(
         g * ms + ((j as f64 * ms as f64 / slots + 1e-9) as usize).min(ms - 1)
     };
     let modes_all = harmony(take, t)?;
+    // Where the data's pitches are placed: the short way moves each block's root by octaves,
+    // chained over the played steps only, so the first block heard keeps its true root (a play
+    // window places nothing by steps never heard). Outside them, nothing sounds.
+    let led_all: std::borrow::Cow<[(u8, Vec<u8>)]> =
+        match voiced(take.harmony.lead, &modes_all[play.clone()]) {
+            std::borrow::Cow::Borrowed(_) => std::borrow::Cow::Borrowed(&modes_all[..]),
+            std::borrow::Cow::Owned(v) => {
+                let mut all = modes_all.clone();
+                all.splice(play.clone(), v);
+                std::borrow::Cow::Owned(all)
+            }
+        };
     let basses = bass_line(take, t)?;
     for (i, l) in take.loops.iter().enumerate() {
         let a = step_at(&t.labels, &l.from, &format!("take.loops[{i}].from"))?;
@@ -1469,6 +1517,8 @@ pub fn compile_table(
             ));
         }
     }
+    // Scenes (0.4.5): the scene over each played step, if any.
+    let scenes = scene_steps(take, t, &play)?;
     let unloaded = |tr: &sg_core::take::Track| {
         tr.layer
             .as_ref()
@@ -1489,7 +1539,15 @@ pub fn compile_table(
         // Notes, drones and textures name their track by its place in score.tracks, which skips
         // unloaded tracks, not by its place in take.tracks.
         let ci = infos.len();
-        let silent = off || tr.strip.mute || (solo && !tr.strip.solo);
+        // A track muted on its strip is compiled when a scene lets it sound; `apply_scenes`
+        // then keeps its events to where it sounds. Solo stays on top, as the listener's.
+        let silent = off
+            || (solo && !tr.strip.solo)
+            || (tr.strip.mute
+                && scenes
+                    .iter()
+                    .flatten()
+                    .all(|c| take.scenes[*c].mute.contains(&tr.id)));
         let level = tr.strip.level;
         // Faders over the take (sg-take/4), one value a played step; None: a gap, silent.
         let fade = track_fader(&tr.strip.fade, t, &play, &tl, &format!("{p}.strip.fade"))?;
@@ -1503,20 +1561,30 @@ pub fn compile_table(
         // Regions: each played step's region, if the track has regions; the track's own
         // modes, with a region's harmony over its span.
         let reg_at = regions_at(tr, t, &play, &p)?;
-        let modes: std::borrow::Cow<[(u8, Vec<u8>)]> =
-            if tr.regions.iter().any(|r| r.harmony.is_some()) {
-                let mut m = modes_all.clone();
-                for (b, step) in play.clone().enumerate() {
-                    if let Some(h) = reg_at[b].and_then(|r| tr.regions[r].harmony.as_ref()) {
-                        let root = (i16::from(take.harmony.root_midi) + i16::from(h.root_offset))
-                            .clamp(0, 127) as u8;
-                        m[step] = (root, h.scale.clone());
-                    }
+        // `led` is the same with each block's root where the take's lead places it; a region with
+        // its own harmony keeps its true root (by root) in both.
+        let with_regions = |all: &[(u8, Vec<u8>)]| {
+            let mut m = all.to_vec();
+            for (b, step) in play.clone().enumerate() {
+                if let Some(h) = reg_at[b].and_then(|r| tr.regions[r].harmony.as_ref()) {
+                    let root = (i16::from(take.harmony.root_midi) + i16::from(h.root_offset))
+                        .clamp(0, 127) as u8;
+                    m[step] = (root, h.scale.clone());
                 }
-                std::borrow::Cow::Owned(m)
-            } else {
-                std::borrow::Cow::Borrowed(&modes_all[..])
-            };
+            }
+            m
+        };
+        let own = tr.regions.iter().any(|r| r.harmony.is_some());
+        let modes: std::borrow::Cow<[(u8, Vec<u8>)]> = if own {
+            std::borrow::Cow::Owned(with_regions(&modes_all))
+        } else {
+            std::borrow::Cow::Borrowed(&modes_all[..])
+        };
+        let led: std::borrow::Cow<[(u8, Vec<u8>)]> = if own {
+            std::borrow::Cow::Owned(with_regions(&led_all))
+        } else {
+            std::borrow::Cow::Borrowed(&led_all[..])
+        };
         let inside =
             |b: usize| tr.regions.is_empty() || reg_at[b].is_some_and(|r| !tr.regions[r].mute);
         let mut mine: Vec<Note> = Vec::new();
@@ -1634,7 +1702,7 @@ pub fn compile_table(
                                     tl.span(x, next.min(end))
                                 }
                             };
-                            let (root, scale) = &modes[step];
+                            let (root, scale) = &led[step];
                             let base = reg[v] * s.register.spacing_degrees as usize;
                             let phase = tl
                                 .of_step(b, (reg[v] as f64 / nv.max(1) as f64) * cell.min(1.0))
@@ -1729,7 +1797,7 @@ pub fn compile_table(
                             else {
                                 continue;
                             };
-                            let (root, scale) = &modes[step];
+                            let (root, scale) = &led[step];
                             let walk = if falling { k - 1 - j } else { j };
                             let midi = shift(degree_midi(*root, scale, base + off + walk), semis);
                             if s.tie && k == 1 {
@@ -1832,7 +1900,7 @@ pub fn compile_table(
                                 },
                                 None => 0,
                             };
-                            let (root, scale) = &modes[step];
+                            let (root, scale) = &led[step];
                             mine.push(Note {
                                 t: tm(g) + phase + i as f64 * slot,
                                 dur: slot * s.ring_slots,
@@ -1960,7 +2028,7 @@ pub fn compile_table(
                         },
                         None => 0,
                     };
-                    let (root, scale) = &modes[x.step];
+                    let (root, scale) = &led[x.step];
                     mine.push(Note {
                         t: t0(b)
                             + tl.of_step(
@@ -2312,6 +2380,15 @@ pub fn compile_table(
         });
         notes.extend(mine);
     }
+    if !scenes.is_empty() {
+        apply_scenes(
+            take,
+            &scenes,
+            &tl,
+            &mut infos,
+            (&mut notes, &mut drone, &mut texture, &mut hits),
+        );
+    }
     let sounding = notes.len() + hits.len();
     if sounding > MAX_NOTES {
         return Err(Error::invalid(
@@ -2433,6 +2510,7 @@ pub fn compile_table(
     for p in parts {
         sources.extend(p.sources.clone());
     }
+    let mix = mix_line(take, t, &play, &tl, &notes, &hits)?;
     Ok(Score {
         schema: SCHEMA_TAKE,
         plan_kind: first.plan_kind,
@@ -2456,7 +2534,221 @@ pub fn compile_table(
         piece: Value::Object(piece),
         tracks: infos,
         bar_voices: (vdata.len() != t.voices.len()).then_some([vfv, vdata.len()]),
+        mix,
     })
+}
+
+/// The whole mix's line (0.4.5): the filter's fader at each played step, one point where the
+/// value differs from the point before. A gap writes no point: the player holds the last corner,
+/// so a gap in one field neither darkens nor opens every voice. The space likewise, from a fader
+/// or from the take's density (`density_line`).
+fn mix_line(
+    take: &Take,
+    t: &Table,
+    play: &std::ops::Range<usize>,
+    tl: &Timeline,
+    notes: &[Note],
+    hits: &[Hit],
+) -> Result<Option<sg_core::score::MixLine>, Error> {
+    let Some(m) = &take.mix else { return Ok(None) };
+    let points = |steps: Vec<Option<f64>>| {
+        let mut out: Vec<[f64; 2]> = Vec::new();
+        for (b, v) in steps.into_iter().enumerate() {
+            let Some(v) = v else { continue };
+            if out.last().is_none_or(|p| p[1] != v) {
+                out.push([tl.t0(b), v]);
+            }
+        }
+        out
+    };
+    let filter = track_fader(&m.filter, t, play, tl, "take.mix.filter")?.unwrap_or_default();
+    let space = match &m.space {
+        None => vec![],
+        Some(Fader {
+            density: Some(d), ..
+        }) => density_line(d, play.len(), notes, hits),
+        Some(f) => {
+            track_fader(&Some(f.clone()), t, play, tl, "take.mix.space")?.unwrap_or_default()
+        }
+    };
+    Ok(Some(sg_core::score::MixLine {
+        filter: points(filter),
+        resonance: m.resonance,
+        space: points(space),
+    }))
+}
+
+/// The scene over each played step (by its place in `take.scenes`), checked by label as a loop
+/// card's span (forward, on a step the table has) and for overlap over the whole table. Empty
+/// when the take has no scenes.
+fn scene_steps(
+    take: &Take,
+    t: &Table,
+    play: &std::ops::Range<usize>,
+) -> Result<Vec<Option<usize>>, Error> {
+    if take.scenes.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut owner: Vec<Option<usize>> = vec![None; t.labels.len()];
+    fn name(c: &sg_core::take::Loop) -> &str {
+        if c.name.is_empty() { &c.id } else { &c.name }
+    }
+    for (i, c) in take.scenes.iter().enumerate() {
+        let a = step_at(&t.labels, &c.from, &format!("take.scenes[{i}].from"))?;
+        let z = step_at(&t.labels, &c.to, &format!("take.scenes[{i}].to"))?;
+        if z < a {
+            return Err(Error::invalid(
+                format!("take.scenes[{i}]"),
+                "a scene runs forward",
+            ));
+        }
+        for (k, o) in owner[a..=z].iter_mut().enumerate() {
+            if let Some(j) = o {
+                return Err(Error::invalid(
+                    "take.scenes",
+                    format!(
+                        "the scenes {} and {} overlap at {}: a step belongs to one scene at most",
+                        name(&take.scenes[*j]),
+                        name(c),
+                        t.labels[a + k]
+                    ),
+                ));
+            }
+            *o = Some(i);
+        }
+    }
+    Ok(owner[play.clone()].to_vec())
+}
+
+/// Scenes over the compiled events: inside a scene's span its mute list replaces the strips'
+/// mutes, outside every span the strips hold. An event belongs to the step it starts in. One that
+/// starts where its track is muted is dropped, whole: it does not start late when the span ends.
+/// A note or drone that starts where its track sounds and runs on to where it is muted ends at that
+/// step's start (a Follow path keeps its points up to the new end). Hits and textures are kept or
+/// dropped by their start. Each track's event count loses what is dropped.
+fn apply_scenes(
+    take: &Take,
+    scene_at: &[Option<usize>],
+    tl: &Timeline,
+    infos: &mut [TrackInfo],
+    (notes, drone, texture, hits): (
+        &mut Vec<Note>,
+        &mut Vec<Drone>,
+        &mut Vec<Texture>,
+        &mut Vec<Hit>,
+    ),
+) {
+    let n = scene_at.len();
+    // The start of each played step, so a step's end is the next one's start.
+    let starts: Vec<f64> = (0..n).map(|b| tl.t0(b)).collect();
+    // Per compiled track: is it muted at each step, and where does it next fall silent after it.
+    let plan: Vec<(Vec<bool>, Vec<f64>)> = infos
+        .iter()
+        .map(|info| {
+            let strip = take
+                .tracks
+                .iter()
+                .any(|tr| tr.id == info.id && tr.strip.mute);
+            let muted: Vec<bool> = scene_at
+                .iter()
+                .map(|c| c.map_or(strip, |c| take.scenes[c].mute.contains(&info.id)))
+                .collect();
+            let mut next = vec![f64::INFINITY; n];
+            for b in (0..n.saturating_sub(1)).rev() {
+                next[b] = if muted[b + 1] {
+                    starts[b + 1]
+                } else {
+                    next[b + 1]
+                };
+            }
+            (muted, next)
+        })
+        .collect();
+    // None: the event is dropped; Some(end): it ends there at the latest. Called through a
+    // reference, so its one body serves the four kinds of event (the page's engine stays small).
+    let fate: &dyn Fn(Option<usize>, f64) -> Option<f64> = &|track, t| {
+        let Some((muted, next)) = track.and_then(|k| plan.get(k)) else {
+            return Some(f64::INFINITY);
+        };
+        let b = starts.partition_point(|s| *s <= t + 1e-9).max(1) - 1;
+        (!muted[b]).then_some(next[b])
+    };
+    let mut gone = vec![0usize; infos.len()];
+    let mut drop = |track: Option<usize>| {
+        if let Some(c) = track.and_then(|k| gone.get_mut(k)) {
+            *c += 1;
+        }
+        false
+    };
+    notes.retain_mut(|x| match fate(x.track, x.t) {
+        None => drop(x.track),
+        Some(end) => {
+            if x.t + x.dur > end {
+                x.dur = end - x.t;
+                if let Some(l) = &mut x.levels {
+                    l.retain(|p| p.0 <= end);
+                }
+            }
+            true
+        }
+    });
+    drone.retain_mut(|x| match fate(x.track, x.t) {
+        None => drop(x.track),
+        Some(end) => {
+            if x.t + x.dur > end {
+                x.dur = end - x.t;
+            }
+            true
+        }
+    });
+    texture.retain(|x| fate(x.track, x.t).is_some() || drop(x.track));
+    hits.retain(|x| fate(x.track, x.t).is_some() || drop(x.track));
+    for (info, g) in infos.iter_mut().zip(gone) {
+        info.events = info.events.saturating_sub(g);
+    }
+}
+
+/// Six places: the density's arithmetic is a count and divisions, so every target agrees.
+fn round6(x: f64) -> f64 {
+    (x * 1e6).round() / 1e6
+}
+
+/// The space from how busy the take is, one value a played step: the notes and hits that start in
+/// the step (by their step in the score, over every track that sounds, after mutes and solo) as a
+/// share of the busiest step's, rounded to six places; flipped so a quiet step gets more room; a
+/// mean over `smooth_steps` each side (fewer at the take's ends); placed in `range`. A take with
+/// nothing sounding has no busiest step: no value, so no point, and no division by zero.
+fn density_line(d: &Density, n: usize, notes: &[Note], hits: &[Hit]) -> Vec<Option<f64>> {
+    let mut count = vec![0u64; n];
+    for b in notes
+        .iter()
+        .map(|x| x.bar)
+        .chain(hits.iter().map(|h| h.bar))
+    {
+        if let Some(c) = count.get_mut(b) {
+            *c += 1;
+        }
+    }
+    let most = count.iter().copied().max().unwrap_or(0);
+    if most == 0 {
+        return vec![None; n];
+    }
+    let share: Vec<f64> = count
+        .iter()
+        .map(|c| {
+            let u = round6(*c as f64 / most as f64);
+            if d.flip { round6(1.0 - u) } else { u }
+        })
+        .collect();
+    let w = usize::from(d.smooth_steps);
+    let [lo, hi] = d.range;
+    (0..n)
+        .map(|b| {
+            let (a, z) = (b.saturating_sub(w), (b + w).min(n - 1));
+            let mean = round6(share[a..=z].iter().sum::<f64>() / (z - a + 1) as f64);
+            Some(round6(lo + (hi - lo) * mean))
+        })
+        .collect()
 }
 
 /// The most notes and hits one score holds: the page pays by the note.

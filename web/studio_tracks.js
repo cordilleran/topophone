@@ -248,8 +248,8 @@ export function madeParts() {
   if (!S.MADE) { try { S.MADE = cmd("take.made", { take: S.TAKE }).made; } catch (_) { S.MADE = []; } }
   return S.MADE;
 }
-const PART_WORDS = { opening: "an opening", ending: "an ending", pace: "the pace", fade: "a fade", bright: "a brightness", series: "a made series", track: "a track", field: "a field" };
-export const madeWords = (p) => `${PART_WORDS[p.part] || p.part}${["pace", "opening", "ending"].includes(p.part) ? "" : ` (${p.at})`}, ${p.how}`;
+const PART_WORDS = { opening: "an opening", ending: "an ending", pace: "the pace", filter: "the whole mix's filter", space: "the whole mix's space", scenes: "the scenes", fade: "a fade", bright: "a brightness", series: "a made series", track: "a track", field: "a field" };
+export const madeWords = (p) => `${PART_WORDS[p.part] || p.part}${["pace", "opening", "ending", "filter", "space", "scenes"].includes(p.part) ? "" : ` (${p.at})`}, ${p.how}`;
 export function setPlain(on) {
   if (!S.PLAYER || !madeParts().length) { S.PLAIN = false; renderTransport(); return; }
   if (on) {
@@ -285,6 +285,9 @@ export function describeField(field) {
 }
 export const unitsOf = (field) => describeField(field)?.units || "";
 export const directionOf = (field) => describeField(field)?.direction || "";
+// The heading and Explain say "not said which way is up" only for data of your own, opened or
+// imported (D187): a shipped pack's field says it in its describe list (directionOf) alone.
+export const headWayOf = (field) => { const w = directionOf(field); return w && !S.ENTRY?.own && /^not said/.test(w) ? "" : w; };
 // The fit (a share of variance) only while values are shown; the engine leaves it out when hidden.
 export function makingOf(field, withFit) {
   const d = describeField(field);
@@ -304,7 +307,7 @@ export function renderEda() {
   try { v = view(f); } catch (e) { const mk = makingOf(f, false); $("eda-h").textContent = `EDA · ${tr.name || tr.id}${mk ? ` · ${mk}` : ""}`; return clear(blind() ? "Values are hidden." : e.message); }
   const st = edaStyle(), all = v.rows.flatMap((r) => r.values), fin = all.filter((x) => x != null).sort((a, b) => a - b), units = unitsOf(f);
   const qname = `${f.slice(f.indexOf(".") + 1)}${units ? ` (${units})` : ""}`;
-  const way = directionOf(f), mk = makingOf(f, !blind());
+  const way = headWayOf(f), mk = makingOf(f, !blind());
   $("eda-h").textContent = `EDA · ${tr.name || tr.id} · ${f}${units ? ` · ${units}` : ""}${way ? ` · ${way}` : ""}${mk ? ` · ${mk}` : ""}`;
   // Stats as one definition line (values, gaps, lowest, median, highest), gaps always counted.
   const u = units && units !== "0 to 1" ? ` ${units}` : "";
@@ -376,13 +379,28 @@ function edaTable(anchor) {
   t.append(tb);
   popover(anchor, "EDA table", el("div", { className: "tabwrap", tabIndex: 0 }, t));
 }
+// The played steps by label, once a score.
+const STEP_AT = new WeakMap();
+const stepAt = () => { let m = STEP_AT.get(S.SCORE); if (!m) STEP_AT.set(S.SCORE, (m = new Map(S.SCORE.bars.map((b, k) => [b.label, k])))); return m; };
+// The scene over played step i, or null. A scene cut by the play window counts from the window's
+// edge; one wholly outside it, or around it, is not found (as its band is not drawn).
+export function sceneAt(i) {
+  if (!S.SCORE) return null;
+  const idx = stepAt(), n = S.SCORE.bars.length;
+  return (S.DOC?.scenes || []).find((c) => { const a = idx.get(c.from), z = idx.get(c.to); return (a != null || z != null) && (a ?? 0) <= i && i <= (z ?? n - 1); }) || null;
+}
 export function renderHud(force) {
   const i = barAt(nowT());
-  if (!force && i === S.lastBar) return;
+  // A scene is named as play enters it: at the next step, a loop's wrap, a seek or the start.
+  const sc = S.PLAYER?.playing ? sceneAt(i) : null, enter = sc && sc.id !== S.lastScene ? `Scene ${sc.name || sc.id}.` : "";
+  S.lastScene = sc?.id ?? null;
+  if (!force && i === S.lastBar) { if (enter) say(enter); return; }
   const was = S.lastBar; S.lastBar = i;
-  const b = S.SCORE.bars[i];
   // A pace that leaves the calendar is said where it changes, once a section.
-  if (S.PLAYER?.playing && was != null && i === was + 1 && S.DOC.clock.pace) { const q = paceSections().find((s) => s.k === i); if (q) say(paceWords(q)); }
+  const words = [];
+  if (S.PLAYER?.playing && was != null && i === was + 1 && S.DOC.clock.pace) { const q = paceSections().find((s) => s.k === i); if (q) words.push(paceWords(q)); }
+  if (enter) words.push(enter);
+  if (words.length) say(words.join(" "));
   $("hudnow").textContent = barWords(i); $("now").textContent = barWords(i);
   const compiled = new Set(S.SCORE.tracks.map((t) => t.id));
   $("hudrows").replaceChildren(...S.DOC.tracks.filter((t) => compiled.has(t.id)).map((tr) => {
@@ -390,7 +408,11 @@ export function renderHud(force) {
     const sw = el("span", { className: "sw" }); sw.style.background = trackColor(tr, S.DOC.tracks.indexOf(tr));
     return el("div", { className: `hudrow${tr.id === S.selTrack ? " sel" : ""}` }, sw, el("span", { textContent: `${tr.name || tr.id}${heardTrack(tr) ? "" : " (silent)"}` }), el("span", { className: "v", textContent: blind() ? "" : tr.emitter.type === "drums" ? drumWords(S.SCORE.tracks.findIndex((x) => x.id === tr.id), i) : v == null ? "rest" : Math.abs(v) >= 100 ? v.toFixed(0) : v.toFixed(2) }));
   }));
-  if (S.explain) $("hudwords").textContent = cmd("score.describe", { plan: S.TAKE, bar: i }).words;
+  // Explain also says, per field heard, what a larger number means, and "not said" where the source does not.
+  if (S.explain) {
+    const ways = [...new Set(S.DOC.tracks.filter((t) => compiled.has(t.id)).map(trackField).filter(Boolean))].map((f) => [f, headWayOf(f)]).filter(([, w]) => w);
+    $("hudwords").textContent = [cmd("score.describe", { plan: S.TAKE, bar: i }).words, ...ways.map(([f, w]) => `${f}: ${w}.`)].join(" ");
+  }
   if (!$("panel-map").hidden && !S.PLAYER?.playing) renderMap(false); // playing: frame() draws it
 }
 export function placeHeads(t) { const x = `${(xOf(t) * 100).toFixed(2)}%`; for (const h of document.querySelectorAll(".lane .head")) h.style.left = x; if (S.PANE === "drums") placeDrumHead(t); }
@@ -422,8 +444,51 @@ function renderLoopCards() {
   });
   box.replaceChildren(...kids, save);
 }
+// Scenes: the take's mutes over a span (`scenes`, at most 16, spans may not overlap). Inside a
+// scene's span its mutes replace the strips'; outside every span the strips hold. A scene is saved
+// over the loop's span, as a loop card is, and is drawn as a band above the lanes.
+const muteWords = (c) => `mutes ${c.mute?.length ? `${c.mute.length} track${c.mute.length === 1 ? "" : "s"}` : "nothing"}`;
+function renderScenes() {
+  const box = $("scenecards"); if (!box || !S.DOC) return;
+  const bars = S.SCORE.bars, idx = new Map(bars.map((b, i) => [b.label, i])), scs = S.DOC.scenes || [];
+  const put = (list, words) => edit([{ op: S.DOC.scenes ? "replace" : "add", path: "/scenes", value: list }], words);
+  const a = bars[S.loopA], z = bars[S.loopB];
+  // The scene a span from step ia to iz would overlap, other than `self`.
+  const clash = (ia, iz, self) => scs.find((c) => c.id !== self && idx.has(c.from) && idx.has(c.to) && ia <= idx.get(c.to) && idx.get(c.from) <= iz);
+  const bands = [];
+  const kids = scs.map((c) => {
+    const ia = idx.get(c.from), iz = idx.get(c.to), name = c.name || c.id, span = `${c.from} to ${c.to}`;
+    if (ia != null && iz != null) { const l = xStep(ia) * 100, w = Math.max(0, xStep(iz + 1) * 100 - l); bands.push(el("div", { textContent: name, style: `left:${l}%;width:${w}%`, title: `${name}: ${span}, ${muteWords(c)}` })); }
+    const nm = el("input", { type: "text", value: c.name || "", maxLength: 40, placeholder: c.id });
+    nm.setAttribute("aria-label", `Scene name (${span})`);
+    nm.addEventListener("change", () => {
+      const v = nm.value.trim();
+      if (!v || v === c.name) { nm.value = c.name || ""; return; }
+      put(scs.map((x) => (x.id === c.id ? { ...x, name: v } : x)), `scene ${name} renamed ${v}`);
+    });
+    const other = S.loopOn && clash(S.loopA, S.loopB, c.id), same = S.loopOn && a.label === c.from && z.label === c.to;
+    const mv = el("button", { type: "button", textContent: "Span", disabled: !S.loopOn || !!other || same, title: !S.loopOn ? "Turn the loop on (L) and set its span to move this scene there" : other ? `The loop's span overlaps the scene ${other.name || other.id}` : same ? "The scene already has the loop's span" : `Move ${name} to the loop's span, ${a.label} to ${z.label}` });
+    mv.setAttribute("aria-label", `Move the scene ${name} to the loop's span${S.loopOn ? `, ${a.label} to ${z.label}` : ""}`);
+    mv.addEventListener("click", () => put(scs.map((x) => (x.id === c.id ? { ...x, from: a.label, to: z.label } : x)), `scene ${name} now ${a.label} to ${z.label}`));
+    const rm = el("button", { type: "button", textContent: "×", title: `Remove the scene ${name}` });
+    rm.setAttribute("aria-label", `Remove the scene ${name}`);
+    rm.addEventListener("click", () => put(scs.filter((x) => x.id !== c.id), `scene ${name} removed`));
+    const card = el("span", { className: "lcard" }, nm, el("span", { className: "span", textContent: `${span} · ${muteWords(c)}` }), mv, rm);
+    card.setAttribute("role", "group"); card.setAttribute("aria-label", `Scene ${name}: ${span}, ${muteWords(c)}`);
+    return card;
+  });
+  const full = scs.length >= 16, hit = S.loopOn && clash(S.loopA, S.loopB, null);
+  const save = el("button", { type: "button", textContent: "Save mutes as scene", disabled: !S.loopOn || full || !!hit, title: !S.loopOn ? "Turn the loop on (L) to save the mutes as a scene over its span" : full ? "A take holds at most 16 scenes: remove one first" : hit ? `The loop's span overlaps the scene ${hit.name || hit.id}: scenes may not overlap` : `Keep the tracks muted now as a scene over ${a.label} to ${z.label}: there these mutes replace the strips'` });
+  save.addEventListener("click", () => {
+    const used = new Set(scs.map((c) => c.id)); let k = 1; while (used.has(`c${k}`)) k++;
+    const mute = S.DOC.tracks.filter((t) => t.strip.mute).map((t) => t.id);
+    put([...scs, { id: `c${k}`, name: `Scene ${k}`, mute, from: a.label, to: z.label }], `scene ${k} over ${a.label} to ${z.label}, ${muteWords({ mute })}`);
+  });
+  box.replaceChildren(...kids, save);
+  $("scenebands")?.replaceChildren(...bands);
+}
 function placeLoop() {
-  renderLoopCards();
+  renderLoopCards(); renderScenes();
   const b = S.SCORE.bars, a = b[S.loopA], z = b[S.loopB];
   const l = xOf(a.t) * 100, w = Math.max(0, xOf(z.t + z.dur) * 100 - l);
   for (const band of document.querySelectorAll(".loopband")) { band.hidden = !S.loopOn; band.style.left = `${l}%`; band.style.width = `${w}%`; }

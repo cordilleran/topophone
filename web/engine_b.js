@@ -7,6 +7,7 @@
 // cannot honour never plays silently. Engine B stays an uncalibrated preview of engine A.
 import { DECK, Deck, Kit } from "./synth.js";
 import { pick, schedule } from "./loop_queue.js";
+import { ceiling, dropShort, lineAt, lineGlide, lineTo, mixLine, mixStage, mixWhole, openMix, resonanceQ, spaceFrom, spaceGlide, spaceLine, spaceTo, stageRest } from "./mix.js";
 
 const KIND_KEYS = new Set(["instrument", "gain", "send", "octave_offset", "lp", "release", "band_hz"]);
 // The drum bus: optional, 0.5 and dry when absent (the Brewer mixes drums dry, centred).
@@ -124,9 +125,6 @@ function heldLoop(ctx, buf) {
   return L;
 }
 
-// The output's soft ceiling: unchanged up to 0.9, then bent toward 0.99.
-const ceiling = (x) => { const a = Math.abs(x); return a <= 0.9 ? x : Math.sign(x) * (0.9 + 0.09 * Math.tanh((a - 0.9) / 0.09)); };
-
 export class Graph {
   constructor(ctx, assets, nVoices, render, limit = true) {
     this.ctx = ctx;
@@ -136,19 +134,10 @@ export class Graph {
     const c = ctx;
     this.master = c.createGain();
     this.master.gain.value = B.master_gain;
-    const comp = c.createDynamicsCompressor();
-    comp.threshold.value = B.comp_threshold_db; comp.ratio.value = B.comp_ratio; comp.attack.value = B.comp_attack; comp.release.value = B.comp_release;
-    this.comp = comp;
-    // The last stage: a soft ceiling. Up to 0.9 the signal passes unchanged; above it, it bends
-    // toward 0.99 and never past it, so a loud edit distorts gently, never as a hard clip, until
-    // the page has measured the level again.
-    const pre = c.createGain(), lim = c.createWaveShaper(), curve = new Float32Array(16385);
-    pre.gain.value = 1 / 16;
-    for (let i = 0; i < curve.length; i++) curve[i] = ceiling(((i / (curve.length - 1)) * 2 - 1) * 16);
-    lim.curve = curve;
-    this.out = limit ? lim : comp;
-    this.master.connect(comp);
-    if (limit) { comp.connect(pre).connect(lim); this.lim = lim; }
+    // The whole-mix stage (mix.js): the whole-mix filter, the compressor, then the soft ceiling.
+    this.stage = mixStage(c, B, limit);
+    this.comp = this.stage.comp; this.out = this.stage.out; if (limit) this.lim = this.stage.lim;
+    this.master.connect(this.stage.input);
     this.out.connect(c.destination);
     // The output meter: a peak read at the output, for the page's meter.
     this.vol = 1; this.makeup = 1;
@@ -157,7 +146,7 @@ export class Graph {
     this.reverb = c.createConvolver();
     this.reverb.buffer = assets.ir;
     const sendHp = c.createBiquadFilter(); sendHp.type = "highpass"; sendHp.frequency.value = B.send_highpass_hz;
-    const wet = c.createGain(); wet.gain.value = render.shared.reverb.wet_gain;
+    const wet = c.createGain(); wet.gain.value = render.shared.reverb.wet_gain; Object.assign(this.stage, { wet, wet0: wet.gain.value, send: sendHp, ret: this.master, ir: assets.ir }); // the space scales it and adds the short tail (mix.js)
     sendHp.connect(this.reverb).connect(wet).connect(this.master);
     const bus = (r) => {
       const g = c.createGain(); g.gain.value = r.gain;
@@ -227,7 +216,7 @@ export class Graph {
     g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(this.B.master_gain * this.vol * this.makeup, t + ramp);
   }
   peak() { this.meter.getFloatTimeDomainData(this.meterBuf); let p = 0; for (const x of this.meterBuf) { const a = Math.abs(x); if (a > p) p = a; } return p; }
-  dispose() { this.stopAll(); this.deck.plucks.clear(); this.master.disconnect(); this.comp.disconnect(); this.lim?.disconnect(); this.meter.disconnect(); this.reverb.disconnect(); }
+  dispose() { this.stopAll(); this.deck.plucks.clear(); dropShort(this.stage); this.master.disconnect(); this.stage.lp.disconnect(); this.comp.disconnect(); this.lim?.disconnect(); this.meter.disconnect(); this.reverb.disconnect(); }
 
   // The Brewer's brightness channel (channels.js): a low-pass corner opening in equal octave steps,
   // 300 Hz at 0 to 4.8 kHz at 1. A note or drone with no brightness passes unfiltered.
@@ -496,7 +485,7 @@ export class Player {
     for (const k of ["notes", "drone", "texture", "hits"]) score[k] ||= []; // an empty list is left out of a score
     const odd = score.notes.find((n) => !this.g.voiceOf[n.kind]);
     if (odd) throw new Error(`the render spec has no voice for note kind ${odd.kind}`);
-    this.score = score; this.runs = droneRuns(score); this.tex = score.texture;
+    this.score = score; this.runs = droneRuns(score); this.tex = score.texture; this.line = mixLine(score); this.space = spaceLine(score); if (this.g.stage) this.g.stage.lp.Q.value = resonanceQ(score.mix?.resonance);
     this.g.setTextureVoices(score);
   }
   t0Now() {
@@ -525,18 +514,21 @@ export class Player {
     for (const i of w.hits || []) { const h = this.score.hits[i]; if (h) this.g.hit(h, this.t0 + h.t); }
     for (const i of w.texture) { const x = this.tex[i]; if (x) this.g.textureBar(x, this.t0 + x.t); }
     while (this.ri < this.runs.length && this.runs[this.ri].t < b) { const r = this.runs[this.ri++]; this.g.droneRun(r, this.t0 + r.t); }
+    lineTo(this.g.stage?.lp, this.line, this.t0, a, b, this.after); spaceTo(this.g.stage, this.space, this.t0, a, b, this.after); // the whole-mix lines, as the notes
   }
   start(from = this.offset) {
     if (this.playing) this.stop();
     const ctx = this.g.ctx;
     if (this.loop && (from < this.loop.a || from >= this.loop.b)) from = this.loop.a;
     this.offset = from; this.started = from; this.t0 = ctx.currentTime + 0.08 - from; this.t0c = this.t0; this.clock = []; this.wrapped = false; this.heard = this.loop;
-    this.playing = true;
+    // A score without a space line lets go of a short return an earlier one made, once it is silent.
+    if (!this.space && this.g.stage?.short) setTimeout(() => { if (!this.space) dropShort(this.g.stage); }, 200);
+    this.playing = true; this.after = lineGlide(this.g.stage?.lp, this.line, ctx.currentTime, from, lineAt(this.line, from)); spaceGlide(this.g.stage, this.space, ctx.currentTime, from, true);
     this.resume(from);
     this.h = from;
     // The look-ahead and the wrap are loop_queue.js's `schedule`, on this Player's t0, h, loop and next.
     const hooks = { window: (a, b) => this.window(a, b), resume: (a) => this.resume(a),
-      wrap: (at, L, N) => { this.g.fadeHeld(at); this.clock.push({ at, t0: this.t0, loop: N }); } };
+      wrap: (at, L, N) => { this.g.fadeHeld(at); this.after = lineGlide(this.g.stage?.lp, this.line, at, N.a); spaceGlide(this.g.stage, this.space, at, N.a); this.clock.push({ at, t0: this.t0, loop: N }); } };
     const tick = () => {
       schedule(this, ctx.currentTime, hooks);
       if (!this.loop && ctx.currentTime - this.t0 > this.score.duration) { this.stop(0); this.onEnd?.(); }
@@ -546,7 +538,7 @@ export class Player {
   }
   // A rebuilt score, heard from the next scheduling tick on. Returns the song time of the cut.
   swap(score) {
-    this.load(score);
+    const was = this.line, wasSpace = this.space; this.load(score);
     if (!this.playing) return this.offset;
     // A loop shorter than the look-ahead has several wraps queued, each with its own held layers:
     // restart rather than fade only the last.
@@ -565,6 +557,9 @@ export class Player {
     this.g.fadeHeld(cut);
     this.resume(from);
     this.h = Math.max(this.h, from);
+    // The whole-mix corner moves to the new line over 40 ms, then follows it to the horizon; the
+    // space too, from the spec's own gain when the score before had no space line (false, not null).
+    this.after = lineGlide(this.g.stage?.lp, this.line, cut, from, lineAt(was, cut - this.t0)); lineTo(this.g.stage?.lp, this.line, this.t0, from, this.h, this.after); spaceGlide(this.g.stage, this.space, cut, from, wasSpace || false, cut - this.t0); spaceTo(this.g.stage, this.space, this.t0, from, this.h, this.after);
     // Texture bars between the cut and the horizon were scheduled from the old score: redo them.
     const w = JSON.parse(this.tr.events(from, this.h));
     for (const i of w.texture) { const x = this.tex[i]; if (x) this.g.textureBar(x, this.t0 + x.t); }
@@ -584,7 +579,7 @@ export class Player {
     this.loop = a != null && b > a ? { a, b } : null; this.next = null; this.heard = this.loop;
     if (this.playing && this.loop) { const t = this.now(); if (t < this.loop.a || t >= this.loop.b || this.h >= this.loop.b || this.clock.length) this.start(Math.max(this.loop.a, Math.min(t, this.loop.b - 0.01))); }
   }
-  stop(at = this.now()) { clearInterval(this.timer); this.timer = null; this.g.stopAll(); this.offset = at; this.playing = false; this.clock = []; }
+  stop(at = this.now()) { clearInterval(this.timer); this.timer = null; this.g.stopAll(); stageRest(this.g.stage, this.g.ctx.currentTime); this.offset = at; this.playing = false; this.clock = []; }
 }
 
 // Renders the whole score offline (the same graph, every event scheduled up front).
@@ -595,7 +590,7 @@ export async function renderOffline(score, assets, render, sampleRate = 44100, m
   await A.ensure?.(scoreKinds(score));
   const g = new Graph(ctx, A, score.voices.length, render, limit);
   g.master.gain.value = g.B.master_gain * makeup; // from the first sample: a ramp is for a level moved live
-  g.setTextureVoices(score); // a pitched texture renders as its voice offline too
+  g.setTextureVoices(score); mixWhole(g.stage, score, sampleRate); // a pitched texture renders as its voice offline too; the whole-mix line
   for (const e of score.notes) g.note(e, e.t);
   for (const r of droneRuns(score)) g.droneRun(r, r.t);
   for (const x of score.texture) g.textureBar(x, x.t);
@@ -626,7 +621,7 @@ export async function renderDry(score, assets, render, sampleRate, onPart = null
       const ctx = new OfflineAudioContext(2, n, sampleRate), g = new Graph(ctx, assets, score.voices.length, render, false);
       g.master.disconnect(); g.master.connect(ctx.destination);
       if (ring.plucks) { g.deck.plucks = ring.plucks; g.kit.cache = ring.hits; } else { ring.plucks = g.deck.plucks; ring.hits = g.kit.cache; }
-      g.setTextureVoices(score);
+      g.setTextureVoices(score); spaceFrom(g.stage, score, a); // the space line from this part's own start
       for (const e of N) g.note(e, e.t - a);
       for (const r of D) g.droneRun(r, r.t - a);
       for (const x of X) g.textureBar(x, x.t - a);
@@ -639,18 +634,18 @@ export async function renderDry(score, assets, render, sampleRate, onPart = null
   return out;
 }
 
-// The compressor alone over a dry mix at a make-up gain: what the output would be, before the ceiling.
-export async function compressDry(dry, render, sampleRate, makeup) {
+// The whole-mix filter and the compressor over a dry mix at a make-up gain: what the output would be,
+// before the ceiling. With `score`, its mix line over the whole buffer; without, the filter open.
+export async function compressDry(dry, render, sampleRate, makeup, score = null) {
   const ctx = new OfflineAudioContext(2, dry[0].length, sampleRate), B = render.engine.b;
   const b = ctx.createBuffer(2, dry[0].length, sampleRate); b.copyToChannel(dry[0], 0); b.copyToChannel(dry[1], 1);
-  const src = ctx.createBufferSource(), g = ctx.createGain(), comp = ctx.createDynamicsCompressor();
-  src.buffer = b; g.gain.value = makeup;
-  comp.threshold.value = B.comp_threshold_db; comp.ratio.value = B.comp_ratio; comp.attack.value = B.comp_attack; comp.release.value = B.comp_release;
+  const src = ctx.createBufferSource(), g = ctx.createGain(), st = mixStage(ctx, B, false);
+  src.buffer = b; g.gain.value = makeup; mixWhole(st, score, sampleRate);
   // It starts at the first sound, as the live graph's does: a compressor fed silence first meets the
   // first note in another state.
   let from = 0; while (from < dry[0].length && !dry[0][from] && !dry[1][from]) from++;
   from -= from % 128;
-  src.connect(g).connect(comp).connect(ctx.destination); src.start(from / sampleRate, from / sampleRate);
+  src.connect(g).connect(st.input); st.out.connect(ctx.destination); src.start(from / sampleRate, from / sampleRate);
   return ctx.startRendering();
 }
 
@@ -762,7 +757,7 @@ export async function levelSampled(score, assets, render, hz, early = null, stop
 }
 // The take's level, from the whole take when it is short and from a sample when it is long.
 export async function levelOfScore(score, assets, render, hz, early = null, stop = null, onPart = null) {
-  if (score.duration > SAMPLED_OVER) return levelSampled(score, assets, render, hz, early, stop, onPart);
+  if ((score = openMix(score)).duration > SAMPLED_OVER) return levelSampled(score, assets, render, hz, early, stop, onPart); // measured open (D182)
   const dry = await renderDry(score, assets, render, hz, onPart, stop);
   return dry ? levelFrom(dry, render, hz, early) : null;
 }
@@ -773,7 +768,7 @@ export const RING = 4;
 export async function renderHeard(score, assets, render, sampleRate, makeup, onPart = null, stop = null) {
   let dry = await renderDry(score, assets, render, sampleRate, onPart, stop);
   if (!dry) return null;
-  const buf = await compressDry(dry, render, sampleRate, makeup);
+  const buf = await compressDry(dry, render, sampleRate, makeup, score);
   dry = null; // a long take is large: one copy fewer from here, and the ceiling in place
   if (stop?.()) return null;
   const out = [0, 1].map((c) => { const d = buf.getChannelData(c); for (let i = 0; i < d.length; i++) d[i] = ceiling(d[i]); return d; }), n = out[0].length, body = Math.ceil(score.duration * sampleRate);

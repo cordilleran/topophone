@@ -473,6 +473,12 @@
      "label": "Pair: April 1 strummed (three notes per course, louder)",
      "kind": "take/1",
      "url": "data/take_fused_roll.json"
+    },
+    {
+     "name": "take_fused_mix",
+     "label": "The whole mix: a filter that follows the flow, space where little plays, chords the short way, two scenes",
+     "kind": "take/1",
+     "url": "data/take_fused_mix.json"
     }
    ],
    "map": {
