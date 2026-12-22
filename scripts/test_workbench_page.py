@@ -152,13 +152,14 @@ def run_entry(sid, e, dpr, zarr=False):
         # The desk: an edit by path is heard; A/B holds the take as loaded; undo.
         aw = lambda expr: js(sid, "const done = arguments[arguments.length-1]; Promise.resolve(%s).then(() => done(window.__sg.noteVels())).catch(e => done('ERR ' + e))" % expr, asynch=True)
         before = js(sid, "return window.__sg.noteVels()")
-        tid = json.loads((WEB / e["plans"][0]["url"]).read_text(encoding="utf-8"))["tracks"][0]["id"]
+        tr0 = json.loads((WEB / e["plans"][0]["url"]).read_text(encoding="utf-8"))["tracks"][0]
+        tid, lv0 = tr0["id"], tr0.get("strip", {}).get("level", 1.0)  # a track set below unity halves less (Salt Spring's 0.8)
         half = aw("window.__sg.desk([{op: 'replace', path: '/tracks/@%s/strip/level', value: 0.5}])" % tid)
         loaded = aw("window.__sg.ab()")
         edited = aw("window.__sg.ab()")
         undone = aw("window.__sg.deskUndo()")
         ok = (isinstance(half, list) and len(half) == len(before) and half != before
-              and any(abs(h - b / 2) < 1e-12 for h, b in zip(half, before) if b)
+              and any(abs(h - b * 0.5 / lv0) < 1e-12 for h, b in zip(half, before) if b)
               and loaded == before and edited == half and undone == before)
         r["desk"] = {"notes": len(before), "changed": half != before, "ab_loaded": loaded == before, "ab_back": edited == half, "undo": undone == before}
         need(ok and js(sid, "return !document.getElementById('desk').hidden"), f"{tag}: desk edit heard, A/B as loaded and back, undo ({r['desk']})")

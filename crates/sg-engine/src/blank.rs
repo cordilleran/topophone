@@ -8,9 +8,9 @@ use sg_core::source::SourceDescriptor;
 use std::collections::BTreeSet;
 
 use sg_core::take::MAX_STEPS;
-/// A shaper names at most 16 sites and 16 fields, and a take at most 8 shapers (`take.rs`).
+/// A shaper names at most 16 sites and 16 fields, and a take at most 16 shapers (`take.rs`).
 const MAX_PER_SHAPER: usize = 16;
-const MAX_SHAPERS: usize = 8;
+const MAX_SHAPERS: usize = 16;
 const BUCKETS: [&str; 4] = ["day", "week", "month", "year"];
 
 /// One source as the blank take reads it: its descriptor, the time variable's name and values.

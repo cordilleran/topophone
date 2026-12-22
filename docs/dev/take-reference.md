@@ -13,9 +13,9 @@ A take is a JSON document that says how data becomes sound. The types are in `cr
 | `title` | no | the name the page shows |
 | `origin` | no | where the take came from: `pack`, `take` (the one it forked), `by` |
 | `made_with` | no | the software and version that last wrote it, such as `"Topophone 0.1.0"`. Informative only |
-| `shapers` | yes | 1 to 8 shapers: each reads a source into the step table |
+| `shapers` | yes | 1 to 16 shapers (8 before 0.5): each reads a source into the step table |
 | `clock` | yes | `step_seconds` (the length of one step), `lead_in_seconds`, `play` (an optional first and last step label), and `measure_steps` (optional, 2 to 64: series and pattern slots are laid over this many steps, counted from the table's first step) |
-| `harmony` | yes | `root_midi`, `scale` (semitones from the root), and either `changes` (a progression from the data) or `progression` (chords set by hand); `lead` (0.4.5), how the chords move: see "How the chords move" |
+| `harmony` | yes | `root_midi`, `scale` (semitones from the root), and either `changes` (a progression from the data) or `progression` (chords set by hand); `loop` (0.5), a chord loop picked by a step field, kept with `changes`, refused with `progression`: see "The chord loop"; `lead` (0.4.5), how the chords move: see "How the chords move" |
 | `derive` | no | fields computed from other fields, in order: `baseline`, `ratio`, `sum` (`of + to * mul`), `reduce`, `rescale`, `smooth` (with an optional `stat`), `diff`, `affine`, `crossings`, `rank`, `slice`, `crowd`, `bin`, `on_day`, `measure` (needs `clock.measure_steps`) |
 | `layers` | no | a field through its transform steps, which a track can play |
 | `tracks` | yes | what sounds; see below |
@@ -25,6 +25,8 @@ A take is a JSON document that says how data becomes sound. The types are in `cr
 | `map` | no | the map layers: their order and style |
 | `sources` | no | the sources the take was saved on: each `{id, hash}`, the hash `m1:` and 16 hex digits over the values (read as f64, minus zero as zero, every gap alike) and what they mean (each variable's dims, units, calendar, statistic, direction, stamp and flags; each site's id and place). A take carrying it opens only on the same; licence and credit are not part of it. Written on Save take for your own data and in a pack; absent on a pack's own takes and on drafts |
 | `mix` | no | the whole mix (0.4.5): `{filter?, resonance?, space?}`, a low-pass on everything heard, drums and reverb too, and how much reverb is heard; at least one of `filter` and `space`; see "The whole mix" |
+| `loop_span` | no | where the player's loop sits (0.5): `[from, to]` by step label, as a loop card's; the score does not read it; see "Bass, loops" |
+| `loop_on` | no | true when the player is looping (0.5); left out when off |
 | `scenes` | no | scenes (0.4.5): up to 16 spans `{id, name, mute, from, to}` by step label, none overlapping; inside a span the scene's `mute` (track ids) replaces every strip's mute; see "Scenes" |
 | `opening`, `ending` | no | made spans from the harmony (0.4): `{seconds, chord?}`, 1 to 30 s; `chord` is 1 to 6 notes, 0 to 36 semitones above the root at that step. The opening holds the first chord (default: root, fifth, the scale's third an octave up) and starts the data that much later; the ending slows the last measures covering at least 4 steps, by measure, to twice their length, then holds the last chord. Both sound as drones on no track; see "Made data and Data only" |
 
@@ -122,7 +124,14 @@ A made series is a source of its own, kind `made`, made by `source.make` on anot
 
 ## Bass, loops, a region's octave, events within a step (0.4)
 
+### The chord loop
+
+`harmony.loop` (0.5) gives each range of a step field its own loop of chords, as Water Year Rings gives each phase of a river its own: `{field, edges, loops: [{id, degrees}], measures, guard?}`. Loop i plays where i edges are at or below the field's value; the edges rise strictly (at most 15), with one more loop than edges (1 to 16 loops, 1 to 8 degrees each). Chords change on a grid of `measures` measures (1 to 16; a measure is `clock.measure_steps` steps, or one step), counted from the table's first step, never the play window. At each grid line the field is read at that step: the same loop moves to its next chord, another loop starts at its first, and an empty field holds the loop and its place. A range that begins between grid lines waits for the next one. Before the field's first value there is no loop, and the mode plays as it would without one. A voice field is refused, as for `changes`.
+
+A chord is degree d of the mode in force at that step (the take's scale, or the mode `changes` picks): its root is the mode's root plus `scale[d]`, and the scale is turned to start there, so the pitch classes stay the mode's and the data's degree 0 is the chord's root. Each degree must lie inside every scale the loop can meet (the take's and each `changes` mode's), and a root above MIDI 127 is refused in words. `guard: true` (off by default, left out) makes the song's swap on a seven-tone scale: a diminished chord (root to fifth six semitones) plays as the chord a third below. The bass is each chord's root, in the octave below when it lies more than six semitones above the mode's root, so a falling loop steps down; with a loop, a mode's `bass_offset` is refused, and a `hold` with `bass` is allowed. `lead`, the opening and ending chords, a region's own harmony and Data only treat the loop's chords as they treat `changes`.
+
 - A chord block or a `changes` mode may set `bass_offset` (semitones from the take's root, -24 to 24). A `hold` track with `bass: true` moves by the step's bass (the block's `bass_offset`, else its root offset), apart from the chord, so no data pitch moves. It needs a progression or changes, and does not also `follow`.
+- `loop_span` and `loop_on` (0.5): the player's loop, `[from, to]`, and whether it is on, so a take, a pack or a draft opens with the loop where it was left and on or off as it was. The span runs forward and each label names a step of the table. Setting the loop is an edit, so it is in the edit log and undone like the play window; the page writes it without rebuilding the score, which does not read it. A take whose labels are outside the play window opens with the page's own span.
 - `loops`: up to 32 cards `{id, name, from, to}` by step label (a scene's shape; a card takes no `mute`). They change nothing in the score; the player loops one and may queue the next. A queued loop starts when the loop playing ends; a pick in the last 0.3 s (the player's look-ahead) starts one loop later, and a loop under 0.3 s cannot be queued (`web/loop_queue.js`).
 - A region's `octave` (-4 to 4) moves the notes of a series or pattern track inside its span.
 - An `events` track's `within`: `together` (at the step's start) or `in_order` (spread evenly through the step in the table's order), for events in a period with no time inside it.
@@ -144,5 +153,7 @@ Each drum row has a `level_db`, -24 to +12 dB (0.4.2; to +6 before). A hit's lou
 `sg-take/4` (0.4) adds a spread's `rotate_by` and `hits_read`, a track's `jitter`, a strip's `fade` and `bright`, the clock's `pace`, a block's or mode's `bass_offset`, a drone's `bass`, a region's `octave`, an events track's `within` and the take's `loops`, all optional. A `sg-take/3` take opens unchanged and scores to the same bytes. A step label a take uses must name one step.
 
 0.4.5 adds, all optional, the take's `mix` (`filter`, `resonance`, `space`, and a fader's `density` under `space`), `harmony.lead`, `scenes` (with each scene's `mute`), and a year bucket's `around`; the score's `mix`; and the import answers' `values[].other_texts`. They stay on `sg-take/4` and `sg-score/5` (Ruling D176): a take without them keeps its bytes. Each is refused as an unknown field by 0.4.3: its page refuses a take that has one, and its engine and `sgu` refuse answers with `other_texts`.
+
+0.5 adds the take's `loop_span` and `loop_on`, optional, on `sg-take/4` (D200); 0.4.5 refuses a take that has one.
 
 Before 1.0, the take format makes no stability promise. The number in `schema` goes up with any change to the format. Each new number comes with a step that carries older takes forward, so a newer Topophone opens an older take. An older Topophone refuses a newer take and says which version made it.

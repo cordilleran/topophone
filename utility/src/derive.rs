@@ -1,6 +1,9 @@
-//! `sgu derive <recipe>`: a field made from a source file by a stated rule. The one rule so far is
-//! `river_phase/1`, the river's phase from daily discharge (dormant, rising, peak, recession,
-//! low), as the Water Year Rings song chooses its four-chord loop. It writes the phase of each
+//! `sgu derive <recipe>`: a field made from a source file by a stated rule. The rules are the Water
+//! Year Rings songs': `river_phase/1`, the river's phase from daily discharge (dormant, rising,
+//! peak, recession, low), as the Granby song chooses its four-chord loop; `lake_phase/1`, a lake's
+//! phase from its daily level (winter, filling, full, drawdown), as the Okanagan song does; and
+//! `held_flat/1`, whether a regulated river's outflow is held flat, as the Okanagan song plays its
+//! piano strictly. It writes the phase of each
 //! day and the phase of each bar (a bar is `bar_days` days; a run shorter than `min_run` bars is
 //! absorbed into the run before it), as ordinal codes with their labels. Nothing is filled: a day
 //! whose phase needs a value that is missing is a gap, and so is a bar with a gap day.
@@ -15,6 +18,19 @@ use std::path::Path;
 /// The phases in the order of a year on a snowmelt river; the code of a phase is its place + 1.
 pub const PHASES: [&str; 5] = ["dormant", "rising", "peak", "recession", "low"];
 const RULE: &str = "river_phase/1";
+/// A lake's phases, in the order of its year; the code of a phase is its place + 1.
+pub const LAKE_PHASES: [&str; 4] = ["winter", "filling", "full", "drawdown"];
+const LAKE_RULE: &str = "lake_phase/1";
+const LAKE_WORDS: &str = "Phase of the lake from its daily level L in metres, over the window. Fill = (L minus the window's lowest) divided by (the highest minus the lowest); \
+rate = the change per day, in centimetres, of L averaged over 7 days centred on the day (the ends hold their first and last value), (next minus previous) over 2. \
+In order: filling when the rate is over 0.4; full when the fill is over 0.85; drawdown when the rate is under -0.25; otherwise winter. \
+The phase of a bar is the phase most days of its bar have (a tie goes to the earlier name in the alphabet), then any run shorter than the recipe's least run of bars is absorbed into the run before it.";
+/// Whether an outflow is held: code 0 moving, 1 held.
+pub const HELD: [&str; 2] = ["moving", "held"];
+const HELD_RULE: &str = "held_flat/1";
+const HELD_WORDS: &str = "Whether the outflow Q is held flat, over the window. Over the 15 days centred on each day (fewer at the window's ends), \
+the range of Q (highest minus lowest) divided by its mean: held when under 0.06, otherwise moving. A day whose 15 days have a missing value, or a mean of 0 or below, is a gap. \
+A bar is held when more than half its days are.";
 /// What the rule says, in words (the file's `about`, the README).
 const RULE_WORDS: &str = "Phase of the river from daily discharge Q, over the window. Share = Q divided by the window's highest Q, \
 averaged over 9 days centred on the day (the ends hold their first and last value); slope = the change in that share per day, \
@@ -33,15 +49,13 @@ pub struct Derive {
     pub to: String,
     #[serde(default = "three")]
     pub bar_days: usize,
-    #[serde(default = "six")]
-    pub min_run: usize,
+    /// Runs shorter than this many bars join the run before (6 for a river, 8 for a lake).
+    #[serde(default)]
+    pub min_run: Option<usize>,
     pub output: DOutput,
 }
 fn three() -> usize {
     3
-}
-fn six() -> usize {
-    6
 }
 
 #[derive(Debug, Deserialize)]
@@ -70,18 +84,18 @@ pub struct DOutput {
     pub address: Option<String>,
 }
 
-/// A 9-day mean centred on each day, the ends holding their first and last value. NaN where any of
-/// the nine values is missing: a mean over fewer would be a fill.
-fn smooth9(x: &[f64]) -> Vec<f64> {
+/// A `w`-day mean centred on each day (w odd), the ends holding their first and last value. NaN
+/// where any of the values is missing: a mean over fewer would be a fill.
+fn smooth(x: &[f64], w: usize) -> Vec<f64> {
     let n = x.len();
     (0..n)
         .map(|i| {
             let mut s = 0.0;
-            for j in 0..9 {
-                let k = (i + j).saturating_sub(4).min(n - 1);
+            for j in 0..w {
+                let k = (i + j).saturating_sub(w / 2).min(n - 1);
                 s += x[k];
             }
-            s / 9.0
+            s / w as f64
         })
         .collect()
 }
@@ -109,7 +123,7 @@ pub fn day_phases(q: &[f64], ice: &[bool], doy: &[i64]) -> Vec<Option<usize>> {
         .filter(|x| x.is_finite())
         .fold(f64::NAN, f64::max);
     let share: Vec<f64> = q.iter().map(|x| x / top).collect();
-    let sm = smooth9(&share);
+    let sm = smooth(&share, 9);
     let dq = slope(&sm);
     (0..q.len())
         .map(|i| {
@@ -143,18 +157,78 @@ pub fn day_phases(q: &[f64], ice: &[bool], doy: &[i64]) -> Vec<Option<usize>> {
         .collect()
 }
 
+/// The lake's phase of each day (an index into `LAKE_PHASES`, None a gap), from its level in metres.
+pub fn lake_days(level: &[f64]) -> Vec<Option<usize>> {
+    let fin = level.iter().copied().filter(|x| x.is_finite());
+    let (lo, hi) = (
+        fin.clone().fold(f64::NAN, f64::min),
+        fin.fold(f64::NAN, f64::max),
+    );
+    let rate: Vec<f64> = slope(&smooth(level, 7)).iter().map(|d| d * 100.0).collect();
+    (0..level.len())
+        .map(|i| {
+            let (fill, d) = ((level[i] - lo) / (hi - lo + 1e-12), rate[i]);
+            if !fill.is_finite() || !d.is_finite() {
+                return None;
+            }
+            Some(if d > 0.4 {
+                1
+            } else if fill > 0.85 {
+                2
+            } else if d < -0.25 {
+                3
+            } else {
+                0
+            })
+        })
+        .collect()
+}
+
+/// Whether each day's outflow is held (1) or moving (0): the range of the 15 days centred on it
+/// (fewer at the ends) under 0.06 of their mean. A missing value or a mean of 0 or below: a gap.
+pub fn held_days(q: &[f64]) -> Vec<Option<usize>> {
+    let n = q.len();
+    (0..n)
+        .map(|i| {
+            let w = &q[i.saturating_sub(7)..(i + 8).min(n)];
+            if w.iter().any(|x| !x.is_finite()) {
+                return None;
+            }
+            let mean = w.iter().sum::<f64>() / w.len() as f64;
+            let range = w.iter().copied().fold(f64::MIN, f64::max)
+                - w.iter().copied().fold(f64::MAX, f64::min);
+            (mean > 0.0).then_some(usize::from(range / mean < 0.06))
+        })
+        .collect()
+}
+
+/// A bar is held when more than half its days are; a bar with a gap day is a gap.
+pub fn held_bars(days: &[Option<usize>], bar_days: usize) -> Vec<Option<usize>> {
+    days.chunks(bar_days)
+        .map(|c| {
+            let held = c.iter().copied().collect::<Option<Vec<_>>>()?;
+            Some(usize::from(2 * held.iter().sum::<usize>() > c.len()))
+        })
+        .collect()
+}
+
 /// The phase of each bar, as the song's: the phase most of its days have, then runs shorter than
 /// `min_run` absorbed into the run before. A bar with a gap day is a gap, and ends a stretch: the
 /// rule runs on each stretch of bars with none.
-pub fn bar_phases(days: &[Option<usize>], bar_days: usize, min_run: usize) -> Vec<Option<usize>> {
+pub fn bar_phases(
+    days: &[Option<usize>],
+    bar_days: usize,
+    min_run: usize,
+    names: &[&str],
+) -> Vec<Option<usize>> {
     // The phases in alphabetical order of their names, sorted once: a tie goes to the first.
-    let mut by_name: [usize; PHASES.len()] = std::array::from_fn(|p| p);
-    by_name.sort_by_key(|p| PHASES[*p]);
+    let mut by_name: Vec<usize> = (0..names.len()).collect();
+    by_name.sort_by_key(|p| names[*p]);
     let bars = days.chunks(bar_days).map(|c| {
         if c.iter().any(Option::is_none) {
             return None;
         }
-        let mut count = [0usize; 5];
+        let mut count = vec![0usize; names.len()];
         for p in c.iter().flatten() {
             count[*p] += 1;
         }
@@ -208,16 +282,39 @@ pub fn derive(recipe_path: &str) -> Result<(std::path::PathBuf, Value), String> 
     if r.schema != "sg-derive/1" {
         return Err("expected schema sg-derive/1".into());
     }
-    if r.rule != RULE {
+    // The rule: its words, its names (codes from `first`), its least run, its field names.
+    let (rule, words, names, first, field): (&str, &str, &[&str], usize, &str) = match r
+        .rule
+        .as_str()
+    {
+        RULE => (RULE, RULE_WORDS, &PHASES, 1, "river_phase"),
+        LAKE_RULE => (LAKE_RULE, LAKE_WORDS, &LAKE_PHASES, 1, "lake_phase"),
+        HELD_RULE => (HELD_RULE, HELD_WORDS, &HELD, 0, "held_flat"),
+        _ => {
+            return Err(format!(
+                "rule {:?}: the rules are {RULE} (a river's phase from daily discharge), {LAKE_RULE} (a lake's phase from its daily level in metres) and {HELD_RULE} (whether an outflow is held flat)",
+                r.rule
+            ));
+        }
+    };
+    let min_run = match (rule, r.min_run) {
+        (HELD_RULE, Some(_)) => {
+            return Err(format!(
+                "{HELD_RULE} takes no min_run: a bar is held when more than half its days are"
+            ));
+        }
+        (LAKE_RULE, m) => m.unwrap_or(8),
+        (_, m) => m.unwrap_or(6),
+    };
+    if r.input.flag.is_some() && rule != RULE {
         return Err(format!(
-            "rule {:?}: the one rule is {RULE} (the river's phase from daily discharge)",
-            r.rule
+            "{rule} reads no flag: only {RULE} reads the ice flag"
         ));
     }
     if !check::plain_name(&r.id) {
         return Err(format!("recipe id {:?}: a plain name", r.id));
     }
-    if r.bar_days == 0 || r.min_run == 0 {
+    if r.bar_days == 0 || min_run == 0 {
         return Err("bar_days and min_run are at least 1".into());
     }
     let q = Path::new(&r.output.path);
@@ -299,6 +396,12 @@ pub fn derive(recipe_path: &str) -> Result<(std::path::PathBuf, Value), String> 
             ice[usize::try_from(d - from).map_err(|e| e.to_string())?] = fv.3[site][k] == code;
         }
     }
+    if rule == LAKE_RULE && qv.1 != "m" {
+        return Err(format!(
+            "{}: {LAKE_RULE} reads a level in metres (m), and this is in {:?}",
+            r.input.variable, qv.1
+        ));
+    }
     let mut seen = vec![false; n];
     for (k, d) in s.days.iter().enumerate() {
         let i = usize::try_from(d - from).map_err(|e| e.to_string())?;
@@ -306,33 +409,45 @@ pub fn derive(recipe_path: &str) -> Result<(std::path::PathBuf, Value), String> 
             return Err(format!("{} appears twice in the input", ymd(*d)));
         }
         if qv.3[site][k].is_finite() {
-            if qv.3[site][k] < 0.0 {
+            if qv.3[site][k] < 0.0 && rule != LAKE_RULE {
                 return Err(format!("{}: a negative discharge", ymd(*d)));
             }
             flow[i] = qv.3[site][k];
         }
     }
-    if !flow.iter().any(|x| x.is_finite() && *x > 0.0) {
+    if rule != LAKE_RULE && !flow.iter().any(|x| x.is_finite() && *x > 0.0) {
         return Err("the window holds no discharge above zero".into());
+    }
+    if !flow.iter().any(|x| x.is_finite()) {
+        return Err("the window holds no value".into());
     }
     let doy: Vec<i64> = (from..=to)
         .map(|z| z - day_number(civil(z).0, 1, 1) + 1)
         .collect();
-    let day = day_phases(&flow, &ice, &doy);
-    let bar: Vec<Option<usize>> = bar_phases(&day, r.bar_days, r.min_run)
+    let day = match rule {
+        RULE => day_phases(&flow, &ice, &doy),
+        LAKE_RULE => lake_days(&flow),
+        _ => held_days(&flow),
+    };
+    let bars = if rule == HELD_RULE {
+        held_bars(&day, r.bar_days)
+    } else {
+        bar_phases(&day, r.bar_days, min_run, names)
+    };
+    let bar: Vec<Option<usize>> = bars
         .into_iter()
         .flat_map(|p| std::iter::repeat_n(p, r.bar_days))
         .take(n)
         .collect();
     let code = |v: &[Option<usize>]| -> Vec<Value> {
         v.iter()
-            .map(|p| p.map_or(Value::Null, |p| json!(round_sig((p + 1) as f64))))
+            .map(|p| p.map_or(Value::Null, |p| json!(round_sig((p + first) as f64))))
             .collect()
     };
-    let labels = PHASES
+    let labels = names
         .iter()
         .enumerate()
-        .map(|(i, p)| format!("{}={p}", i + 1))
+        .map(|(i, p)| format!("{}={p}", i + first))
         .collect::<Vec<_>>()
         .join(" ");
     let inputs = format!(
@@ -350,32 +465,56 @@ pub fn derive(recipe_path: &str) -> Result<(std::path::PathBuf, Value), String> 
         json!({"dims": ["time"], "dtype": "f64", "units": format!("days since {}", ymd(from)), "attributes": {"calendar": "standard"}}),
     );
     arrays.insert("time".into(), json!((0..n).collect::<Vec<_>>()));
+    let what = match rule {
+        RULE => "river phase",
+        LAKE_RULE => "lake phase",
+        _ => "outflow held flat",
+    };
+    let day_method = match rule {
+        RULE => format!(
+            "{RULE} of daily {}: share of the window's peak, 9-day mean and slope; ice flag{}; a day needing a missing value is a gap",
+            r.input.variable,
+            if ice_code.is_some() {
+                " used"
+            } else {
+                " not given"
+            }
+        ),
+        LAKE_RULE => format!(
+            "{LAKE_RULE} of daily {} in metres: fill between the window's lowest and highest, rate of the 7-day mean in cm a day; a day needing a missing value is a gap",
+            r.input.variable
+        ),
+        _ => format!(
+            "{HELD_RULE} of daily {}: range over mean of the 15 days centred on the day under 0.06; a missing value or a mean of 0 or below is a gap",
+            r.input.variable
+        ),
+    };
+    let bar_method = if rule == HELD_RULE {
+        format!(
+            "{HELD_RULE} per bar of {} days: held when more than half its days are; a bar with a gap day is a gap",
+            r.bar_days
+        )
+    } else {
+        format!(
+            "{rule} per bar of {} days: the most common day phase, runs under {min_run} bars absorbed into the run before; a bar with a gap day is a gap",
+            r.bar_days
+        )
+    };
     for (name, long, vals, method) in [
         (
-            "river_phase",
-            "river phase, each day",
+            field.to_string(),
+            format!("{what}, each day"),
             code(&day),
-            format!(
-                "river_phase/1 of daily {}: share of the window's peak, 9-day mean and slope; ice flag{}; a day needing a missing value is a gap",
-                r.input.variable,
-                if ice_code.is_some() {
-                    " used"
-                } else {
-                    " not given"
-                }
-            ),
+            day_method,
         ),
         (
-            "river_phase_bar",
-            "river phase, each bar",
+            format!("{field}_bar"),
+            format!("{what}, each bar"),
             code(&bar),
-            format!(
-                "river_phase/1 per bar of {} days: the most common day phase, runs under {} bars absorbed into the run before; a bar with a gap day is a gap",
-                r.bar_days, r.min_run
-            ),
+            bar_method,
         ),
     ] {
-        let mut a = json!({"long_name": long, "labels": labels, "rule": RULE, "stamp": "start",
+        let mut a = json!({"long_name": long, "labels": labels, "rule": rule, "stamp": "start",
             "made": r.id, "method": method.chars().take(300).collect::<String>(),
             "inputs": inputs.chars().take(300).collect::<String>(),
             "licence": r.output.licence, "credit": r.output.credit});
@@ -383,19 +522,23 @@ pub fn derive(recipe_path: &str) -> Result<(std::path::PathBuf, Value), String> 
             a["address"] = json!(x);
         }
         vars.insert(
-            name.into(),
+            name.clone(),
             json!({"dims": ["site", "time"], "dtype": "f64", "units": "1", "attributes": a}),
         );
-        arrays.insert(name.into(), Value::Array(vals));
+        arrays.insert(name, Value::Array(vals));
     }
+    let run = if rule == HELD_RULE {
+        String::new()
+    } else {
+        format!(" and the least run {min_run} bars")
+    };
     let about = format!(
-        "{} {RULE_WORDS} Here a bar is {} days and the least run {} bars. Codes {labels}. A gap stays a gap.",
+        "{} {words} Here a bar is {} days{run}. Codes {labels}. A gap stays a gap.",
         r.output
             .about
             .clone()
             .unwrap_or_else(|| format!("Derived by the data utility, recipe {}.", r.id)),
-        r.bar_days,
-        r.min_run
+        r.bar_days
     );
     let file = json!({"schema": "sg-source-json/2", "about": about, "descriptor": {
         "id": r.output.id, "kind": "sg-source-json", "dims": {"site": 1, "time": n},

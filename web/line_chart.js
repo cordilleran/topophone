@@ -60,7 +60,7 @@ export function timeAxis(svg, labels, X, y0) {
 // A line chart: a titled value axis with round ticks and units, the house time axis, a colour
 // per series in a fixed order, gaps as breaks, an optional shaded span and playhead, and a
 // crosshair readout on hover and on keyboard focus (Left and Right step).
-export function lineChart(svg, { labels, rows, units = "", W = 900, H = 180, now = null, span = null, colors = seriesColors(), log = false, marks = "line", blind = false, band = null, gaps = true, legend = null, onStep = null }) {
+export function lineChart(svg, { labels, rows, units = "", W = 900, H = 180, now = null, span = null, colors = seriesColors(), log = false, marks = "line", blind = false, band = null, gaps = true, legend = null, onStep = null, tipMore = null }) {
   svg.replaceChildren(); svg.classList.add("chart"); svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
   const fin = rows.flatMap((r) => r.values).filter((x) => x != null && (!log || x > 0));
   if (!fin.length) return null;
@@ -125,8 +125,10 @@ export function lineChart(svg, { labels, rows, units = "", W = 900, H = 180, now
   const show = (k) => {
     at = k; cross.setAttribute("x1", X(k)); cross.setAttribute("x2", X(k)); cross.setAttribute("visibility", "visible");
     const vals = rows.map((r) => `${r.name ? `${r.name} ` : ""}${r.values[k] == null ? "gap" : blind ? "" : fmtAxis(r.values[k])}`);
-    tip.textContent = `${labels[k]}: ${vals.length > 4 ? `${vals.slice(0, 4).join(" · ")} …` : vals.join(" · ")}${units && !blind ? ` (${units})` : ""}`;
-    tip.setAttribute("x", Math.max(L, Math.min(X(k) + 6, W - 420))); tip.setAttribute("visibility", "visible");
+    tip.textContent = `${labels[k]}: ${vals.length > 4 ? `${vals.slice(0, 4).join(" · ")} …` : vals.join(" · ")}${units && !blind ? ` (${units})` : ""}${tipMore && !blind ? tipMore(k) : ""}`;
+    // Right of the crosshair, or left of it when the words would run past the chart's edge.
+    let len = 0; try { tip.setAttribute("x", 0); len = tip.getComputedTextLength(); } catch (_) { len = 420; }
+    tip.setAttribute("x", X(k) + 6 + len <= W - R ? X(k) + 6 : Math.max(L, X(k) - 6 - len)); tip.setAttribute("visibility", "visible");
   };
   const hide = () => { cross.setAttribute("visibility", "hidden"); tip.setAttribute("visibility", "hidden"); };
   svg.onmousemove = (e) => { const r0 = svg.getBoundingClientRect(), px = ((e.clientX - r0.left) / r0.width) * W; show(Math.max(0, Math.min(m - 1, Math.round(((px - L) / (W - L - R)) * (m - 1))))); };

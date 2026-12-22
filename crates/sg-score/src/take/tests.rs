@@ -3372,6 +3372,33 @@ fn loops_are_checked_by_label_and_play_nothing() {
 }
 
 #[test]
+fn the_loop_span_is_kept_by_label_and_scores_nothing() {
+    let mut t = take(
+        json!([series(json!({}))]),
+        json!([]),
+        json!({"root_midi": 48, "scale": PENT}),
+    );
+    let plain = serde_json::to_string(&build(&t).unwrap()).unwrap();
+    let span = |a: &str, b: &str| Some([a.to_string(), b.to_string()]);
+    for on in [true, false] {
+        t.loop_span = span("d1", "d3");
+        t.loop_on = on;
+        t.validate().unwrap();
+        assert_eq!(serde_json::to_string(&build(&t).unwrap()).unwrap(), plain);
+        // Off is left out of the take, so a take saved with the loop off reads as before.
+        let back = serde_json::to_value(&t).unwrap();
+        assert_eq!(back["loop_span"], json!(["d1", "d3"]));
+        assert_eq!(back.get("loop_on").is_some(), on);
+        assert_eq!(serde_json::from_value::<Take>(back).unwrap(), t);
+    }
+    t.loop_span = span("d3", "d1");
+    assert!(build(&t).unwrap_err().message.contains("forward"));
+    t.loop_span = span("d9", "d1");
+    let e = build(&t).unwrap_err();
+    assert!(e.path.contains("take.loop_span[0]") && e.message.contains("no step is labelled d9"));
+}
+
+#[test]
 fn events_within_a_step_go_together_or_in_order_and_invent_no_time() {
     let at = |within: Value| {
         let mut e = json!({"type": "events", "table": "up", "velocity": {"fixed": 0.4}, "ring_seconds": 1.0});
@@ -4337,4 +4364,251 @@ fn the_space_counts_density_after_the_scenes() {
     assert_eq!(line_at_steps(&s, &s.mix.as_ref().unwrap().space), want);
     // The muted steps are the quietest, so they get the most room.
     assert_eq!(want[2], 1.0);
+}
+
+// ---- The chord loop (0.5, Water Year Rings, D201 to D205) ----
+
+/// A table of one step field.
+fn loop_table(f: Vec<Option<f64>>) -> Table {
+    Table {
+        labels: (0..f.len()).map(|i| format!("d{i}")).collect(),
+        fields: BTreeMap::from([("s.ph".to_string(), Field::Step(f))]),
+        ..Default::default()
+    }
+}
+
+fn chord_loop(edges: Value, loops: Value, measures: u8, guard: bool) -> sg_core::take::ChordLoop {
+    let h: sg_core::take::Harmony = serde_json::from_value(json!({"root_midi": 48, "scale": [0, 2, 4, 5, 7, 9, 11],
+        "loop": {"field": "s.ph", "edges": edges, "loops": loops, "measures": measures, "guard": guard}})).unwrap();
+    h.chord_loop().unwrap().unwrap()
+}
+
+const SONG_MODES: [[u8; 7]; 6] = [
+    [0, 1, 3, 5, 7, 8, 10],
+    [0, 2, 3, 5, 7, 8, 10],
+    [0, 2, 3, 5, 7, 9, 10],
+    [0, 2, 4, 5, 7, 9, 10],
+    [0, 2, 4, 5, 7, 9, 11],
+    [0, 2, 4, 6, 7, 9, 11],
+];
+
+/// The songs' WY2024 bars (Granby and Okanagan, 122 bars of 3 days from
+/// 2023-10-01): phase code, the song's chord degree (before its guard) and mode (Phrygian 0 to
+/// Lydian 5), one digit a bar.
+struct Song {
+    phase: &'static str,
+    degree: &'static str,
+    mode: &'static str,
+    edges: Value,
+    loops: Value,
+    measures: u8,
+}
+
+fn granby() -> Song {
+    Song {
+        phase: "55555555511111111111111111111111111111111111111111111111111111111111111111333333333333333333335555555555555555555555555555",
+        degree: "00330055000055003300550033005500330055003300550033005500330055003300550033553300445533004455330033005500330055003300550033",
+        mode: "22222222111111111111111122222222111111112222222233333333333333333333333333333333333333334444444433333333333333333333333322",
+        edges: json!([1.5, 2.5, 3.5, 4.5]),
+        loops: json!([{"id": "dormant", "degrees": [0, 5, 0, 3]}, {"id": "rising", "degrees": [0, 3, 4, 5]}, {"id": "peak", "degrees": [5, 3, 0, 4]}, {"id": "recession", "degrees": [0, 6, 5, 3]}, {"id": "low", "degrees": [0, 3, 0, 5]}]),
+        measures: 2,
+    }
+}
+
+fn okanagan() -> Song {
+    Song {
+        phase: "11111111111111111111111111111111111111111111111111111111111111111111222222222222222222223333333333334444444444444444444444",
+        degree: "00005555333355550000555533335555000055553333555500005555333355550000000022223333444400005555222266660000666655554444000066",
+        mode: "11111111111111111111111111111111111111111111111122222222333333333333333333333333333333333333333333333333333333332222222222",
+        edges: json!([1.5, 2.5, 3.5]),
+        loops: json!([{"id": "winter", "degrees": [0, 5, 3, 5]}, {"id": "filling", "degrees": [0, 2, 3, 4]}, {"id": "full", "degrees": [5, 2, 6, 0]}, {"id": "drawdown", "degrees": [0, 6, 5, 4]}]),
+        measures: 4,
+    }
+}
+
+fn digits(s: &str) -> Vec<u8> {
+    s.bytes().map(|b| b - b'0').collect()
+}
+
+/// Bars where the loop's degree differs from the song's, measure_steps 3 (a bar is 3 days).
+fn song_diffs(song: &Song, loops: Value) -> usize {
+    let days: Vec<Option<f64>> = digits(song.phase)
+        .iter()
+        .flat_map(|p| [Some(f64::from(*p)); 3])
+        .collect();
+    let lp = chord_loop(song.edges.clone(), loops, song.measures, false);
+    let d = loop_degrees(&lp, &loop_table(days), 3).unwrap();
+    digits(song.degree)
+        .iter()
+        .enumerate()
+        .filter(|(b, want)| d[b * 3].map(|x| x.1) != Some(**want))
+        .count()
+}
+
+#[test]
+fn the_loop_plays_the_songs_own_chord_on_every_bar() {
+    for song in [granby(), okanagan()] {
+        assert_eq!(song.degree.len(), 122);
+        assert_eq!(song_diffs(&song, song.loops.clone()), 0);
+    }
+    // Planted fault: two degrees swapped in Granby's low loop.
+    let g = granby();
+    let mut bad = g.loops.clone();
+    bad[4]["degrees"] = json!([3, 0, 0, 5]);
+    assert!(song_diffs(&g, bad) > 0);
+}
+
+#[test]
+fn the_guard_swaps_the_songs_diminished_chords_for_the_chord_a_third_below() {
+    // The songs' rule: a diminished triad takes deg - 2. There are 6 such bars in Granby and 12
+    // in Okanagan.
+    for (song, want) in [(granby(), 6), (okanagan(), 12)] {
+        let (mut swapped, degs, modes) = (0, digits(song.degree), digits(song.mode));
+        for (d, m) in degs.iter().zip(&modes) {
+            let sc = &SONG_MODES[usize::from(*m)];
+            let (plain, _) = loop_chord(50, sc, *d, false);
+            let (kept, turned) = loop_chord(50, sc, *d, true);
+            let dim = (sc[(usize::from(*d) + 4) % 7] + 12 - sc[usize::from(*d)]) % 12 == 6;
+            let song_deg = if dim {
+                (usize::from(*d) + 5) % 7
+            } else {
+                usize::from(*d)
+            };
+            assert_eq!(kept % 12, u16::from(50 + sc[song_deg]) % 12);
+            assert_eq!(turned[4], 7, "the guarded chord has a perfect fifth");
+            if plain != kept {
+                swapped += 1;
+            }
+        }
+        assert_eq!(swapped, want);
+    }
+}
+
+#[test]
+fn the_loop_walks_on_its_grid_and_holds_through_a_gap() {
+    let lp = chord_loop(
+        json!([1.5]),
+        json!([{"id": "a", "degrees": [0, 3]}, {"id": "b", "degrees": [5, 4]}]),
+        1,
+        false,
+    );
+    // A change between grid lines waits for the next one.
+    let f = [1.0, 1.0, 1.0, 1.0, 2.0, 2.0, 2.0, 2.0, 2.0]
+        .map(Some)
+        .to_vec();
+    let d = loop_degrees(&lp, &loop_table(f), 3).unwrap();
+    let deg = |d: Vec<Option<(u8, u8)>>| d.into_iter().map(|x| x.map(|x| x.1)).collect::<Vec<_>>();
+    assert_eq!(deg(d), [0, 0, 0, 3, 3, 3, 5, 5, 5].map(Some).to_vec());
+    // Before the first value, no loop; a gap at a grid line holds loop and place.
+    let f = vec![None, Some(2.0), Some(2.0), None, Some(2.0), Some(1.0)];
+    let d = loop_degrees(&lp, &loop_table(f), 1).unwrap();
+    assert_eq!(
+        deg(d),
+        vec![None, Some(5), Some(4), Some(4), Some(5), Some(0)]
+    );
+    // Every range of five loops is reachable.
+    let five = chord_loop(
+        json!([1.5, 2.5, 3.5, 4.5]),
+        json!([{"id": "a", "degrees": [0]}, {"id": "b", "degrees": [1]}, {"id": "c", "degrees": [2]}, {"id": "d", "degrees": [3]}, {"id": "e", "degrees": [4]}]),
+        1,
+        false,
+    );
+    let f = (1..=5).map(|x| Some(f64::from(x))).collect();
+    let d = loop_degrees(&five, &loop_table(f), 1).unwrap();
+    assert_eq!(d, (0..5).map(|i| Some((i, i))).collect::<Vec<_>>());
+}
+
+fn loop_harmony(guard: bool) -> Value {
+    json!({"root_midi": 48, "scale": [0, 2, 4, 5, 7, 9, 11],
+           "loop": {"field": "s.mode", "edges": [0.5, 1.5], "measures": 1, "guard": guard,
+                    "loops": [{"id": "a", "degrees": [0, 4]}, {"id": "b", "degrees": [5]}, {"id": "c", "degrees": [6, 1]}]}})
+}
+
+#[test]
+fn a_loop_moves_every_pitched_track_and_its_bass_steps_down() {
+    let t = take(
+        json!([series(json!({"degree": {"fixed": 2.0}}))]),
+        json!([]),
+        loop_harmony(false),
+    );
+    let s = build(&t).unwrap();
+    let at = |s: &Score, b: usize| {
+        s.notes
+            .iter()
+            .find(|n| n.bar == b && n.voice == 0)
+            .unwrap()
+            .midi
+    };
+    // s.mode: 0 0 1 1 _ 2 2 0. Chords I V vi vi (held) vii° ii I; the data's degree 2 is each
+    // chord's third.
+    let want = [52, 59, 60, 60, 60, 62, 53, 52];
+    assert_eq!((0..8).map(|b| at(&s, b)).collect::<Vec<_>>(), want);
+    let (tb, _) = table_for(&t, &[part()]).unwrap();
+    assert_eq!(
+        bass_line(&t, &tb).unwrap(),
+        vec![0, -5, -3, -3, -3, -1, 2, 0]
+    );
+    // The guard: vii° (B D F) is played as V (G B D).
+    let g = take(
+        json!([series(json!({"degree": {"fixed": 2.0}}))]),
+        json!([]),
+        loop_harmony(true),
+    );
+    let sg = build(&g).unwrap();
+    assert_eq!(at(&sg, 5), 59);
+    assert_eq!(at(&sg, 6), 53);
+}
+
+#[test]
+fn a_loop_is_refused_in_words_where_it_cannot_play() {
+    let refused = |h: Value| {
+        build(&take(
+            json!([series(json!({"degree": {"fixed": 2.0}}))]),
+            json!([]),
+            h,
+        ))
+        .unwrap_err()
+    };
+    let mut h = loop_harmony(false);
+    h["loop"]["edges"] = json!([0.5, 0.5]);
+    assert_eq!(refused(h).path, "take.harmony.loop.edges");
+    let mut h = loop_harmony(false);
+    h["scale"] = json!([0, 2, 4, 7, 9]);
+    let e = refused(h);
+    assert_eq!(e.path, "take.harmony.loop.loops[1].degrees");
+    assert!(e.message.contains("each below 5"));
+    let mut h = loop_harmony(false);
+    h["progression"] = json!([{"id": "x", "from": "d0"}]);
+    assert!(refused(h).message.contains("swap one for the other"));
+    // A root past MIDI 127 is refused, never moved: 96 + 24 + 11.
+    let mut h = loop_harmony(false);
+    h["root_midi"] = json!(96);
+    h["changes"] = json!({"field": "s.mode", "edges": [], "modes": [{"id": "up", "root_offset": 24, "scale": [0, 2, 4, 5, 7, 9, 11]}]});
+    let e = refused(h);
+    assert_eq!(e.path, "take.harmony.loop");
+    assert!(e.message.contains("above MIDI 127"));
+    // With a loop, a mode's own bass is refused; a drone with `bass` is allowed.
+    let mut h = loop_harmony(false);
+    h["changes"] = json!({"field": "s.mode", "edges": [], "modes": [{"id": "m", "bass_offset": -5, "scale": [0, 2, 4, 5, 7, 9, 11]}]});
+    assert!(refused(h).message.contains("leave bass_offset out"));
+}
+
+#[test]
+fn the_lane_reads_the_loop_played_with_its_guard() {
+    let t = take(
+        json!([series(json!({"degree": {"fixed": 2.0}}))]),
+        json!([]),
+        loop_harmony(true),
+    );
+    let lane = loop_place(&t, &[part()]).unwrap().unwrap();
+    // s.mode: 0 0 1 1 _ 2 2 0; loop c is [6, 1], and vii° plays as V.
+    assert_eq!(lane[5], Some([2, 4]));
+    assert_eq!(lane[6], Some([2, 1]));
+    assert_eq!(lane[4], Some([1, 5]), "a gap holds the loop");
+    let plain = take(
+        json!([series(json!({"degree": {"fixed": 2.0}}))]),
+        json!([]),
+        json!({"root_midi": 48, "scale": [0, 2, 4, 5, 7, 9, 11]}),
+    );
+    assert!(loop_place(&plain, &[part()]).unwrap().is_none());
 }

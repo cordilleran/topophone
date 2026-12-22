@@ -2,6 +2,7 @@
 //! as the page's does, so the CLI and the page cannot disagree.
 //!
 //!   sg batch <batch.json> <outdir>   read sources, run commands, write each result and the project
+//!   sg replay <batch.json> <log.json> <outdir>   replay an edit log on the batch's take; write the take and score
 //!   sg commands [--caller cli|mcp]   the commands a caller may run, with parameters (MCP preview)
 //!   sg run <command> [--params JSON | --params-file F]   one command on an empty session
 //!   sg shape <data> <stations.json> <plan.json> <outdir>   the spike's outputs, through the Session
@@ -193,6 +194,32 @@ fn setup(file: &str, out: Option<&Path>) -> Result<Session, String> {
     Ok(s)
 }
 
+/// Replays an edit log on a batch's take and writes the take (`plan.json`) and its score
+/// (`score.json`) as the engine returns them, for a byte comparison with the page.
+fn replay(file: &str, log: &str, out: &str) -> Result<(), String> {
+    let mut s = setup(file, None)?;
+    let f: Value =
+        serde_json::from_str(&fs::read_to_string(log).map_err(|e| format!("{log}: {e}"))?)
+            .map_err(|e| format!("{log}: {e}"))?;
+    let r = s.replay(&f).map_err(|e| e.to_string())?;
+    let name = r["take"].as_str().unwrap_or_default().to_string();
+    let o = Path::new(out);
+    fs::create_dir_all(o).map_err(|e| e.to_string())?;
+    let w = |n: &str, v: Value| fs::write(o.join(n), v.to_string()).map_err(|e| e.to_string());
+    w(
+        "plan.json",
+        s.run("plan.get", &json!({"name": name}))
+            .map_err(|e| e.to_string())?,
+    )?;
+    w(
+        "score.json",
+        s.run("score.build", &json!({"plan": name}))
+            .map_err(|e| e.to_string())?,
+    )?;
+    eprintln!("sg replay: {} entries on {name} -> {out}", r["entries"]);
+    Ok(())
+}
+
 fn commands(caller: &str) -> Result<(), String> {
     let c = match caller {
         "cli" => Caller::Cli,
@@ -308,12 +335,13 @@ fn main() -> ExitCode {
         Some("shape") if a.len() == 6 => shape(&a[2], &a[3], &a[4], &a[5]),
         Some("q1") if a.len() == 3 => q1(&a[2]),
         Some("batch") if a.len() == 4 => batch(&a[2], &a[3]),
+        Some("replay") if a.len() == 5 => replay(&a[2], &a[3], &a[4]),
         Some("commands") => commands(if a.get(2).map(String::as_str) == Some("--caller") { a.get(3).map_or("", String::as_str) } else { "cli" }),
         Some("run") => run_one(&a[2..]),
         Some("mcp") if a.len() == 3 || (a.len() == 5 && a[3] == "--bench") => {
             setup(&a[2], None).and_then(|s| mcp::serve(s, a.get(4).map(String::as_str)))
         }
-        _ => Err("usage: sg batch <batch.json> <outdir> | sg commands [--caller cli|mcp] | sg run <command> [--params JSON] | sg shape <data> <stations.json> <plan.json> <outdir> | sg q1 <data> | sg mcp <batch.json> [--bench URL]".into()),
+        _ => Err("usage: sg batch <batch.json> <outdir> | sg replay <batch.json> <log.json> <outdir> | sg commands [--caller cli|mcp] | sg run <command> [--params JSON] | sg shape <data> <stations.json> <plan.json> <outdir> | sg q1 <data> | sg mcp <batch.json> [--bench URL]".into()),
     };
     match r {
         Ok(()) => ExitCode::SUCCESS,

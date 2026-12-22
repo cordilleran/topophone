@@ -66,7 +66,7 @@ export async function recode(id, edits) {
   const next = ownEntry(files);
   // The session's takes (not the drafts waiting in the menu), without the stamp of the sources
   // they were saved on: Save pack stamps them again. Each is built on the new source first.
-  const plans = [...$("take").options].filter((o) => !DRAFT_PLANS.has(o.value)).map((o) => {
+  const plans = [...$("take").options].filter((o) => !DRAFT_PLANS.has(o.value) && !o.value.startsWith("do.")).map((o) => {
     const plan = cmd("plan.get", { name: o.value }), kind = plan.kind || "take/1";
     delete plan.kind; delete plan.sources;
     return { name: o.value, label: o.textContent.replace(/^Opened: /, ""), kind, plan };

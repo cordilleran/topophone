@@ -610,6 +610,7 @@ impl Session {
                 "an agent edits tracks, layers, derive, harmony, clock and bars, never a take's shapers, sources, id, origin, words or map",
             ));
         }
+        log_full(self.project.takes[name].log.len())?;
         let (new, inverse) = patch::apply(&doc, &ops)?;
         // The parts 0.4 added inside open parts (a pace, the whole mix, a fade, brightness, a bass, a region's
         // octave, events within a step, timing, a voice's own turn, where hits are read) stay closed to an agent until they are reviewed,
@@ -645,6 +646,7 @@ impl Session {
             ));
         }
         let log = &self.project.takes[name];
+        log_full(log.log.len())?;
         let Some(k) = log.log.iter().rposition(|r| {
             r.undo_of.is_none() && !r.undone && (by == By::Person || r.by == By::Agent)
         }) else {
@@ -706,6 +708,134 @@ impl Session {
         };
         self.record(before, id, entry.clone());
         Ok(out)
+    }
+
+    /// The take as it stood before its log's first entry: each entry's inverse applied, last
+    /// first. An undo's inverse redoes what it undid, so the walk needs no snapshot.
+    fn base_take(&self, name: &str) -> Result<Value, Error> {
+        let (mut doc, _) = self.take_doc(name)?;
+        for r in self.project.takes[name].log.iter().rev() {
+            doc = patch::apply(&doc, &r.inverse)?.0;
+        }
+        let t: sg_core::take::Take = body("take", &doc)?;
+        ser(&t)
+    }
+
+    /// The edit log file (`sg-edit-log/1`): the take's name and id, the hash of its base take,
+    /// the engine version and every entry whole, so a replay rebuilds the same bytes.
+    fn edit_log(&self, name: &str) -> Result<Value, Error> {
+        let (doc, rev) = self.take_doc(name)?;
+        let base = take_hash(&self.base_take(name)?);
+        Ok(
+            json!({"schema": EDIT_LOG, "take": name, "id": doc.get("id"), "base": base,
+            "engine": env!("CARGO_PKG_VERSION"), "rev": rev, "log": self.project.takes[name].log}),
+        )
+    }
+
+    /// Replays an edit log file on the open take: all or none. The open take's hash must be the
+    /// log's base. Each entry goes through `take_op` or `take_undo` as its own `by`, and the
+    /// inverse and undo the engine computes must equal the file's. On any refusal or mismatch the
+    /// project is put back and the error names the entry. Not a command, as `apply_relayed`.
+    pub fn replay(&mut self, file: &Value) -> Result<Value, Error> {
+        // Read as JSON, not through new serde types: each type's code costs the page's wasm.
+        if file["schema"].as_str() != Some(EDIT_LOG) {
+            return Err(Error::invalid(
+                "log.schema",
+                format!("not an edit log this engine reads ({EDIT_LOG})"),
+            ));
+        }
+        let name = file["take"].as_str().unwrap_or_default().to_string();
+        let log = match file["log"].as_array() {
+            Some(l) if !l.is_empty() => l.as_slice(),
+            _ => return Err(Error::invalid("log.log", "the edit log has no entries")),
+        };
+        let (doc, cur) = self.take_doc(&name)?;
+        let now = take_hash(&ser(&body::<sg_core::take::Take>("take", &doc)?)?);
+        if file["base"].as_str() != Some(now.as_str()) {
+            return Err(Error::new(
+                "conflict",
+                "log.base",
+                format!(
+                    "this edit log starts from another take (or the open take has changed): the open take is {now}"
+                ),
+            ));
+        }
+        log_full(self.project.takes[&name].log.len() + log.len().saturating_sub(1))?;
+        let first = log.first().and_then(|e| e["rev"].as_u64()).unwrap_or(1);
+        let before = self.project.clone();
+        let mut run = || -> Result<(u64, u64), Error> {
+            let (mut agent, mut undone) = (0, 0);
+            for (k, e) in log.iter().enumerate() {
+                let at = |why: &str| {
+                    Error::invalid(format!("log.log[{k}]"), format!("entry {k}: {why}"))
+                };
+                let by = match e["by"].as_str() {
+                    Some("agent") => {
+                        agent += 1;
+                        By::Agent
+                    }
+                    Some("person") => By::Person,
+                    _ => return Err(at("by is person or agent")),
+                };
+                undone += u64::from(e["undone"].as_bool() == Some(true));
+                let want_rev = first.checked_add(k as u64);
+                if want_rev.is_none() || e["rev"].as_u64() != want_rev {
+                    return Err(at("the revs are not one after another"));
+                }
+                let rev = self.project.takes[&name].rev;
+                match e["undo_of"].as_u64() {
+                    Some(u) => {
+                        let out = self
+                            .take_undo(by, &name, rev)
+                            .map_err(|x| at(&x.to_string()))?;
+                        // Checked: a hand-made file's numbers must not wrap or panic.
+                        let want = u
+                            .checked_add(cur)
+                            .and_then(|x| x.checked_add(1))
+                            .and_then(|x| x.checked_sub(first));
+                        if want.is_none() || out["undid"].as_u64() != want {
+                            return Err(at("the undo reverses another entry here"));
+                        }
+                    }
+                    None => {
+                        let ops: Vec<Op> =
+                            body("ops", &e["ops"]).map_err(|x| at(&x.to_string()))?;
+                        self.take_op(by, &name, rev, ops)
+                            .map_err(|x| at(&x.to_string()))?;
+                    }
+                }
+                let got = self.project.takes[&name]
+                    .log
+                    .last()
+                    .map(|r| ser(&r.inverse));
+                if got.transpose()?.as_ref() != Some(&e["inverse"]) {
+                    return Err(at("what reverses it differs from the file's"));
+                }
+            }
+            let tail = &self.project.takes[&name].log;
+            let tail = &tail[tail.len() - log.len()..];
+            if let Some(k) = tail
+                .iter()
+                .zip(log)
+                .position(|(a, b)| Some(a.undone) != b["undone"].as_bool())
+            {
+                return Err(at_undone(k));
+            }
+            Ok((agent, undone))
+        };
+        let (agent, undone) = match run() {
+            Ok(x) => x,
+            Err(e) => {
+                self.project = before;
+                self.cache.borrow_mut().clear();
+                return Err(e);
+            }
+        };
+        let n = log.len();
+        self.record(before, "take.replay", json!({"take": name, "entries": n}));
+        Ok(
+            json!({"take": name, "rev": self.project.takes[&name].rev, "entries": n, "by_agent": agent, "undone": undone}),
+        )
     }
 
     /// A named plan's score, as `score.build` builds it (gated as that command is). Cached until
@@ -1390,6 +1520,7 @@ impl Session {
                 Ok(json!({"take": t, "rev": log.rev,
                     "log": log.log.iter().filter(|r| r.rev > after).collect::<Vec<_>>()}))
             }
+            "take.export" => self.edit_log(s(params, "take")),
             "plan.lift" => {
                 let (from, to) = (s(params, "name"), s(params, "as").to_string());
                 if self.project.plans.contains_key(&to) {
@@ -1447,6 +1578,12 @@ impl Session {
                         if let Some((k, first)) = sg_score::take::measure_place(&t, &parts)? {
                             out["measure"] = json!({"steps": k, "first_step": first});
                         }
+                    }
+                    // The chord loop's place at each played step (loop, degree played), for the
+                    // chord lane. Not with values hidden: the loops follow the data.
+                    if t.harmony.chord_loop.is_some() && self.disclosure != Disclosure::Blind {
+                        let parts = self.take_parts(&t)?;
+                        out["loop"] = json!(sg_score::take::loop_place(&t, &parts)?);
                     }
                 }
                 Ok(out)
@@ -1592,8 +1729,8 @@ impl Session {
                             .collect()
                     })
                     .unwrap_or_default();
-                if ids.is_empty() || ids.len() > 8 {
-                    return Err(Error::invalid("sources", "1 to 8 sources, each {id}"));
+                if ids.is_empty() || ids.len() > 16 {
+                    return Err(Error::invalid("sources", "1 to 16 sources, each {id}"));
                 }
                 let mut opened = Vec::new();
                 for id in &ids {
@@ -1878,4 +2015,67 @@ fn new_parts(doc: &Value) -> Vec<(String, Value)> {
     }
     out.sort_by(|a, b| a.0.cmp(&b.0));
     out
+}
+
+fn at_undone(k: usize) -> Error {
+    Error::invalid(
+        format!("log.log[{k}].undone"),
+        format!("entry {k}: undone differs from the file's"),
+    )
+}
+
+/// A take's edit log holds at most this many entries (0.5 slice 0: on an invented 48-year weekly
+/// take a replay costs about 9.5 ms an entry in the page, so 2,000 replay in about 19 s, and the
+/// file is about 200 bytes an entry). At the cap an edit is refused in words.
+pub const MAX_LOG: usize = 2000;
+
+fn log_full(n: usize) -> Result<(), Error> {
+    if n >= MAX_LOG {
+        return Err(Error::invalid(
+            "take",
+            format!(
+                "this take's edit log holds {MAX_LOG} edits, its most: save the take as a file and open it again to start a new log"
+            ),
+        ));
+    }
+    Ok(())
+}
+
+/// The edit log file's schema line.
+pub const EDIT_LOG: &str = "sg-edit-log/1";
+
+/// A take's content id for an edit log's base: FNV-1a over its JSON with every object's keys in
+/// sorted order and numbers by their shortest form. Sorted here because the CLI keeps keys in
+/// insertion order (a dependency turns on serde_json's `preserve_order` natively) and the page
+/// sorts them, so the same take reads the same on both. Against accidents, not a security check.
+pub fn take_hash(doc: &Value) -> String {
+    fn eat(h: &mut store::Fnv, v: &Value) {
+        match v {
+            Value::Object(m) => {
+                let mut k: Vec<&String> = m.keys().collect();
+                k.sort();
+                h.eat(b"{");
+                for key in k {
+                    h.eat(serde_json::to_string(key).unwrap_or_default().as_bytes());
+                    h.eat(b":");
+                    eat(h, &m[key]);
+                    h.eat(b",");
+                }
+                h.eat(b"}");
+            }
+            Value::Array(a) => {
+                h.eat(b"[");
+                for x in a {
+                    eat(h, x);
+                    h.eat(b",");
+                }
+                h.eat(b"]");
+            }
+            x => h.eat(x.to_string().as_bytes()),
+        }
+    }
+    let mut h = store::Fnv::new();
+    h.eat(b"t1");
+    eat(&mut h, doc);
+    h.hex().replacen("fnv1a64:", "t1:", 1)
 }

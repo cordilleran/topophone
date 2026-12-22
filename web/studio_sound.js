@@ -1,7 +1,7 @@
 // The studio: the Sound section, per track (channels, timing, rhythm, drums, range, stereo). Split from studio.js.
 import { el, fmtAxis, glyph, picker, roving, sv } from "./studio_ui.js";
 import { $, barAt, layerById, layerColor, noteName, nowT, S, say, toast, trackColor, view, waits } from "./studio_state.js";
-import { edit, soundFor, trackField } from "./studio_edits.js";
+import { edit, nameFollows, renameTrack, soundFor, trackField } from "./studio_edits.js";
 import { cellRate, DRUMS, kitFor } from "./studio_pane.js";
 import { regionEditor, regionFromLoop, splitTrackAt } from "./studio_harmony.js";
 import { ensureAudio, makePlayer } from "./studio_playback.js";
@@ -31,7 +31,7 @@ export function domainFor(field) {
 // A drone's note: it stays, moves with each chord's root, or plays the bass, which a chord
 // block may set apart from its root (Harmony, Chord bass). No data pitch moves either way.
 function movesCard(tr, who, path) {
-  const em = tr.emitter, h = S.DOC.harmony, chords = (h.progression || []).length > 0 || !!h.changes;
+  const em = tr.emitter, h = S.DOC.harmony, chords = (h.progression || []).length > 0 || !!h.changes || !!h.loop;
   const cur = em.bass ? "bass" : em.follow ? "chord" : "stay";
   const why = "The take has no chords to move with: add a progression in Harmony (3) first";
   const opts = [{ value: "stay", label: "Stays", hint: "The drone holds its own note throughout" },
@@ -63,7 +63,13 @@ export function renderSound() {
   const tr = S.DOC.tracks.find((t) => t.id === S.selTrack), box = $("sound");
   if (!tr) { box.replaceChildren(el("p", { className: "mute small", textContent: "Select a track to shape its sound." })); return; }
   const em = tr.emitter, who = tr.name || tr.id, path = `/tracks/@${tr.id}`;
-  const kids = [el("p", { className: "who", textContent: who })];
+  const nm = el("input", { type: "text", id: "trackname", className: "who", value: tr.name || "", maxLength: 120, placeholder: tr.id, autocomplete: "off", spellcheck: false });
+  nm.setAttribute("aria-label", "Track name");
+  nm.title = "The track's name: Enter to keep it. It follows a change of instrument where it names the old one";
+  const keepName = () => { if (!renameTrack(tr, nm.value)) nm.value = tr.name || ""; };
+  nm.addEventListener("change", keepName);
+  nm.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); nm.blur(); } else if (e.key === "Escape") { nm.value = tr.name || ""; nm.blur(); } e.stopPropagation(); });
+  const kids = [nm];
   const rc = regionEditor(tr); if (rc) kids.push(rc);
   const mk = el("button", { type: "button", textContent: "Region from loop", title: "A region over the loop span: the track then plays only inside its regions" });
   mk.addEventListener("click", regionFromLoop);
@@ -80,6 +86,7 @@ export function renderSound() {
   const setKind = (k) => {
     if (k === tr.kind) return;
     const ops = [{ op: "replace", path: `${path}/kind`, value: k }];
+    const nn = nameFollows(tr, tr.kind, k); if (nn) ops.push({ op: "replace", path: `${path}/name`, value: nn });
     if (em.type === "kernel") {
       const pitched = vs[k]?.family !== "noise", has = em.params && "degree" in em.params;
       if (pitched && !has) ops.push({ op: "add", path: `${path}/emitter/params/degree`, value: 0 });
@@ -92,7 +99,7 @@ export function renderSound() {
     const tiles = picker(`${who} voice family`, fams.map((f) => ({ value: f.id, label: f.label, svg: glyph(f.glyph), hint: allowed.filter((k) => vs[k]?.family === f.id).map((k) => vs[k].label).join(", ") })), fam,
       (fid) => setKind(allowed.find((k) => vs[k]?.family === fid)), { kind: "tiles" });
     const chipsRow = picker(`${who} voice`, allowed.filter((k) => vs[k]?.family === fam).map((k) => ({ value: k, label: vs[k].label, hint: vs[k].hint })), tr.kind, setKind, { kind: "chips" });
-    kids.push(el("div", { className: "card full", "data-fold": "voice" }, el("h3", { textContent: "Voice" }), tiles, chipsRow, el("p", { className: "hint", textContent: vs[tr.kind]?.hint || "" })));
+    kids.push(el("div", { className: "card full", "data-fold": "voice" }, el("h3", { textContent: "Instrument" }), tiles, chipsRow, el("p", { className: "hint", textContent: vs[tr.kind]?.hint || "" })));
   }
   if (em.type === "kernel") {
     // A pitched texture holds one scale note, the root unless set (`degree`).

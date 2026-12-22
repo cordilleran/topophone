@@ -10,20 +10,19 @@
 </head>
 <body>
 <header class="top">
-  <div class="toprow">
+  <div class="toprow toprow0">
   <span class="brand">Topophone <span id="ver" class="mute small"></span></span>
   <div role="tablist" aria-label="Workspace" class="tabs">
     <button role="tab" id="tab-studio" aria-controls="panel-studio" aria-selected="true">Studio</button>
     <button role="tab" id="tab-map" aria-controls="panel-map" aria-selected="false" tabindex="-1">Map</button>
     <button role="tab" id="tab-sources" aria-controls="panel-sources" aria-selected="false" tabindex="-1" title="Every source in the Sources file, and any file you opened: weave a source into this take">Sources</button>
     <button role="tab" id="tab-composer" aria-controls="panel-composer" aria-selected="false" tabindex="-1">Composer</button>
-    <button role="tab" disabled title="What an agent did over MCP, in order (later)">Agent</button>
   </div>
-  <label class="pick">Pack <select id="entry"></select></label>
+  <label class="pick" id="packpick">Pack <select id="entry"></select></label>
   <button id="owndata" type="button" title="Open your own data: one or more source files (sg-source-json) from this machine. Nothing is sent anywhere">Open your data</button>
   <input id="ownfile" type="file" accept=".json,application/json" multiple hidden>
   <button id="importbtn" type="button" title="Import a table: one or more CSV or TSV files from this machine, read and asked about before they open. Nothing is sent anywhere">Import a table</button>
-  <label class="pick">Take <select id="take"></select></label>
+  <label class="pick" id="takepick">Take <select id="take"></select></label>
   <span id="rev" class="mono mute" title="The take's revision: every edit is an op in its history"></span>
   <span class="grow"></span>
   <label class="check" title="H · Values hidden: the engine hides every value (lines, numbers, the catalogue's fields); you work by ear"><input id="hide" type="checkbox"> Values hidden</label>
@@ -31,7 +30,8 @@
   <button id="guidebtn" type="button" aria-expanded="false" aria-controls="guide" title="G · The pack's tutorial, a step at a time">Guide</button>
   </div>
   <div class="toprow">
-  <button id="undo" type="button" title="Undo the last edit to this take">Undo</button>
+  <button id="undo" type="button" title="Ctrl+Z · Undo the last edit to this take; the note says which edit it undid">Undo</button>
+  <button id="redo" type="button" title="Ctrl+Shift+Z · Redo the edit you last undid">Redo</button>
   <button id="play" type="button" class="primary" disabled title="Space or P · Play or pause. Edits keep playing: the take rebuilds and swaps in.">Loading…</button>
   <button id="loop" type="button" aria-pressed="false" title="L · Loop the span set under the tracks">Loop</button>
   <output id="now" class="mono" aria-live="off"></output>
@@ -41,7 +41,8 @@
   </div>
 </header>
 
-<div id="phmore" class="phmore" role="group" aria-label="More" hidden><button type="button" data-tab="composer" aria-pressed="true">Take file</button><button type="button" data-tab="sources" aria-pressed="false">Sources</button></div>
+<div id="phpack" class="phpack" hidden></div>
+<div id="phmore" class="phmore" role="group" aria-label="Sources" hidden><button type="button" data-tab="composer" aria-pressed="true">Take file</button><button type="button" data-tab="sources" aria-pressed="false">Source files</button></div>
 <div id="phsub" class="phmore" role="group" aria-label="Tracks view" hidden><button type="button" data-sub="lanes" aria-pressed="true">Lanes</button><button type="button" data-sub="eda" aria-pressed="false">EDA</button><button type="button" data-sub="drums" aria-pressed="false">Drums</button><button type="button" data-sub="drones" aria-pressed="false">Drones</button><button type="button" id="phzoom" title="Zoom the lanes: the whole take, 3 times, 8 times">1×</button></div>
 <main class="panels">
 <div id="panel-studio" role="tabpanel" aria-labelledby="tab-studio" class="studio">
@@ -61,12 +62,12 @@
     <div id="hud" class="hud" aria-label="Heads-up display">
       <div class="hudtop"><output id="hudnow" class="mono" aria-live="off"></output><button id="explain" type="button" aria-pressed="false" title="What you hear at this step, in words">Explain</button></div>
       <div id="hudrows"></div>
-      <p id="hudwords" class="hudwords" hidden></p>
     </div>
     <section id="guide" class="guide" aria-label="Guide" aria-live="off" hidden></section>
-    <h2 id="ld-h">Lay-down</h2>
+    <div class="ldhead"><h2 id="ld-h">Tracks</h2><button id="fittracks" type="button" aria-pressed="false" title="F · Fit the tracks: slimmer lanes and the side panels and bottom pane put away, so more tracks show at once">Fit tracks</button></div>
     <div id="lanes" class="lanes">
     <div id="ruler" class="ruler" aria-hidden="true"></div>
+    <p id="hudwords" class="hudwords" hidden></p>
     <div class="chordrow"><span class="chordhead">Chords <button id="chordadd" type="button" title="S on the lane · Split the chord under the playhead" aria-label="Add a chord at the playhead">+</button></span><div id="chords" class="chords" role="listbox" tabindex="0" aria-label="Chord lane: Left and Right move, Enter opens, S splits at the playhead, Delete merges"></div></div>
     <div class="chordrow scenerow" aria-hidden="true"><span class="chordhead">Scenes</span><div id="scenebands" class="scenebands"></div></div>
     <div id="tracks"></div>
@@ -86,7 +87,8 @@
     <section id="eda" class="eda" role="tabpanel" aria-labelledby="pt-eda">
       <h2 id="eda-h">EDA</h2>
       <div id="edastats" class="edahead"></div>
-      <div class="edafigs"><svg id="edahist" viewBox="0 0 300 180" role="img"></svg><svg id="edaseries" viewBox="0 0 900 180" role="img"></svg></div>
+      <div class="edafigs" id="edafigs"><svg id="edahist" viewBox="0 0 300 180" role="img"></svg><svg id="edaseries" viewBox="0 0 900 180" role="img"></svg></div>
+      <div id="edatrace" class="edatrace" hidden></div>
     </section>
     <section id="drumspane" class="eda pane" role="tabpanel" aria-labelledby="pt-drums" hidden></section>
     <section id="dronespane" class="eda pane" role="tabpanel" aria-labelledby="pt-drones" hidden></section>
@@ -128,8 +130,12 @@
     <p class="mute small xo">The top layer draws on top. Drag a grip, or use Alt+Up and Alt+Down, to change the order. A site lights when its track sounds there.</p>
   </aside>
   <section class="centre" aria-labelledby="map-h" tabindex="0">
-    <h2 id="map-h">Map</h2>
-    <figure class="mapfig"><svg id="mapsvg" role="img"></svg><figcaption id="mapcap" class="mute small xo"></figcaption></figure>
+    <div class="maphead"><h2 id="map-h">Map</h2><div id="mapviewbox"></div></div>
+    <figure class="mapfig" id="mapfig"><svg id="mapsvg" role="img"></svg><p class="mute small">The sites on a plain frame: the page fetches no map tiles.</p><figcaption id="mapcap" class="mute small xo"></figcaption></figure>
+    <div id="ringfig" class="ringfig" hidden>
+      <figure><canvas id="ringcv" role="img" tabindex="0"></canvas><figcaption id="ringcap" class="mute small xo"></figcaption></figure>
+      <div class="ringside"><p id="ringnow" class="mono" aria-live="off"></p><div id="ringtab" class="tabwrap" tabindex="0" role="region" aria-label="The rings' values at the hand"></div></div>
+    </div>
   </section>
   <aside class="right" aria-label="Map styling">
     <h2>Map styling</h2>
@@ -178,7 +184,7 @@
 </footer>
 <div id="phtip" class="phtip" aria-hidden="true" hidden></div>
 <div id="listenbar" class="listenbar" role="region" aria-label="Listen" hidden><span id="listenname"></span><span id="listenold" class="small" hidden>from before your last edit</span><audio id="listenau" controls preload="auto"></audio><button id="listenloop" type="button" aria-pressed="false" title="Play it again when it ends">Repeat</button><button id="listenclose" type="button" title="Close the Listen bar and forget this sound">Close</button></div>
-<nav id="phnav" class="phnav" aria-label="Panels" hidden><button type="button" data-ph="data">Data</button><button type="button" data-ph="tracks">Tracks</button><button type="button" data-ph="sound">Sound</button><button type="button" data-ph="more">More</button></nav>
+<nav id="phnav" class="phnav" aria-label="Panels" hidden><button type="button" data-ph="data">Data</button><button type="button" data-ph="tracks">Tracks</button><button type="button" data-ph="sound">Sound</button><button type="button" data-ph="more" title="The pack: open, save or import, its source files and the take file">Sources</button></nav>
 <section id="log" class="log" aria-label="Log" hidden><ol id="logl"></ol></section>
 <section id="keys" class="log keys" aria-label="Keys" tabindex="0" hidden><table><caption class="sr">Keys</caption><thead><tr><th scope="col">Key</th><th scope="col">What it does</th></tr></thead><tbody id="keysl"></tbody></table></section>
 <dialog id="import" class="import" aria-labelledby="imp-h">

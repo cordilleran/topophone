@@ -253,7 +253,7 @@ function renderPercentiles(l) {
     r.addEventListener("change", () => commit());
     return el("label", { className: "rng" }, el("span", { textContent: label }), o, r);
   };
-  box.replaceChildren(el("h2", { textContent: "Percentiles" }),
+  box.replaceChildren(el("h3", { textContent: "Percentiles" }),
     end("From", () => lo, (x) => { lo = Math.min(x, hi); }), end("To", () => hi, (x) => { hi = Math.max(x, lo); }),
     el("p", { className: "small mute", textContent: "Values kept" }),
     picker(`${who} values kept`, [{ value: true, label: "Stretched", hint: "The values kept fill the whole range" }, { value: false, label: "In place", hint: "Each value kept stays where it was in the range" }], stretch, (s) => { S.STRETCH = s; if (k >= 0) commit(s); else renderPercentiles(l); }, { kind: "seg" }), note);

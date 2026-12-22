@@ -21,7 +21,10 @@ for e in cat["entries"]:
     for s_ in [e["source"], *e.get("also", [])]:
         if s_.get("format") in ("sg-source-json/1", "sg-source-json/2"):
             src = next(x for x in b["sources"] if x["id"] == s_["id"])
-            shutil.copyfile((batch.parent / src["path"]).resolve(), ROOT / "web" / s_["url"])
+            frm, to = (batch.parent / src["path"]).resolve(), (ROOT / "web" / s_["url"]).resolve()
+            to.parent.mkdir(parents=True, exist_ok=True)
+            if frm != to:  # the Rings fields are kept in web/data/rings itself
+                shutil.copyfile(frm, to)
     work = Path(os.environ.get("SG_WORK") or "out") / "web_cli" / e["id"]
     shutil.rmtree(work, ignore_errors=True)
     r = subprocess.run([SG, "batch", str(batch), str(work)], capture_output=True, text=True)

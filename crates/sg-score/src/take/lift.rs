@@ -217,6 +217,7 @@ pub fn snow(p: &SnowPlan, id: &str) -> Result<Take, Error> {
             scale: s.scale.clone(),
             changes: None,
             progression: vec![],
+            chord_loop: None,
             lead: Default::default(),
         },
         derive: vec![
@@ -257,6 +258,8 @@ pub fn snow(p: &SnowPlan, id: &str) -> Result<Take, Error> {
         sources: Vec::new(),
         loops: Vec::new(),
         scenes: Vec::new(),
+        loop_span: None,
+        loop_on: false,
         opening: None,
         ending: None,
         mix: None,
@@ -300,6 +303,7 @@ pub fn daily(p: &DailyPlan, id: &str) -> Take {
             scale: s.scale.clone(),
             changes: None,
             progression: vec![],
+            chord_loop: None,
             lead: Default::default(),
         },
         derive: vec![
@@ -389,6 +393,8 @@ pub fn daily(p: &DailyPlan, id: &str) -> Take {
         sources: Vec::new(),
         loops: Vec::new(),
         scenes: Vec::new(),
+        loop_span: None,
+        loop_on: false,
         opening: None,
         ending: None,
         mix: None,

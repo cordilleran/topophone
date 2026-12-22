@@ -2,7 +2,7 @@
 words, a place on the page to point at, and optionally a "Try it" edit (take ops on the starter
 take, so Undo takes it back). Written into web/data/catalogue.json as each entry's "tutorial";
 the page shows them on request (Guide) and names no pack itself.
-Places: play, layers, dock, sound, laydown, loop, harmony, map, eda, pace.
+Places: play, layers, dock, sound, laydown, loop, harmony, map, eda, panes, pace.
 Usage: python3 -I scripts/tutorials.py"""
 import json
 from pathlib import Path
@@ -27,27 +27,27 @@ def steps_of(lid, steps):
 
 T = {
     "granby": {"take": "take_granby_starter", "steps": [
-        step("Press Play, or Space. Each day of the 2024 water year lasts a quarter of a second, and each of the two gauges sounds one organ note a day, higher and louder as more water passes.", "play"),
-        step("The Flow layer is the river's daily flow placed on a log scale, so the spring flood and the winter low both stay audible. A layer's switch loads it on the lay-down or takes it off.", "layers"),
+        step("Press Play, or Space. Each day of the 2024 water year (October 2023 to September 2024, the year rivers are counted in) lasts a quarter of a second, and each of the two river gauges sounds one organ note a day, higher and louder as more water passes.", "play"),
+        step("The Flow layer is the river's daily flow placed on a log scale, so the spring flood and the winter low both stay audible. A layer's switch loads it into Tracks or takes it out.", "layers"),
         step("With Flow selected, step through the transforms on the right while it plays. Rank places each day among the year's days, so the quiet winter spreads out and the flood flattens.", "dock",
              ("Hear Flow by rank", steps_of("flow", [{"op": "rank"}]))),
         step("Switch on the second layer. A pizzicato line now says how each day compares with the same day over the water years 2011 to 2024: it climbs when the river runs above its usual.", "layers",
              ("Load the share of the usual day", load("vs_usual"))),
-        step("Select a track and open its Sound. Pick a voice, send brightness from a layer, or snap pitch to a few levels: a handful of steps is easier to hear apart than a smooth glide.", "sound"),
-        step("Set the loop around the freshet, April to June, with the two sliders, and turn it on with L. Every edit keeps playing, so the before and after sit side by side.", "loop"),
-        step("The harmony dial (press 3) sets the root on its outer ring and the mode on its inner ring for every pitched track at once; with Drones follow the root on, drones move to the new root.", "harmony"),
+        step("Select a track and open its Sound. Pick an instrument, send brightness from a layer, or snap pitch to a few levels: a handful of steps is easier to hear apart than a smooth glide.", "sound"),
+        step("Set the loop around the spring snowmelt flood, April to June, with the two sliders, and turn it on with L. Every edit keeps playing, so the before and after sit side by side.", "loop"),
+        step("The harmony dial (press 3) sets the root on its outer ring and the mode on its inner ring for every pitched track at once; with Drones follow the root on (in the Drones pane, press 6), drones move to the new root.", "harmony"),
     ]},
     "snow": {"take": "take_snow_starter", "steps": [
-        step("Press Play, or Space. Each year from 1949 to 2025 lasts two seconds. Six snow courses in the Kettle uplands strike more notes when their April 1 snow is above their own median, and walk down the scale when it is below.", "play"),
+        step("Press Play, or Space. Each year from 1949 to 2025 lasts two seconds. Six snow courses (sites where snow depth is measured by hand each spring) in the Kettle uplands strike more notes when their April 1 snow is above their own median, and walk down the scale when it is below.", "play"),
         step("The first layer is each course's April 1 snow as a share of its median, read as it is; its levels set how many notes a course strikes. The second is the courses' median share, held as the drone.", "layers"),
         step("The hiss under it all is the snow pillow's winter, drawn as a band of noise that swells with the water held in the pack.", "laydown"),
         step("Switch on the third layer to hear each course's April 1 snow by its rank among the years, as a pizzicato line: the deep years ring high whatever the course's own scale.", "layers",
              ("Load the rank layer", load("apr1_rank"))),
         step("Try Root + 5th on the harmony dial's inner ring: with only two notes to choose from, the courses' counts carry the year.", "harmony"),
-        step("The EDA under the lay-down shows the selected track's layer: its spread of values and one line per course.", "eda"),
+        step("The EDA under Tracks shows the selected track's layer: its spread of values and one line per course.", "eda"),
     ]},
     "okanagan": {"take": "take_okanagan_starter", "steps": [
-        step("Press Play, or Space. Each day of the 2024 water year lasts a quarter of a second. The harp is the Okanagan River below the lake, at Penticton and near Oliver; the drone is the level of Okanagan Lake at Kelowna; the pizzicato is the air at Summerland, a week's mean.", "play"),
+        step("Press Play, or Space. Each day of the 2024 water year (October 2023 to September 2024) lasts a quarter of a second. The harp is the Okanagan River below the lake, at Penticton and near Oliver; the drone is the level of Okanagan Lake at Kelowna; the pizzicato is the air at Summerland, a week's mean.", "play"),
         step("Okanagan Lake is held by a dam at Penticton, so the river follows the dam as much as the weather. Listen in spring for the drone rising as the lake fills while the river stays steadier than a free river would.", "laydown"),
         step("The air layer is smoothed over a week. Set it to Fit 0-1 to hear the day-to-day weather instead, then Undo to go back.", "dock",
              ("Hear the air day by day", steps_of("warmth", [{"op": "fit"}]))),
@@ -89,7 +89,7 @@ T = {
 # pack's own step labels, slow, then fast, then the calendar's pace again. A pack whose steps are
 # timestamps gets the words without a Try it.
 def pace(points, when):
-    return step(f"Pace, at the foot of Transform (press 1), bends the calendar: 2 makes each step twice as long, 0.5 half as long. The pace line under the ruler and the words show where the take leaves the calendar. Try it draws a pace that {when}; Undo takes it back.", "pace",
+    return step(f"Pace, at the foot of Transform (press 1), bends the calendar: 2 makes each step twice as long, 0.5 half as long. The line in that card and the words beside it show where the take leaves the calendar. Try it draws a pace that {when}; Undo takes it back.", "pace",
                 ("Draw a pace", [{"op": "add", "path": "/clock/pace", "value": {"drawn": {"points": points}}}]) if points else None)
 
 
@@ -99,15 +99,16 @@ PACE = {
     "snow": pace([["1949", 1], ["1990", 1], ["2025", 0.5]], "keeps the calendar to 1990, then quickens toward the recent winters"),
     "superior": pace([["2025-12-01", 2], ["2026-02-01", 0.75], ["2026-04-15", 1.5]], "slows the freeze-up, moves on through deep winter and slows again for the break-up"),
     "midway": pace([["2018-04", 1], ["2023-06", 1], ["2024-06", 1.5]], "keeps the calendar while the weather plays, then slows the last years, where only the river, the well and the drums are left"),
-    "godbout": step("Pace, at the foot of Transform (press 1), bends the calendar: 2 makes each six-hour bar twice as long, 0.5 half as long. Bind it to a layer, or draw it point by point; the pace line under the ruler shows where the take leaves the clock.", "pace"),
+    "godbout": step("Pace, at the foot of Transform (press 1), bends the calendar: 2 makes each six-hour bar twice as long, 0.5 half as long. Bind it to a layer, or draw it point by point; the line in that card shows where the take leaves the clock.", "pace"),
 }
 
 # the new controls, the same four steps for every pack, after the pack's own.
 R2 = [
-    step("Strike, Carry and Swell in Sound (press 2) set how each note starts. Carry holds a note while its pitch stays the same, so a steady stretch becomes one long tone; Swell lets each note rise.", "sound"),
-    step("The chord lane under the ruler holds a progression. In Harmony, pick a starter such as I IV V I: every pitched track follows the chords, and drones follow when Drones follow the chords is on.", "harmony"),
-    step("Regions let a track play only part of the take. Set the loop, then press Region from loop in Sound; select the region to give it its own key, voice or level. S splits a track at the playhead.", "sound"),
-    step("The EDA's Style button sets how its charts draw (a log scale, bins by pitch level) without touching the take, and Table lists the same numbers.", "eda"),
+    step("Strike, Carry and Swell in Sound (press 2) set how each note starts. Carry holds a note while its pitch stays the same, so a steady stretch becomes one long tone; Swell lets each note rise.", "articulation"),
+    step("The chord lane under the ruler holds the chords. In Harmony (press 3), the Chord progression card offers starters such as I IV V I, and Loop chords by a field gives each range of a field its own loop of chords, so the data chooses the harmony. Every pitched track follows the chords; a drone follows when its Sound card Moves with is set to the chord or the bass.", "chords"),
+    step("Regions let a track play only part of the take. Set the loop, then press Region from loop in Sound; select the region to give it its own key, instrument or level. S splits a track at the playhead.", "sound"),
+    step("The EDA (press 4) charts the selected track's field. Played shows the values the track plays; Measured shows the data before the layer's steps, in its own units; Table lists both. Style sets how the charts draw without touching the take.", "eda"),
+    step("Trace, beside Played and Measured, answers what you are hearing: it follows the step at the playhead from the measured value, through the layer's steps, the pitch and loudness mappings and the chord, to the note the score plays. Pause on a moment, then move a step at a time with Left and Right.", "eda"),
 ]
 # the drum lane and the Drones pane, after R2's steps. The Try adds a drum track
 # with the default pattern, so Undo takes it back.
@@ -119,11 +120,15 @@ DRUMS = {"id": "drums_guide", "name": "Drums", "kind": "kit", "emitter": {"type"
 R5 = [
     step("The Drums pane (press 5) holds a drum lane: a grid of cells that repeats under the take. Arrows move between cells, Enter or Space turns a hit on or off, and A marks it as an accent.", "panes",
          ("Add a drum track", [{"op": "add", "path": "/tracks/-", "value": DRUMS}])),
-    step("Select the drum track and open its Sound. Hit chance can follow a layer, so the data thins the plain hits or fills them in; accents always sound. Shuffle draws again.", "sound"),
+    step("Select the drum track and open its Sound. Hit chance can follow a layer, so the data thins the plain hits or fills them in; accents always sound. Shuffle draws again. (No drum track? Go back one step and press Add a drum track.)", "sound"),
     step("The Drones pane (press 6) holds the drone bed and every drone. Breathing makes the drones swell and ease back every few steps, on the take's own clock.", "panes"),
 ]
+# The Rings view (0.5), last: the whole take at a glance.
+R6 = [
+    step("The Map tab's Rings view draws the take as a year on a clock face: a ring for each layer, October at the top, and a hand that follows the playhead. The table beside it gives each ring's played and measured value at the hand.", "map"),
+]
 for k, t in T.items():
-    t["steps"] = t["steps"] + ([PACE[k]] if k in PACE else []) + R2 + R5
+    t["steps"] = t["steps"] + ([PACE[k]] if k in PACE else []) + R2 + R5 + R6
 
 cat = json.loads(CAT.read_text(encoding="utf-8"))
 for e in cat["entries"]:

@@ -27,3 +27,4 @@ web/data/midway_weather_2018_2023.json
 web/data/midway_well_2018_2026.json
 # Invented fixtures for the data utility (utility/scripts/make_fixtures.py), small and needed by its tests.
 !utility/tests/fixtures/*.nc
+web/data/saltspring/

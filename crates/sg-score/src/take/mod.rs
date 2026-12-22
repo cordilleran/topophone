@@ -788,18 +788,115 @@ fn harmony(take: &Take, t: &Table) -> Result<Vec<(u8, Vec<u8>)>, Error> {
         }
         return Ok(out);
     }
+    let base = modes_of(take, t)?;
+    let Some(lp) = h.chord_loop()? else {
+        return Ok(base.into_iter().map(|(r, sc)| (r as u8, sc)).collect());
+    };
+    let degs = loop_degrees(&lp, t, take.clock.measure())?;
+    base.into_iter()
+        .zip(&degs)
+        .zip(&t.labels)
+        .map(|(((root, sc), d), lab)| {
+            let Some((_, d)) = d else {
+                return Ok((root as u8, sc));
+            };
+            let (r, turned) = loop_chord(root, &sc, *d, lp.guard);
+            u8::try_from(r).ok().filter(|r| *r <= 127).map(|r| (r, turned)).ok_or_else(|| {
+                Error::invalid(
+                    "take.harmony.loop",
+                    format!("the chord at step {lab} has its root above MIDI 127: lower the take's root"),
+                )
+            })
+        })
+        .collect()
+}
+
+/// The mode at each table step, without a loop: the take's root and scale, or the mode its
+/// changes pick (mode 0 where the field is empty).
+#[inline(never)]
+fn modes_of(take: &Take, t: &Table) -> Result<Vec<(u16, Vec<u8>)>, Error> {
+    let h = &take.harmony;
     let Some(ch) = &h.changes else {
-        return Ok(vec![(h.root_midi, h.scale.clone()); n]);
+        return Ok(vec![
+            (u16::from(h.root_midi), h.scale.clone());
+            t.labels.len()
+        ]);
     };
     let f = t.step_field("take.harmony.changes.field", &ch.field)?;
     Ok(f.iter()
         .map(|x| {
-            let i = x.map_or(0, |x| ch.edges.iter().filter(|e| x >= **e).count());
-            let m = &ch.modes[i];
-            let root = (i16::from(h.root_midi) + i16::from(m.root_offset)).clamp(0, 127) as u8;
+            let m = &ch.modes[x.map_or(0, |x| ch.edges.iter().filter(|e| x >= **e).count())];
+            let root = (i16::from(h.root_midi) + i16::from(m.root_offset)).clamp(0, 127) as u16;
             (root, m.scale.clone())
         })
         .collect())
+}
+
+/// The loop's degree at each table step (D201, the song's `chord_track`): chords change on a grid
+/// of `measures` measures of `ms` steps from the table's first step. At a grid line the field
+/// picks a loop (i edges at or below its value): the same loop moves on one chord, another starts
+/// at its first. An empty field holds loop and place; before the first value there is no loop.
+#[inline(never)]
+pub(crate) fn loop_degrees(
+    lp: &sg_core::take::ChordLoop,
+    t: &Table,
+    ms: usize,
+) -> Result<Vec<Option<(u8, u8)>>, Error> {
+    let f = t.step_field("take.harmony.loop.field", &lp.field)?;
+    let grid = usize::from(lp.measures).max(1) * ms.max(1);
+    let mut cur: Option<(usize, usize)> = None;
+    Ok(f.iter()
+        .enumerate()
+        .map(|(k, x)| {
+            if let Some(x) = x.filter(|x| k % grid == 0 && x.is_finite()) {
+                let i = lp.edges.iter().filter(|e| x >= **e).count();
+                cur = match cur {
+                    Some((j, p)) if j == i => Some((i, (p + 1) % lp.loops[i].degrees.len())),
+                    _ => Some((i, 0)),
+                };
+            }
+            cur.map(|(i, p)| (i as u8, lp.loops[i].degrees[p]))
+        })
+        .collect())
+}
+
+/// The degree played for degree `d`: with the guard, on a seven-tone scale, a diminished chord's
+/// degree is the one a third below.
+fn guarded(sc: &[u8], d: u8, guard: bool) -> usize {
+    let (l, d) = (sc.len(), usize::from(d) % sc.len());
+    if guard && l == 7 && (sc[(d + 4) % 7] + 12 - sc[d]) % 12 == 6 {
+        (d + 5) % 7
+    } else {
+        d
+    }
+}
+
+/// The chord loop over the played steps, for the page's chord lane: at each step the loop's
+/// place in `loops` and the degree played (after the guard), or None where no loop plays.
+pub fn loop_place(take: &Take, parts: &[Part]) -> Result<Option<Vec<Option<[u8; 2]>>>, Error> {
+    let Some(lp) = take.harmony.chord_loop()? else {
+        return Ok(None);
+    };
+    let (t, play) = table_for(take, parts)?;
+    let modes = modes_of(take, &t)?;
+    let degs = loop_degrees(&lp, &t, take.clock.measure())?;
+    Ok(Some(
+        play.map(|k| degs[k].map(|(i, d)| [i, guarded(&modes[k].1, d, lp.guard) as u8]))
+            .collect(),
+    ))
+}
+
+/// Degree `d` of a mode as a chord: its root (unclamped, so a root past 127 is refused, not
+/// moved) and the scale turned to start there. With the guard, on a seven-tone scale, a
+/// diminished chord (root to fifth six semitones) is the chord a third below, as in the songs.
+#[inline(never)]
+pub(crate) fn loop_chord(root: u16, sc: &[u8], d: u8, guard: bool) -> (u16, Vec<u8>) {
+    let l = sc.len();
+    let d = guarded(sc, d, guard);
+    let turned = (0..l)
+        .map(|k| (sc[(d + k) % l] + 12 - sc[d]) % 12)
+        .collect();
+    (root + u16::from(sc[d]), turned)
 }
 
 /// The steps' harmony as the data's pitches are placed (0.4.5, `harmony.lead`, Ruling D179). By
@@ -1115,6 +1212,14 @@ fn bass_line(take: &Take, t: &Table) -> Result<Vec<i16>, Error> {
             for x in out.iter_mut().take(end.max(at)).skip(at) {
                 *x = b;
             }
+        }
+    } else if let Some(lp) = h.chord_loop()? {
+        // Each chord's root, in the octave below when it lies above a tritone, so a falling
+        // loop steps down, as the songs' did; the mode's root offset under it.
+        let degs = loop_degrees(&lp, t, take.clock.measure())?;
+        for (k, (root, sc)) in modes_of(take, t)?.into_iter().enumerate() {
+            let r = degs[k].map_or(0, |(_, d)| loop_chord(0, &sc, d, lp.guard).0 as i16);
+            out[k] = root as i16 - i16::from(h.root_midi) + if r > 6 { r - 12 } else { r };
         }
     } else if let Some(ch) = &h.changes {
         let f = t.step_field("take.harmony.changes.field", &ch.field)?;
@@ -1515,6 +1620,13 @@ pub fn compile_table(
                 format!("take.loops[{i}]"),
                 "a loop runs forward",
             ));
+        }
+    }
+    if let Some([from, to]) = &take.loop_span {
+        let a = step_at(&t.labels, from, "take.loop_span[0]")?;
+        let z = step_at(&t.labels, to, "take.loop_span[1]")?;
+        if z < a {
+            return Err(Error::invalid("take.loop_span", "a loop runs forward"));
         }
     }
     // Scenes (0.4.5): the scene over each played step, if any.

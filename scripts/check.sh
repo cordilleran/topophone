@@ -12,7 +12,7 @@ tier=${1:-quick}; O=out/check; mkdir -p "$O"
 run() { local n=$1; shift; if "$@" > "$O/$n.log" 2>&1; then echo "ok   $n"; else echo "FAIL $n ($O/$n.log)"; tail -5 "$O/$n.log"; return 1; fi; }
 run sound python3 -I scripts/test_sound.py "$O/sound"
 run covariates python3 -I scripts/test_covariates.py "$O/covariates"
-if [ "$tier" = quick ]; then run voices python3 -I scripts/test_voices.py "$O/voices" --packs "${2:-superior}"; run quick python3 -I scripts/test_studio.py "$O/quick" --packs "${2:-superior}"; run own python3 -I scripts/test_own.py "$O/own"; exit; fi
+if [ "$tier" = quick ]; then run voices python3 -I scripts/test_voices.py "$O/voices" --packs "${2:-superior}"; run quick python3 -I scripts/test_studio.py "$O/quick" --packs "${2:-superior}"; run own python3 -I scripts/test_own.py "$O/own"; run chords python3 -I scripts/test_chords.py "$O/chords"; exit; fi
 [ "$tier" = full ] || [ "$tier" = release ] || { sed -n 2,6p "$0"; exit 2; }
 SG=${SG:-target/release/sg}
 if [ ! -x "$SG" ]; then
@@ -32,9 +32,12 @@ mapfile -t packs < <(python3 -I -c 'import json; print("\n".join(x["id"] for x i
 [ "${#packs[@]}" -gt 0 ] || { echo "FAIL packs: no pack with a take read from web/data/catalogue.json"; exit 1; }
 run phone python3 -I scripts/test_phone.py "$O/phone" & pids+=($!)
 run own python3 -I scripts/test_own.py "$O/own" & pids+=($!)
+run partial python3 -I scripts/test_partial.py "$O/partial" & pids+=($!)
+run chords python3 -I scripts/test_chords.py "$O/chords" & pids+=($!)
 run cost python3 -I scripts/test_cost.py "$O/cost" & pids+=($!)
 run voices python3 -I scripts/test_voices.py "$O/voices" & pids+=($!)
 if [ -n "$SG" ]; then run link python3 -I scripts/test_link.py "$O/link" "$SG" & pids+=($!); fi
+if [ -n "$SG" ]; then run replay python3 -I scripts/test_replay.py "$O/replay" "$SG" & pids+=($!); fi
 for p in "${pids[@]}"; do wait "$p" || bad=1; done; pids=()
 for g in "${packs[@]}"; do
   run "studio-$g" python3 -I scripts/test_studio.py "$O/$g" --packs "$g" "${roll[@]}" & pids+=($!)

@@ -20,16 +20,17 @@ import { job, mountProgress, progress, reading } from "./progress.js";
 import { makeRoll } from "./roll.js";
 import { el, popoverOpen } from "./studio_ui.js";
 import { $, barAt, blind, cmd, COST, diag, layerById, layerColor, LOG, madeWith, MAPST, MODES, NOTE, nowT, PANES, presetOf, PRESETS, renderLog, S, say, T, toast, trackColor, view } from "./studio_state.js";
-import { addLayer, applyPreset, DRAFT_PLANS, duplicateLayer, edit, moveTrack, rebuild, removeLayer, saveDraft, setBed, setHarmony, setLayer, SLOTS, takeLabel, undo } from "./studio_edits.js";
+import { addLayer, applyPreset, DRAFT_PLANS, duplicateLayer, edit, moveTrack, rebuild, removeLayer, saveDraft, setBed, setHarmony, setLayer, SLOTS, takeLabel, undo, redo, outsideEdit } from "./studio_edits.js";
 import { DOCK, DSECS, keyOf, renderAll, renderSteps, setDockWide, setSteps, showDock } from "./studio_render.js";
 import { showPane } from "./studio_pane.js";
-import { splitTrackAt } from "./studio_harmony.js";
+import { chordWordsAt, splitTrackAt } from "./studio_harmony.js";
 import "./studio_transform.js";
 import "./studio_sound.js";
 import { applyLoop, barWords, directionOf, edgeStep, makingOf, queueSpan, renderHud, renderTracks, sceneAt, setBefore, setPlain, madeParts, madeWords, setWindow, snapEnd, snapStart, unitsOf } from "./studio_tracks.js";
 import { mapLayers, moveMapLayer, renderMapPanel, setupMap } from "./studio_map.js";
-import { loadSources, renderComposer, renderSourcesTab, SRC } from "./studio_sources.js";
-import { checkPlan, ensureAudio, GUIDE, holdTake, openDraft, openEntry, seek, takePlans, togglePlay, wake } from "./studio_playback.js";
+import { ringBench, ringStats } from "./studio_rings.js";
+import { loadSources, renderComposer, renderSourcesTab, SRC, stageSource } from "./studio_sources.js";
+import { checkPlan, ensureAudio, GUIDE, holdTake, newBlankTake, openDraft, renameTake, TAKE_ACTIONS, openEntry, seek, takePlans, togglePlay, wake } from "./studio_playback.js";
 import { deletePack, keepAllowed, NOT_KEPT, OWNS, packTakes, SAVE_ACTION, savePack } from "./studio_keep.js";
 import { LEVEL, levelKey, measureLevel, PEAK } from "./studio_level.js";
 import { foldState, initFolds } from "./studio_fold.js";
@@ -54,7 +55,7 @@ document.querySelector(".tabs").addEventListener("keydown", (e) => {
 });
 $("play").addEventListener("click", () => togglePlay().catch((e) => toast(`Could not play: ${e.message}`)));
 $("window").addEventListener("click", setWindow);
-$("loop").addEventListener("click", () => { S.loopOn = !S.loopOn; applyLoop(); toast(S.loopOn ? `Looping ${S.SCORE.bars[S.loopA].label} to ${S.SCORE.bars[S.loopB].label}.` : "Loop off."); });
+$("loop").addEventListener("click", () => { S.loopOn = !S.loopOn; applyLoop(true); toast(S.loopOn ? `Looping ${S.SCORE.bars[S.loopA].label} to ${S.SCORE.bars[S.loopB].label}.` : "Loop off."); });
 // A loop edge, snapped, kept on its own side of the other. An arrow key moves one step of the
 // slider, so a move shorter than a measure goes to the next measure's edge.
 function loopEdge(i, side) {
@@ -66,15 +67,25 @@ function loopEdge(i, side) {
 }
 $("loopa").addEventListener("input", () => ($("loopaout").textContent = barWords(snapStart(Number($("loopa").value)))));
 $("loopb").addEventListener("input", () => ($("loopbout").textContent = barWords(snapEnd(Number($("loopb").value)))));
-$("loopa").addEventListener("change", () => { S.loopA = loopEdge(Number($("loopa").value), -1); applyLoop(); });
-$("loopb").addEventListener("change", () => { S.loopB = loopEdge(Number($("loopb").value), 1); applyLoop(); });
+$("loopa").addEventListener("change", () => { S.loopA = loopEdge(Number($("loopa").value), -1); applyLoop(true); });
+$("loopb").addEventListener("change", () => { S.loopB = loopEdge(Number($("loopb").value), 1); applyLoop(true); });
 $("undo").addEventListener("click", undo);
+$("redo").addEventListener("click", redo);
 // Explain (E): the step's words in an overlay under the HUD, and the hint lines in the dock.
-$("explain").addEventListener("click", () => { S.explain = !S.explain; $("explain").setAttribute("aria-pressed", String(S.explain)); $("hudwords").hidden = !S.explain; document.body.classList.toggle("explain", S.explain); renderHud(true); });
+// Fit tracks: more lanes on one screen; a view setting, not an edit, kept for this browser.
+function fitTracks(on) { if (on && document.body.classList.contains("dockwide")) setDockWide(false); document.body.classList.toggle("fit", on); $("fittracks").setAttribute("aria-pressed", String(on)); try { localStorage.setItem("sg.fit", on ? "1" : ""); } catch (_) { /* private mode */ } window.dispatchEvent(new Event("resize")); }
+$("fittracks").addEventListener("click", () => fitTracks(!document.body.classList.contains("fit")));
+try { if (localStorage.getItem("sg.fit")) fitTracks(true); } catch (_) { /* private mode */ }
+$("explain").addEventListener("click", () => { S.explain = !S.explain; $("explain").setAttribute("aria-pressed", String(S.explain)); $("hudwords").hidden = !S.explain; document.body.classList.toggle("explain", S.explain); renderHud(true); if (S.explain) $("hudwords").scrollIntoView({ block: "nearest" }); });
 $("tfprev").addEventListener("click", () => { const l = layerById(S.selLayer); if (l) applyPreset(Math.max(0, presetOf(l)) - 1, -1); });
 $("tfnext").addEventListener("click", () => { const l = layerById(S.selLayer); if (l) applyPreset(presetOf(l) + 1); });
 
-$("take").addEventListener("change", () => { const v = $("take").value; return DRAFT_PLANS.has(v) ? openDraft(v) : holdTake(v); });
+$("take").addEventListener("change", () => {
+  const v = $("take").value;
+  if (v === TAKE_ACTIONS.BLANK) return newBlankTake();
+  if (v === TAKE_ACTIONS.RENAME) return renameTake();
+  return DRAFT_PLANS.has(v) ? openDraft(v) : holdTake(v);
+});
 $("draftdrop").addEventListener("click", () => { forget(S.ENTRY.id); for (const n of DRAFT_PLANS.keys()) [...$("take").options].find((o) => o.value === n)?.remove(); DRAFT_PLANS.clear(); SLOTS.clear(); $("draftbox").hidden = true; toast("Drafts of this pack deleted. The next edit starts a new one."); });
 window.addEventListener("pagehide", saveDraft);
 // The pack menu also holds packs kept in this browser and, last, two actions (Open your data,
@@ -170,6 +181,14 @@ async function openOwnFiles(fs, how = {}) {
     return true;
   } catch (e) { if (S.ENTRY) $("entry").value = S.ENTRY.id; toast(`Not opened: ${e.message}`, 10000); return false; }
 }
+// Ctrl+Z undoes, Ctrl+Shift+Z (or Ctrl+Y) redoes, except while typing in a box (its own undo).
+document.addEventListener("keydown", (e) => {
+  if (!(e.ctrlKey || e.metaKey) || e.altKey || e.defaultPrevented || $("import").open || popoverOpen()) return;
+  const k = e.key.toLowerCase(); if (k !== "z" && k !== "y") return;
+  const t = e.target instanceof Element ? e.target : document.body;
+  if (t.closest("textarea, input:not([type=checkbox]):not([type=radio]):not([type=range]), [contenteditable]")) return;
+  e.preventDefault(); if (k === "y" || e.shiftKey) redo(); else undo();
+});
 // The studio's keys answer wherever focus is, except while typing in a box or a list (
 // after the Guide or Values hidden, keys needed a click on the page first). On a button or a
 // checkbox, Space and Enter keep their own meaning; arrows stay with sliders and tabs.
@@ -189,12 +208,13 @@ document.addEventListener("keydown", (e) => {
     return;
   }
   if ((e.key === " " || e.key === "Enter") && control) return;
-  if (/^[lghedbsopLGHEDBSOP123456]$/.test(e.key)) S.focusKey = null;
+  if (/^[lghedfbsopLGHEDFBSOP123456]$/.test(e.key)) S.focusKey = null;
   if (popoverOpen()) return;
   if (e.key === " ") { e.preventDefault(); togglePlay().catch((x) => toast(x.message)); }
   else if (e.key === "l" || e.key === "L") $("loop").click();
   else if (e.key === "e" || e.key === "E") $("explain").click();
   else if (e.key === "d" || e.key === "D") $("dockwide").click();
+  else if (e.key === "f" || e.key === "F") $("fittracks").click();
   else if (e.key === "b" || e.key === "B") setBefore(!S.BEFORE);
   else if (e.key === "o" || e.key === "O") setPlain(!S.PLAIN);
   else if ((e.key === "s" || e.key === "S") && S.selTrack && !$("panel-studio").hidden) splitTrackAt(barAt(nowT()));
@@ -218,8 +238,8 @@ const KEYS = [
   ["Space or P", "play and pause"], ["L", "loop"], ["Left, Right", "one bar back or on (Shift: ten bars)"],
   ["1, 2, 3", "the dock: Transform, Sound, Harmony"], ["4, 5, 6", "the bottom pane: EDA, Drums, Drones"],
   ["G", "the Guide"], ["O", "Data only: the take without its made parts, on and off"], ["H", "values hidden, on and off"], ["E", "Explain: what you hear at this step"],
-  ["B", "Before: hear the take as it was loaded"], ["S", "split the selected track at the playhead"],
-  ["Alt+Up, Alt+Down", "move the selected track (or map layer)"], ["D", "expand the dock"], ["?", "this list"], ["Escape", "close this list or the log"],
+  ["B", "Before: hear the take as it was loaded"], ["S", "split the selected track at the playhead"], ["F", "fit the tracks: slim lanes, more on one screen"], ["Ctrl+Z, Ctrl+Shift+Z", "undo, redo"],
+  ["Alt+Up, Alt+Down", "move the selected track (or map layer)"], ["D", "the console: the dock across the page (D or Escape returns)"], ["?", "this list"], ["Escape", "close this list, the log, a popover or the console"],
 ];
 function toggleKeys(open = $("keys").hidden) {
   $("keys").hidden = !open; $("keysbtn").setAttribute("aria-expanded", String(open));
@@ -254,7 +274,7 @@ function takeFileName(now = new Date()) {
   const solo = S.DOC.tracks.some((t) => t.strip?.solo), n = S.DOC.tracks.filter((t) => !t.strip?.mute && (!solo || t.strip?.solo)).length;
   const ms = S.DOC.clock.measure_steps ?? 1, ch = new Set((h.progression || []).map((c) => `${c.root_offset}/${c.scale ?? ""}`)).size;
   return [`${p2(now.getFullYear() % 100)}${p2(now.getMonth() + 1)}${p2(now.getDate())}`, S.ENTRY.id, `${n}-track${n === 1 ? "" : "s"}`,
-    `${NOTE[h.root_midi % 12].replace("#", "-sharp")}-${mode ? mode[0] : "own-mode"}`, `${S.DOC.clock.step_seconds}s-steps`,
+    `${NOTE[h.root_midi % 12].replace("♭", "-flat").replace("♯", "-sharp")}-${mode ? mode[0] : "own-mode"}`, `${S.DOC.clock.step_seconds}s-steps`,
     ...(ms > 1 ? [`${ms}-step-measures`] : []), ...(ch > 1 ? [`${ch}-chords`] : [])].join("-").toLowerCase().replace(/[^a-z0-9.]+/g, "-");
 }
 $("exporttake").addEventListener("click", () => {
@@ -400,6 +420,13 @@ window.__studio = {
   remove: (id) => removeLayer(layerById(id)),
   track: (id) => S.DOC.tracks.find((t) => t.id === id),
   op: (ops, words) => edit(ops, words || "test edit"),
+  // The edit log (0.5 slice 0): an engine call's JSON text as the engine wrote it, for byte
+  // comparisons; an entry applied as the live link applies one (an agent's edit or undo); and an
+  // edit log file replayed on the open take, all or none, then rebuilt.
+  raw: (id, p) => S.SESS.run(id, JSON.stringify(p ?? {})),
+  relay: (entry) => outsideEdit(() => JSON.parse(S.SESS.apply_relayed(JSON.stringify(entry)))),
+  stage: async (id) => { const src = (await loadSources()).sources.find((x) => x.id === id); if (!src) throw new Error(`no source ${id} in the index`); await stageSource(src); },
+  replay: (text) => outsideEdit(() => JSON.parse(S.SESS.replay(text))),
   score: () => S.SCORE,
   // The WAV, and how far its level is from one whole render in any 8 s (dB), and how far a sample lies outside its neighbours there (a start may round to the next sample).
   wav: async (sr = 48000) => {
@@ -433,6 +460,8 @@ window.__studio = {
   heard: () => S.SCORE.notes.map((n) => n.vel * (n.gain ?? 1)),
   scoreEquals: () => JSON.stringify(cmd("score.build", { plan: S.TAKE }).score.notes) === JSON.stringify(S.SCORE.notes),
   mapSites: () => (S.MAP?.sites || []).length,
+  rings: () => ringStats(),
+  ringBench: (n, pad) => ringBench(n, pad),
   fields: () => S.FIELD_LIST.map((f) => f.name),
   fieldValues: (f) => view(f),
   fieldInfo: () => S.FIELD_LIST,
@@ -447,6 +476,7 @@ window.__studio = {
   peak: () => ({ ...PEAK }), level: () => ({ ...LEVEL, now: S.GRAPH?.makeup ?? null }), progress, resetPeak: () => { PEAK.max = 0; },
   volume: (v) => { $("vol").value = String(v); $("vol").dispatchEvent(new Event("input")); return S.VOL; },
   log: () => LOG.map((m) => m.text),
+  chordWords: (i) => chordWordsAt(i),
   focused: () => (document.activeElement === document.body ? "body" : keyOf(document.activeElement) || document.activeElement?.tagName),
   dock: (sec, wide) => { if (sec) showDock(sec); if (wide != null) setDockWide(wide); return { sec: DOCK.sec, wide: DOCK.wide, width: $("dock").getBoundingClientRect().width, heading: $("dock-h").textContent }; },
   colors: () => ({ layers: (S.DOC.layers || []).map((l) => [l.id, layerColor(l)]), tracks: S.DOC.tracks.map((t, i) => [t.id, trackColor(t, i)]) }),
@@ -517,9 +547,18 @@ async function boot() {
     const q = new URLSearchParams(location.search);
     // With no pack asked for, open the first one that needs no netCDF read, so terrio stays unloaded.
     const light = (e) => ![e.source, ...(e.also || [])].some((x) => x?.format === "netcdf");
-    const entry = packs.find((e) => e.id === q.get("pack")) || packs.find(light) || packs[0];
-    $("entry").value = entry.id;
-    await openEntry(entry);
+    const first = packs.find((e) => e.id === q.get("pack")) || packs.find(light) || packs[0];
+    // A starter pack whose files do not load (a checkout whose data is not built, or is older than
+    // the catalogue) is passed over in words, and the next is tried; with none, the page waits on
+    // Open your data, so a person's own files never depend on the starter packs.
+    const order = [first, ...packs.filter((e) => e !== first && light(e)), ...packs.filter((e) => e !== first && !light(e))].filter(Boolean);
+    const missed = [];
+    let entry = null;
+    for (const e of order) {
+      try { $("entry").value = e.id; await openEntry(e); entry = e; break; } catch (x) { missed.push(e.title); diag.errors.push(`starter pack ${e.id}: ${x?.message ?? x}`); }
+    }
+    if (missed.length) toast(entry ? `Not opened: ${missed.join(", ")} (its data did not load). Opened ${entry.title}.` : "Not opened: no starter pack's data loaded. Open your data still works.", 10000);
+    if (!entry) { $("entry").value = "do.open"; window.__studio.ready = true; }
     showDock(DOCK.sec); setDockWide(!!DOCK.wide);
     initFolds({ dock: DOCK });
     if (["map", "sources", "composer"].includes(location.hash.slice(1))) showTab(location.hash.slice(1));

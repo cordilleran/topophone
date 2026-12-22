@@ -1,4 +1,4 @@
-"""Invented fixture for the river-phase derive step (no real data): a daily river with a
+"""Invented fixtures for the derive steps (river phase; lake phase and held flat below) (no real data): a daily river with a
 winter bump, a freshet, ice-flag days and planted gaps, and the phase of each day and bar the test
 expects, computed here with numpy (an implementation separate from the Rust one; the rule is the
 song's, `pilot_granby_wy2024.py`, with the gaps kept). Needs numpy. From utility/:
@@ -86,7 +86,68 @@ def main(out: Path) -> None:
     print("gap days", sum(p is None for p in day), "gap bars", sum(p is None for p in bars), sorted(set(p for p in day if p)))
 
 
+def lake(out: Path) -> None:
+    """An invented lake and the dam below it (no real data): a level in metres that sits, fills,
+    stays full and is drawn down, and an outflow held flat for stretches, each with a planted gap.
+    The phase and held flag of each day and bar the test expects, computed here with numpy after the
+    Okanagan song (`pilot_okanagan_wy2024.py`: 7-day mean, gradient in cm a day; 15-day range over
+    mean under 0.06), with the gaps kept."""
+    start = dt.date(2001, 10, 1); n = 365
+    t = np.arange(n)
+    level = 340.0 + 0.6 / (1 + np.exp(-(t - 200) / 9.0)) - 0.5 / (1 + np.exp(-(t - 300) / 12.0)) + 0.002 * np.sin(t / 5.0)
+    level = np.round(level, 4)
+    level[120:122] = np.nan                                     # a gap in the winter
+    flow = 20 + 0.3 * np.sin(t / 9.0)                           # held: under 3% either way
+    flow[150:240] = 20 + 60 * np.exp(-0.5 * ((t[150:240] - 195) / 15.0) ** 2)   # released, moving
+    flow[300:330] = 12.0                                        # held hard
+    flow = np.round(flow, 3)
+    flow[260] = np.nan                                          # a gap
+    to = lambda v: [None if np.isnan(x) else float(x) for x in v]
+    src = {"schema": "sg-source-json/2", "descriptor": {"id": "invented_lake", "kind": "sg-source-json", "dims": {"site": 2, "time": n},
+           "variables": {"time": {"dims": ["time"], "dtype": "f64", "units": "days since 2001-10-01", "attributes": {"calendar": "standard"}},
+                         "level": {"dims": ["site", "time"], "dtype": "f64", "units": "m", "attributes": {"long_name": "invented lake level", "licence": "Invented Licence 1.0", "credit": "Invented Survey"}},
+                         "discharge": {"dims": ["site", "time"], "dtype": "f64", "units": "m3/s", "attributes": {"long_name": "invented outflow", "licence": "Invented Licence 1.0", "credit": "Invented Survey"}}},
+           "site_dim": "site", "sites": [{"id": "L1", "name": "Invented Lake"}, {"id": "D1", "name": "Invented Dam"}]},
+           "arrays": {"time": list(range(n)), "level": to(level) + [None] * n, "discharge": [None] * n + to(flow)}}
+    (out / "lake.src.json").write_text(json.dumps(src))
+
+    NAMES = ["winter", "filling", "full", "drawdown"]
+    k = np.ones(7) / 7
+    xp = np.concatenate([np.full(7, level[0]), level, np.full(7, level[-1])])
+    ls = np.convolve(xp, k, mode="same")[7:-7]                  # NaN spreads over the days around a gap
+    dl = np.gradient(ls) * 100
+    fill = (level - np.nanmin(level)) / (np.nanmax(level) - np.nanmin(level) + 1e-12)
+    day = []
+    for i in range(n):
+        if np.isnan(dl[i]) or np.isnan(fill[i]): day.append(None)
+        elif dl[i] > 0.4: day.append("filling")
+        elif fill[i] > 0.85: day.append("full")
+        elif dl[i] < -0.25: day.append("drawdown")
+        else: day.append("winter")
+    nb = -(-n // 3); bars = [None] * nb
+    gap_bar = [any(d is None for d in day[b * 3:(b + 1) * 3]) for b in range(nb)]
+    b = 0
+    while b < nb:
+        if gap_bar[b]: b += 1; continue
+        e = b
+        while e < nb and not gap_bar[e]: e += 1
+        seg = np.array([d for bb in range(b, e) for d in day[bb * 3:(bb + 1) * 3]])
+        for bb, ph in zip(range(b, e), phase_bars(seg, min_run=8), strict=True): bars[bb] = ph
+        b = e
+    code = lambda p: None if p is None else NAMES.index(p) + 1
+    (out / "lake_phase_expected.json").write_text(json.dumps({"day": [code(p) for p in day], "bar": [code(p) for p in bars]}))
+
+    held = []
+    for i in range(n):
+        w = flow[max(0, i - 7):i + 8]
+        held.append(None if np.isnan(w).any() or w.mean() <= 0 else int(np.ptp(w) / w.mean() < 0.06))
+    hb = [None if any(h is None for h in held[b * 3:(b + 1) * 3]) else int(np.mean(held[b * 3:(b + 1) * 3]) > 0.5) for b in range(nb)]
+    (out / "held_flat_expected.json").write_text(json.dumps({"day": held, "bar": hb}))
+    print("lake days", {p: day.count(p) for p in NAMES + [None]}, "held days", {h: held.count(h) for h in (0, 1, None)})
+
+
 if __name__ == "__main__":
     if len(sys.argv) != 2:
         sys.exit("usage: python3 -I scripts/make_phase_fixtures.py <out folder>")
     main(Path(sys.argv[1]))
+    lake(Path(sys.argv[1]))

@@ -245,10 +245,17 @@ pub static COMMANDS: &[CommandSpec] = &[
         mutates: false,
     },
     CommandSpec {
+        id: "take.export",
+        summary: "A take's edit log file (sg-edit-log/1): its name and id, the hash of the take as it was before the first entry, the engine version and every entry whole, for a replay to rebuild the same bytes.",
+        params: &[p("take", ID, true, "the take's plan name")],
+        effects: &[ReadProject],
+        mutates: false,
+    },
+    CommandSpec {
         id: "take.blank",
         summary: "A blank take over sources in the project: every [site, time] field on one calendar (the shortest bucket the sources and the step limit allow, or the step and window asked for), no tracks, no layers. Gives {take, steps, spacing_days, choices}. Stores nothing.",
         params: &[
-            p("sources", Kind::List, true, "1 to 8 sources: {id}"),
+            p("sources", Kind::List, true, "1 to 16 sources: {id}"),
             p(
                 "by",
                 ID,

@@ -81,7 +81,7 @@
     "take": "take_snow_starter",
     "steps": [
      {
-      "say": "Press Play, or Space. Each year from 1949 to 2025 lasts two seconds. Six snow courses in the Kettle uplands strike more notes when their April 1 snow is above their own median, and walk down the scale when it is below.",
+      "say": "Press Play, or Space. Each year from 1949 to 2025 lasts two seconds. Six snow courses (sites where snow depth is measured by hand each spring) in the Kettle uplands strike more notes when their April 1 snow is above their own median, and walk down the scale when it is below.",
       "at": "play"
      },
      {
@@ -111,11 +111,11 @@
       "at": "harmony"
      },
      {
-      "say": "The EDA under the lay-down shows the selected track's layer: its spread of values and one line per course.",
+      "say": "The EDA under Tracks shows the selected track's layer: its spread of values and one line per course.",
       "at": "eda"
      },
      {
-      "say": "Pace, at the foot of Transform (press 1), bends the calendar: 2 makes each step twice as long, 0.5 half as long. The pace line under the ruler and the words show where the take leaves the calendar. Try it draws a pace that keeps the calendar to 1990, then quickens toward the recent winters; Undo takes it back.",
+      "say": "Pace, at the foot of Transform (press 1), bends the calendar: 2 makes each step twice as long, 0.5 half as long. The line in that card and the words beside it show where the take leaves the calendar. Try it draws a pace that keeps the calendar to 1990, then quickens toward the recent winters; Undo takes it back.",
       "at": "pace",
       "try": {
        "label": "Draw a pace",
@@ -147,18 +147,22 @@
      },
      {
       "say": "Strike, Carry and Swell in Sound (press 2) set how each note starts. Carry holds a note while its pitch stays the same, so a steady stretch becomes one long tone; Swell lets each note rise.",
+      "at": "articulation"
+     },
+     {
+      "say": "The chord lane under the ruler holds the chords. In Harmony (press 3), the Chord progression card offers starters such as I IV V I, and Loop chords by a field gives each range of a field its own loop of chords, so the data chooses the harmony. Every pitched track follows the chords; a drone follows when its Sound card Moves with is set to the chord or the bass.",
+      "at": "chords"
+     },
+     {
+      "say": "Regions let a track play only part of the take. Set the loop, then press Region from loop in Sound; select the region to give it its own key, instrument or level. S splits a track at the playhead.",
       "at": "sound"
      },
      {
-      "say": "The chord lane under the ruler holds a progression. In Harmony, pick a starter such as I IV V I: every pitched track follows the chords, and drones follow when Drones follow the chords is on.",
-      "at": "harmony"
+      "say": "The EDA (press 4) charts the selected track's field. Played shows the values the track plays; Measured shows the data before the layer's steps, in its own units; Table lists both. Style sets how the charts draw without touching the take.",
+      "at": "eda"
      },
      {
-      "say": "Regions let a track play only part of the take. Set the loop, then press Region from loop in Sound; select the region to give it its own key, voice or level. S splits a track at the playhead.",
-      "at": "sound"
-     },
-     {
-      "say": "The EDA's Style button sets how its charts draw (a log scale, bins by pitch level) without touching the take, and Table lists the same numbers.",
+      "say": "Trace, beside Played and Measured, answers what you are hearing: it follows the step at the playhead from the measured value, through the layer's steps, the pitch and loudness mappings and the chord, to the note the score plays. Pause on a moment, then move a step at a time with Left and Right.",
       "at": "eda"
      },
      {
@@ -205,12 +209,16 @@
       }
      },
      {
-      "say": "Select the drum track and open its Sound. Hit chance can follow a layer, so the data thins the plain hits or fills them in; accents always sound. Shuffle draws again.",
+      "say": "Select the drum track and open its Sound. Hit chance can follow a layer, so the data thins the plain hits or fills them in; accents always sound. Shuffle draws again. (No drum track? Go back one step and press Add a drum track.)",
       "at": "sound"
      },
      {
       "say": "The Drones pane (press 6) holds the drone bed and every drone. Breathing makes the drones swell and ease back every few steps, on the take's own clock.",
       "at": "panes"
+     },
+     {
+      "say": "The Map tab's Rings view draws the take as a year on a clock face: a ring for each layer, October at the top, and a hand that follows the playhead. The table beside it gives each ring's played and measured value at the hand.",
+      "at": "map"
      }
     ]
    }
@@ -258,6 +266,18 @@
      "label": "Water year 2024, as a take",
      "kind": "take/1",
      "url": "data/take_wy2024.json"
+    },
+    {
+     "name": "take_rings_granby_loop",
+     "label": "Water Year Rings A: chords loop by the river's phase",
+     "kind": "take/1",
+     "url": "data/take_rings_granby_loop.json"
+    },
+    {
+     "name": "take_rings_granby_noloop",
+     "label": "Water Year Rings B: the same, one chord",
+     "kind": "take/1",
+     "url": "data/take_rings_granby_noloop.json"
     }
    ],
    "map": {
@@ -270,11 +290,11 @@
     "take": "take_granby_starter",
     "steps": [
      {
-      "say": "Press Play, or Space. Each day of the 2024 water year lasts a quarter of a second, and each of the two gauges sounds one organ note a day, higher and louder as more water passes.",
+      "say": "Press Play, or Space. Each day of the 2024 water year (October 2023 to September 2024, the year rivers are counted in) lasts a quarter of a second, and each of the two river gauges sounds one organ note a day, higher and louder as more water passes.",
       "at": "play"
      },
      {
-      "say": "The Flow layer is the river's daily flow placed on a log scale, so the spring flood and the winter low both stay audible. A layer's switch loads it on the lay-down or takes it off.",
+      "say": "The Flow layer is the river's daily flow placed on a log scale, so the spring flood and the winter low both stay audible. A layer's switch loads it into Tracks or takes it out.",
       "at": "layers"
      },
      {
@@ -310,19 +330,19 @@
       }
      },
      {
-      "say": "Select a track and open its Sound. Pick a voice, send brightness from a layer, or snap pitch to a few levels: a handful of steps is easier to hear apart than a smooth glide.",
+      "say": "Select a track and open its Sound. Pick an instrument, send brightness from a layer, or snap pitch to a few levels: a handful of steps is easier to hear apart than a smooth glide.",
       "at": "sound"
      },
      {
-      "say": "Set the loop around the freshet, April to June, with the two sliders, and turn it on with L. Every edit keeps playing, so the before and after sit side by side.",
+      "say": "Set the loop around the spring snowmelt flood, April to June, with the two sliders, and turn it on with L. Every edit keeps playing, so the before and after sit side by side.",
       "at": "loop"
      },
      {
-      "say": "The harmony dial (press 3) sets the root on its outer ring and the mode on its inner ring for every pitched track at once; with Drones follow the root on, drones move to the new root.",
+      "say": "The harmony dial (press 3) sets the root on its outer ring and the mode on its inner ring for every pitched track at once; with Drones follow the root on (in the Drones pane, press 6), drones move to the new root.",
       "at": "harmony"
      },
      {
-      "say": "Pace, at the foot of Transform (press 1), bends the calendar: 2 makes each step twice as long, 0.5 half as long. The pace line under the ruler and the words show where the take leaves the calendar. Try it draws a pace that lingers in October, hurries through midwinter and is back on the calendar by April; Undo takes it back.",
+      "say": "Pace, at the foot of Transform (press 1), bends the calendar: 2 makes each step twice as long, 0.5 half as long. The line in that card and the words beside it show where the take leaves the calendar. Try it draws a pace that lingers in October, hurries through midwinter and is back on the calendar by April; Undo takes it back.",
       "at": "pace",
       "try": {
        "label": "Draw a pace",
@@ -354,18 +374,22 @@
      },
      {
       "say": "Strike, Carry and Swell in Sound (press 2) set how each note starts. Carry holds a note while its pitch stays the same, so a steady stretch becomes one long tone; Swell lets each note rise.",
+      "at": "articulation"
+     },
+     {
+      "say": "The chord lane under the ruler holds the chords. In Harmony (press 3), the Chord progression card offers starters such as I IV V I, and Loop chords by a field gives each range of a field its own loop of chords, so the data chooses the harmony. Every pitched track follows the chords; a drone follows when its Sound card Moves with is set to the chord or the bass.",
+      "at": "chords"
+     },
+     {
+      "say": "Regions let a track play only part of the take. Set the loop, then press Region from loop in Sound; select the region to give it its own key, instrument or level. S splits a track at the playhead.",
       "at": "sound"
      },
      {
-      "say": "The chord lane under the ruler holds a progression. In Harmony, pick a starter such as I IV V I: every pitched track follows the chords, and drones follow when Drones follow the chords is on.",
-      "at": "harmony"
+      "say": "The EDA (press 4) charts the selected track's field. Played shows the values the track plays; Measured shows the data before the layer's steps, in its own units; Table lists both. Style sets how the charts draw without touching the take.",
+      "at": "eda"
      },
      {
-      "say": "Regions let a track play only part of the take. Set the loop, then press Region from loop in Sound; select the region to give it its own key, voice or level. S splits a track at the playhead.",
-      "at": "sound"
-     },
-     {
-      "say": "The EDA's Style button sets how its charts draw (a log scale, bins by pitch level) without touching the take, and Table lists the same numbers.",
+      "say": "Trace, beside Played and Measured, answers what you are hearing: it follows the step at the playhead from the measured value, through the layer's steps, the pitch and loudness mappings and the chord, to the note the score plays. Pause on a moment, then move a step at a time with Left and Right.",
       "at": "eda"
      },
      {
@@ -412,12 +436,16 @@
       }
      },
      {
-      "say": "Select the drum track and open its Sound. Hit chance can follow a layer, so the data thins the plain hits or fills them in; accents always sound. Shuffle draws again.",
+      "say": "Select the drum track and open its Sound. Hit chance can follow a layer, so the data thins the plain hits or fills them in; accents always sound. Shuffle draws again. (No drum track? Go back one step and press Add a drum track.)",
       "at": "sound"
      },
      {
       "say": "The Drones pane (press 6) holds the drone bed and every drone. Breathing makes the drones swell and ease back every few steps, on the take's own clock.",
       "at": "panes"
+     },
+     {
+      "say": "The Map tab's Rings view draws the take as a year on a clock face: a ring for each layer, October at the top, and a hand that follows the playhead. The table beside it gives each ring's played and measured value at the hand.",
+      "at": "map"
      }
     ]
    },
@@ -441,6 +469,11 @@
      "id": "granby_gpp",
      "format": "sg-source-json/1",
      "url": "data/granby_gpp_2010_2024.json"
+    },
+    {
+     "id": "granby_river_phase_wy2024",
+     "format": "sg-source-json/2",
+     "url": "data/rings/granby_river_phase_wy2024.json"
     }
    ]
   },
@@ -678,6 +711,11 @@
      "id": "okanagan_gpp",
      "format": "sg-source-json/1",
      "url": "data/okanagan_gpp_2010_2024.json"
+    },
+    {
+     "id": "okanagan_lake_phase_wy2024",
+     "format": "sg-source-json/2",
+     "url": "data/rings/okanagan_lake_phase_wy2024.json"
     }
    ],
    "variable": "discharge",
@@ -694,13 +732,25 @@
      "label": "Starter: Okanagan WY2024 in layers",
      "kind": "take/1",
      "url": "data/take_okanagan_starter.json"
+    },
+    {
+     "name": "take_rings_okanagan_loop",
+     "label": "Water Year Rings A: chords loop by the lake's phase",
+     "kind": "take/1",
+     "url": "data/take_rings_okanagan_loop.json"
+    },
+    {
+     "name": "take_rings_okanagan_noloop",
+     "label": "Water Year Rings B: the same, one chord",
+     "kind": "take/1",
+     "url": "data/take_rings_okanagan_noloop.json"
     }
    ],
    "tutorial": {
     "take": "take_okanagan_starter",
     "steps": [
      {
-      "say": "Press Play, or Space. Each day of the 2024 water year lasts a quarter of a second. The harp is the Okanagan River below the lake, at Penticton and near Oliver; the drone is the level of Okanagan Lake at Kelowna; the pizzicato is the air at Summerland, a week's mean.",
+      "say": "Press Play, or Space. Each day of the 2024 water year (October 2023 to September 2024) lasts a quarter of a second. The harp is the Okanagan River below the lake, at Penticton and near Oliver; the drone is the level of Okanagan Lake at Kelowna; the pizzicato is the air at Summerland, a week's mean.",
       "at": "play"
      },
      {
@@ -748,7 +798,7 @@
       "at": "map"
      },
      {
-      "say": "Pace, at the foot of Transform (press 1), bends the calendar: 2 makes each step twice as long, 0.5 half as long. The pace line under the ruler and the words show where the take leaves the calendar. Try it draws a pace that lingers in October, hurries through midwinter and is back on the calendar by April; Undo takes it back.",
+      "say": "Pace, at the foot of Transform (press 1), bends the calendar: 2 makes each step twice as long, 0.5 half as long. The line in that card and the words beside it show where the take leaves the calendar. Try it draws a pace that lingers in October, hurries through midwinter and is back on the calendar by April; Undo takes it back.",
       "at": "pace",
       "try": {
        "label": "Draw a pace",
@@ -780,18 +830,22 @@
      },
      {
       "say": "Strike, Carry and Swell in Sound (press 2) set how each note starts. Carry holds a note while its pitch stays the same, so a steady stretch becomes one long tone; Swell lets each note rise.",
+      "at": "articulation"
+     },
+     {
+      "say": "The chord lane under the ruler holds the chords. In Harmony (press 3), the Chord progression card offers starters such as I IV V I, and Loop chords by a field gives each range of a field its own loop of chords, so the data chooses the harmony. Every pitched track follows the chords; a drone follows when its Sound card Moves with is set to the chord or the bass.",
+      "at": "chords"
+     },
+     {
+      "say": "Regions let a track play only part of the take. Set the loop, then press Region from loop in Sound; select the region to give it its own key, instrument or level. S splits a track at the playhead.",
       "at": "sound"
      },
      {
-      "say": "The chord lane under the ruler holds a progression. In Harmony, pick a starter such as I IV V I: every pitched track follows the chords, and drones follow when Drones follow the chords is on.",
-      "at": "harmony"
+      "say": "The EDA (press 4) charts the selected track's field. Played shows the values the track plays; Measured shows the data before the layer's steps, in its own units; Table lists both. Style sets how the charts draw without touching the take.",
+      "at": "eda"
      },
      {
-      "say": "Regions let a track play only part of the take. Set the loop, then press Region from loop in Sound; select the region to give it its own key, voice or level. S splits a track at the playhead.",
-      "at": "sound"
-     },
-     {
-      "say": "The EDA's Style button sets how its charts draw (a log scale, bins by pitch level) without touching the take, and Table lists the same numbers.",
+      "say": "Trace, beside Played and Measured, answers what you are hearing: it follows the step at the playhead from the measured value, through the layer's steps, the pitch and loudness mappings and the chord, to the note the score plays. Pause on a moment, then move a step at a time with Left and Right.",
       "at": "eda"
      },
      {
@@ -838,15 +892,103 @@
       }
      },
      {
-      "say": "Select the drum track and open its Sound. Hit chance can follow a layer, so the data thins the plain hits or fills them in; accents always sound. Shuffle draws again.",
+      "say": "Select the drum track and open its Sound. Hit chance can follow a layer, so the data thins the plain hits or fills them in; accents always sound. Shuffle draws again. (No drum track? Go back one step and press Add a drum track.)",
       "at": "sound"
      },
      {
       "say": "The Drones pane (press 6) holds the drone bed and every drone. Breathing makes the drones swell and ease back every few steps, on the take's own clock.",
       "at": "panes"
+     },
+     {
+      "say": "The Map tab's Rings view draws the take as a year on a clock face: a ring for each layer, October at the top, and a hand that follows the playhead. The table beside it gives each ring's played and measured value at the hand.",
+      "at": "map"
      }
     ]
    }
+  },
+  {
+   "id": "saltspring",
+   "title": "Salt Spring Island: the island year, 1973 to 2026",
+   "lede": "Fifty-four years of an island in the Salish Sea, a month a step: rain and air at the island's climate stations, the sea at Race Rocks lightstation and the tide gauge in Victoria Harbour, a groundwater well, the Pacific's own cycles (El Niño, the PDO), carbon dioxide at Mauna Loa, and a grower's calendar of frost and warmth. Three songs: The Island Year (folk), the same year as a rising wall of sound, and Tides and Currents (ambient).",
+   "source": {
+    "id": "saltspring_island_year",
+    "format": "sg-source-json/2",
+    "url": "data/saltspring/saltspring_island_year.json"
+   },
+   "also": [
+    {
+     "id": "saltspring_climate",
+     "format": "sg-source-json/2",
+     "url": "data/saltspring/saltspring_climate.json"
+    },
+    {
+     "id": "saltspring_tides_year",
+     "format": "sg-source-json/2",
+     "url": "data/saltspring/saltspring_tides_year.json"
+    },
+    {
+     "id": "pacific_indices",
+     "format": "sg-source-json/2",
+     "url": "data/saltspring/pacific_indices.json"
+    },
+    {
+     "id": "saltspring_era5",
+     "format": "sg-source-json/2",
+     "url": "data/saltspring/saltspring_era5.json"
+    },
+    {
+     "id": "saltspring_ocean",
+     "format": "sg-source-json/2",
+     "url": "data/saltspring/saltspring_ocean.json"
+    },
+    {
+     "id": "saltspring_tides",
+     "format": "sg-source-json/2",
+     "url": "data/saltspring/saltspring_tides.json"
+    },
+    {
+     "id": "saltspring_well",
+     "format": "sg-source-json/2",
+     "url": "data/saltspring/saltspring_well.json"
+    },
+    {
+     "id": "saltspring_cycles",
+     "format": "sg-source-json/2",
+     "url": "data/saltspring/saltspring_cycles.json"
+    },
+    {
+     "id": "saltspring_grower",
+     "format": "sg-source-json/2",
+     "url": "data/saltspring/saltspring_grower.json"
+    }
+   ],
+   "variable": "rain",
+   "map": {
+    "crs": "EPSG:3005",
+    "caption": "A plain projected frame (BC Albers) with the island's stations, the sea stations to the south and the grid cells the reanalysis is read at; the global indices have no place on it. No basemap is drawn."
+   },
+   "credits": "Data: ECCC daily climate (Data Source: Environment and Climate Change Canada, under the ECCC Data Services End-use Licence). Sea temperature and salinity at Race Rocks: Fisheries and Oceans Canada, BC Shore Station Oceanographic Program; contains information licensed under the Open Government Licence – Canada. Sea level at Victoria Harbour: Permanent Service for Mean Sea Level (Holgate et al. 2013; PSMSL 2026, Tide Gauge Data), from the Canadian Hydrographic Service. Groundwater: BC Provincial Groundwater Observation Well Network; contains information licensed under the Open Government Licence – British Columbia. Reanalysis: ERA5 and ERA5-Land (Copernicus Climate Change Service, ECMWF), via Open-Meteo.com, CC BY 4.0; modelled, not measured. Pacific and global indices: NOAA Global Monitoring Laboratory (Mauna Loa CO2), NOAA Climate Prediction Center (Oceanic Niño Index), NOAA NCEI (ERSST v5 PDO; Climate at a Glance global ocean temperature), NASA GISS (GISTEMP v4; GISTEMP Team 2026, Lenssen et al. 2024): works of the US federal government, in the public domain. Day length and the lunar cycle are computed. The chord fields of the folk and tides songs are made for them from the data above, and say so. Samples: VSCO 2 Community Edition (CC0).",
+   "plans": [
+    {
+     "name": "take_saltspring_folk",
+     "label": "The Island Year (folk)",
+     "kind": "take/1",
+     "url": "data/take_saltspring_folk.json"
+    },
+    {
+     "name": "take_saltspring_rising",
+     "label": "The Island Year, rising (in progress)",
+     "kind": "take/1",
+     "url": "data/take_saltspring_rising.json"
+    },
+    {
+     "name": "take_saltspring_tides",
+     "label": "Tides and Currents (ambient)",
+     "kind": "take/1",
+     "url": "data/take_saltspring_tides.json"
+    }
+   ],
+   "test_bar": 120
   },
   {
    "id": "superior",
@@ -939,7 +1081,7 @@
       "at": "map"
      },
      {
-      "say": "Pace, at the foot of Transform (press 1), bends the calendar: 2 makes each step twice as long, 0.5 half as long. The pace line under the ruler and the words show where the take leaves the calendar. Try it draws a pace that slows the freeze-up, moves on through deep winter and slows again for the break-up; Undo takes it back.",
+      "say": "Pace, at the foot of Transform (press 1), bends the calendar: 2 makes each step twice as long, 0.5 half as long. The line in that card and the words beside it show where the take leaves the calendar. Try it draws a pace that slows the freeze-up, moves on through deep winter and slows again for the break-up; Undo takes it back.",
       "at": "pace",
       "try": {
        "label": "Draw a pace",
@@ -971,18 +1113,22 @@
      },
      {
       "say": "Strike, Carry and Swell in Sound (press 2) set how each note starts. Carry holds a note while its pitch stays the same, so a steady stretch becomes one long tone; Swell lets each note rise.",
+      "at": "articulation"
+     },
+     {
+      "say": "The chord lane under the ruler holds the chords. In Harmony (press 3), the Chord progression card offers starters such as I IV V I, and Loop chords by a field gives each range of a field its own loop of chords, so the data chooses the harmony. Every pitched track follows the chords; a drone follows when its Sound card Moves with is set to the chord or the bass.",
+      "at": "chords"
+     },
+     {
+      "say": "Regions let a track play only part of the take. Set the loop, then press Region from loop in Sound; select the region to give it its own key, instrument or level. S splits a track at the playhead.",
       "at": "sound"
      },
      {
-      "say": "The chord lane under the ruler holds a progression. In Harmony, pick a starter such as I IV V I: every pitched track follows the chords, and drones follow when Drones follow the chords is on.",
-      "at": "harmony"
+      "say": "The EDA (press 4) charts the selected track's field. Played shows the values the track plays; Measured shows the data before the layer's steps, in its own units; Table lists both. Style sets how the charts draw without touching the take.",
+      "at": "eda"
      },
      {
-      "say": "Regions let a track play only part of the take. Set the loop, then press Region from loop in Sound; select the region to give it its own key, voice or level. S splits a track at the playhead.",
-      "at": "sound"
-     },
-     {
-      "say": "The EDA's Style button sets how its charts draw (a log scale, bins by pitch level) without touching the take, and Table lists the same numbers.",
+      "say": "Trace, beside Played and Measured, answers what you are hearing: it follows the step at the playhead from the measured value, through the layer's steps, the pitch and loudness mappings and the chord, to the note the score plays. Pause on a moment, then move a step at a time with Left and Right.",
       "at": "eda"
      },
      {
@@ -1029,12 +1175,16 @@
       }
      },
      {
-      "say": "Select the drum track and open its Sound. Hit chance can follow a layer, so the data thins the plain hits or fills them in; accents always sound. Shuffle draws again.",
+      "say": "Select the drum track and open its Sound. Hit chance can follow a layer, so the data thins the plain hits or fills them in; accents always sound. Shuffle draws again. (No drum track? Go back one step and press Add a drum track.)",
       "at": "sound"
      },
      {
       "say": "The Drones pane (press 6) holds the drone bed and every drone. Breathing makes the drones swell and ease back every few steps, on the take's own clock.",
       "at": "panes"
+     },
+     {
+      "say": "The Map tab's Rings view draws the take as a year on a clock face: a ring for each layer, October at the top, and a hand that follows the playhead. The table beside it gives each ring's played and measured value at the hand.",
+      "at": "map"
      }
     ]
    }
@@ -1096,7 +1246,7 @@
       "at": "map"
      },
      {
-      "say": "Pace, at the foot of Transform (press 1), bends the calendar: 2 makes each step twice as long, 0.5 half as long. The pace line under the ruler and the words show where the take leaves the calendar. Try it draws a pace that keeps the calendar while the weather plays, then slows the last years, where only the river, the well and the drums are left; Undo takes it back.",
+      "say": "Pace, at the foot of Transform (press 1), bends the calendar: 2 makes each step twice as long, 0.5 half as long. The line in that card and the words beside it show where the take leaves the calendar. Try it draws a pace that keeps the calendar while the weather plays, then slows the last years, where only the river, the well and the drums are left; Undo takes it back.",
       "at": "pace",
       "try": {
        "label": "Draw a pace",
@@ -1128,18 +1278,22 @@
      },
      {
       "say": "Strike, Carry and Swell in Sound (press 2) set how each note starts. Carry holds a note while its pitch stays the same, so a steady stretch becomes one long tone; Swell lets each note rise.",
+      "at": "articulation"
+     },
+     {
+      "say": "The chord lane under the ruler holds the chords. In Harmony (press 3), the Chord progression card offers starters such as I IV V I, and Loop chords by a field gives each range of a field its own loop of chords, so the data chooses the harmony. Every pitched track follows the chords; a drone follows when its Sound card Moves with is set to the chord or the bass.",
+      "at": "chords"
+     },
+     {
+      "say": "Regions let a track play only part of the take. Set the loop, then press Region from loop in Sound; select the region to give it its own key, instrument or level. S splits a track at the playhead.",
       "at": "sound"
      },
      {
-      "say": "The chord lane under the ruler holds a progression. In Harmony, pick a starter such as I IV V I: every pitched track follows the chords, and drones follow when Drones follow the chords is on.",
-      "at": "harmony"
+      "say": "The EDA (press 4) charts the selected track's field. Played shows the values the track plays; Measured shows the data before the layer's steps, in its own units; Table lists both. Style sets how the charts draw without touching the take.",
+      "at": "eda"
      },
      {
-      "say": "Regions let a track play only part of the take. Set the loop, then press Region from loop in Sound; select the region to give it its own key, voice or level. S splits a track at the playhead.",
-      "at": "sound"
-     },
-     {
-      "say": "The EDA's Style button sets how its charts draw (a log scale, bins by pitch level) without touching the take, and Table lists the same numbers.",
+      "say": "Trace, beside Played and Measured, answers what you are hearing: it follows the step at the playhead from the measured value, through the layer's steps, the pitch and loudness mappings and the chord, to the note the score plays. Pause on a moment, then move a step at a time with Left and Right.",
       "at": "eda"
      },
      {
@@ -1186,12 +1340,16 @@
       }
      },
      {
-      "say": "Select the drum track and open its Sound. Hit chance can follow a layer, so the data thins the plain hits or fills them in; accents always sound. Shuffle draws again.",
+      "say": "Select the drum track and open its Sound. Hit chance can follow a layer, so the data thins the plain hits or fills them in; accents always sound. Shuffle draws again. (No drum track? Go back one step and press Add a drum track.)",
       "at": "sound"
      },
      {
       "say": "The Drones pane (press 6) holds the drone bed and every drone. Breathing makes the drones swell and ease back every few steps, on the take's own clock.",
       "at": "panes"
+     },
+     {
+      "say": "The Map tab's Rings view draws the take as a year on a clock face: a ring for each layer, October at the top, and a hand that follows the playhead. The table beside it gives each ring's played and measured value at the hand.",
+      "at": "map"
      }
     ]
    }
@@ -1286,23 +1444,27 @@
       "at": "layers"
      },
      {
-      "say": "Pace, at the foot of Transform (press 1), bends the calendar: 2 makes each six-hour bar twice as long, 0.5 half as long. Bind it to a layer, or draw it point by point; the pace line under the ruler shows where the take leaves the clock.",
+      "say": "Pace, at the foot of Transform (press 1), bends the calendar: 2 makes each six-hour bar twice as long, 0.5 half as long. Bind it to a layer, or draw it point by point; the line in that card shows where the take leaves the clock.",
       "at": "pace"
      },
      {
       "say": "Strike, Carry and Swell in Sound (press 2) set how each note starts. Carry holds a note while its pitch stays the same, so a steady stretch becomes one long tone; Swell lets each note rise.",
+      "at": "articulation"
+     },
+     {
+      "say": "The chord lane under the ruler holds the chords. In Harmony (press 3), the Chord progression card offers starters such as I IV V I, and Loop chords by a field gives each range of a field its own loop of chords, so the data chooses the harmony. Every pitched track follows the chords; a drone follows when its Sound card Moves with is set to the chord or the bass.",
+      "at": "chords"
+     },
+     {
+      "say": "Regions let a track play only part of the take. Set the loop, then press Region from loop in Sound; select the region to give it its own key, instrument or level. S splits a track at the playhead.",
       "at": "sound"
      },
      {
-      "say": "The chord lane under the ruler holds a progression. In Harmony, pick a starter such as I IV V I: every pitched track follows the chords, and drones follow when Drones follow the chords is on.",
-      "at": "harmony"
+      "say": "The EDA (press 4) charts the selected track's field. Played shows the values the track plays; Measured shows the data before the layer's steps, in its own units; Table lists both. Style sets how the charts draw without touching the take.",
+      "at": "eda"
      },
      {
-      "say": "Regions let a track play only part of the take. Set the loop, then press Region from loop in Sound; select the region to give it its own key, voice or level. S splits a track at the playhead.",
-      "at": "sound"
-     },
-     {
-      "say": "The EDA's Style button sets how its charts draw (a log scale, bins by pitch level) without touching the take, and Table lists the same numbers.",
+      "say": "Trace, beside Played and Measured, answers what you are hearing: it follows the step at the playhead from the measured value, through the layer's steps, the pitch and loudness mappings and the chord, to the note the score plays. Pause on a moment, then move a step at a time with Left and Right.",
       "at": "eda"
      },
      {
@@ -1349,12 +1511,16 @@
       }
      },
      {
-      "say": "Select the drum track and open its Sound. Hit chance can follow a layer, so the data thins the plain hits or fills them in; accents always sound. Shuffle draws again.",
+      "say": "Select the drum track and open its Sound. Hit chance can follow a layer, so the data thins the plain hits or fills them in; accents always sound. Shuffle draws again. (No drum track? Go back one step and press Add a drum track.)",
       "at": "sound"
      },
      {
       "say": "The Drones pane (press 6) holds the drone bed and every drone. Breathing makes the drones swell and ease back every few steps, on the take's own clock.",
       "at": "panes"
+     },
+     {
+      "say": "The Map tab's Rings view draws the take as a year on a clock face: a ring for each layer, October at the top, and a hand that follows the playhead. The table beside it gives each ring's played and measured value at the hand.",
+      "at": "map"
      }
     ]
    }

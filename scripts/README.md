@@ -43,6 +43,8 @@ All Python runs with `python3 -I`. The data scripts need a geospatial environmen
 | `check_workbench.sh` | The workbench gates (see `CONSTRAINTS.md`). |
 | `check_events.py` | Every heard event equals the spike's. |
 | `check_takes.py` | A piece plan written as a take sounds as the piece. |
+| `test_partial.py` | The studio with its starter data refused (404): it opens another pack, or waits on Open your data; 16 files open, 17 do not. |
+| `check_pack.py` | Whether the studio will open a pack and play each take, through the engine (`sg batch`); notes variables with no values or that stop over a year early. |
 | `check_q1_and_shape.py` | terrio against xarray, and the shaping against pandas. |
 | `check_page_neutral.py` | The page code names no piece, source or variable. |
 | `check_render.py` | A render's bar loudness against the score, so coverage is not heard as data. |
@@ -61,6 +63,7 @@ All Python runs with `python3 -I`. The data scripts need a geospatial environmen
 | `test_studio.py`, `test_workbench_page.py` | The pages in headless Firefox, against the CLI. |
 | `test_phone.py` | The studio at phone sizes, in a frame in desktop Firefox: widths, panels, lanes. Not a real phone. |
 | `test_link.py`, `test_roll.py` | The live link end to end; a roll opened from disk. |
+| `test_replay.py` | The edit log: edits made through the studio's controls on every pack, replayed in a fresh page and with `sg replay` to the same bytes; a 48-year take times the log for its cap. |
 | `mcp_clock_probe.py` | Times an external clock driving RustGIS's map over MCP. |
 
 ## Engine A (the offline render)

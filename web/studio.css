@@ -1,5 +1,5 @@
 /* The studio (design pass 2): catalogue over layers on the left, styling dock on the right,
-   the lay-down in the centre with the EDA dock below. House palette from workbench.css. */
+   Tracks in the centre with the EDA dock below. House palette from workbench.css. */
 :root { color-scheme: dark; --ground: #0c1822; --panel: #0f1f2c; --raise: #13283a; --ink: #e9f1f5; --ink2: #c9d6de; --mute: #8aa0ae; --blue: #7fb2d6; --amber: #e8a35c; --line: #1d3141; --edge: #2c475c;
   /* R2 tokens. The series palette passes the dataviz validator on --ground. */
   --s1: #4f9fd9; --s2: #d8853c; --s3: #a97fe0; --s4: #2fae8e; --s5: #b89a2e; --s6: #e0709c;
@@ -27,6 +27,9 @@ h2 { font-size: 11px; font-weight: 600; color: var(--ink2); margin: 12px 0 6px; 
 .top { display: flex; flex-direction: column; gap: 6px; padding: 6px 14px; background: var(--panel); border-bottom: 1px solid var(--line); }
 .toprow { display: flex; flex-wrap: nowrap; align-items: center; gap: 12px; min-height: var(--hit); white-space: nowrap; }
 .toprow .pick select { max-width: 22vw; }
+/* The first row wraps rather than run past the screen's edge: Values hidden and Guide stay in view. */
+.toprow0 { flex-wrap: wrap; row-gap: 6px; }
+.toprow0 .pick { min-width: 0; } .toprow0 .pick select { min-width: 8em; max-width: 18vw; }
 .row0 { display: flex; align-items: center; gap: 8px; }
 .brand { font-weight: 600; color: var(--ink); font-size: 14px; }
 .tabs { display: flex; gap: 4px; }
@@ -67,10 +70,11 @@ h2 { font-size: 11px; font-weight: 600; color: var(--ink2); margin: 12px 0 6px; 
 .hudtop output { color: var(--ink); font-size: 15px; min-width: 96px; }
 #hudrows { display: flex; flex-wrap: nowrap; overflow: hidden; gap: 4px 16px; flex: 1 1 400px; }
 .hudrow { display: flex; gap: 6px; align-items: center; flex: none; white-space: nowrap; }
-.hudrow > span { overflow: hidden; text-overflow: ellipsis; max-width: 8em; }
+.hudrow > span:not(.v) { overflow: hidden; text-overflow: ellipsis; max-width: 8em; }
 .hudrow .v { font-family: "DejaVu Sans Mono", monospace; color: var(--ink); }
 /* Explain's words overlay the lanes under the HUD, so nothing moves. */
-.hudwords { position: absolute; left: 0; right: 0; top: calc(var(--hud-h) + 4px); z-index: 4; margin: 0; padding: 8px 12px; background: rgba(19, 40, 58, 0.97); border: 1px solid var(--edge); border-radius: var(--r2); color: var(--ink2); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45); }
+/* Explain's words sit under the ruler, in the page's flow: they push the lanes down, never cover them. */
+.hudwords { scroll-margin-top: calc(var(--hud-h) + 16px); margin: 4px 0 6px calc(var(--head-w) + 16px); padding: 8px 12px; background: rgba(19, 40, 58, 0.97); border: 1px solid var(--edge); border-radius: var(--r2); color: var(--ink2); }
 /* Messages live in the status bar at the foot of the window: nothing above moves. */
 .status { position: sticky; bottom: 0; z-index: 5; display: flex; align-items: center; gap: 10px; height: 30px; padding: 0 10px; background: var(--panel); border-top: 1px solid var(--line); font-size: 12px; }
 .status button { padding: 1px 8px; font-size: 12px; }
@@ -99,9 +103,26 @@ h2 { font-size: 11px; font-weight: 600; color: var(--ink2); margin: 12px 0 6px; 
 .ruler { display: flex; margin: 0 0 0 calc(var(--head-w) + 16px); color: var(--mute); font: 11px "DejaVu Sans Mono", monospace; }
 .ruler div { border-left: 1px solid var(--line); padding-left: 3px; overflow: hidden; white-space: nowrap; }
 .track { display: flex; gap: 16px; align-items: center; padding: 7px 0; border-bottom: 1px solid var(--line); }
-.track.sel { background: #11243a; }
+/* The selected track: a lit edge and a soft halo, so it stands off the ground. */
+.track.sel { background: #15304a; border-radius: 6px; outline: 2px solid var(--amber); outline-offset: 2px; box-shadow: 0 0 18px 2px rgba(232, 163, 92, 0.35); position: relative; z-index: 1; }
+.track.sel .tname { color: var(--amber); }
+.track.sel .lane { outline: 1px solid rgba(232, 163, 92, 0.55); }
+.ldhead { display: flex; align-items: center; gap: 12px; }
+.ldhead h2 { margin-right: auto; }
+#fittracks[aria-pressed="true"] { color: var(--amber); }
+/* Fit tracks: slim lanes, the controls in one line, and the panels around them put away. */
+body.fit .track { padding: 2px 0; }
+body.fit .lane { height: 30px; }
+body.fit .track .ctl { gap: 0; }
+body.fit .track .ctlrow { display: none; }
+body.fit .track.sel .ctlrow { display: flex; }
+body.fit .track.sel .lane { height: 62px; }
+body.fit:not([data-ph]) .studio > .left, body.fit:not([data-ph]) .studio > .right, body.fit:not([data-ph]) #panetabs, body.fit:not([data-ph]) .eda { display: none; }
 .track .ctl { width: 220px; flex-shrink: 0; display: flex; flex-direction: column; gap: 4px; }
 .track .tnamerow { display: flex; align-items: center; gap: 4px; }
+.track .drives { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 220px; }
+body.fit .track .drives { display: none; }
+body.fit .track.sel .drives { display: block; }
 .track .tname { text-align: left; border: 0; background: transparent; padding: 0; font-weight: 600; color: var(--ink); }
 .track .ctlrow { display: flex; align-items: center; gap: 6px; color: var(--mute); font-size: 12px; }
 .track .ctlrow input[type=range] { width: 100px; accent-color: var(--amber); }
@@ -129,6 +150,14 @@ h2 { font-size: 11px; font-weight: 600; color: var(--ink2); margin: 12px 0 6px; 
 
 .eda { margin-top: 16px; padding: 4px 12px 10px; border: 1px solid var(--edge); border-radius: 6px; background: var(--panel); }
 .edafigs { display: flex; gap: 24px; flex-wrap: wrap; align-items: flex-end; }
+/* Trace keeps its columns still as the playhead moves (GW: auto-sizing distracts): a fixed layout,
+   the stage column 16em, each voice column 9em, numbers right-aligned in tabular figures. */
+.edatrace { overflow-x: auto; }
+.edatrace .tracetab { border-collapse: collapse; font-size: var(--fs-s); table-layout: fixed; width: max-content; }
+.tracetab thead th:first-child, .tracetab tbody th { width: 16em; min-width: 16em; max-width: 16em; }
+.tracetab thead th:not(:first-child), .tracetab td { width: 9em; min-width: 9em; max-width: 9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tracetab th, .tracetab td { padding: 4px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+.tracetab tbody th { font-weight: 600; } .tracetab tbody th .small { display: block; font-weight: 400; }
 #edahist { width: 300px; height: 180px; }
 #edaseries { flex: 1 1 520px; height: 180px; min-width: 360px; }
 .chart text { font: 11px "DejaVu Sans Mono", monospace; fill: var(--mute); }
@@ -148,6 +177,19 @@ input[type=range] { accent-color: var(--amber); }
 .harm label, .stack { display: flex; flex-direction: column; gap: 3px; color: var(--mute); font-size: 12px; }
 .check { display: flex; flex-direction: row !important; align-items: center; gap: 8px; color: var(--ink) !important; margin: 6px 0; }
 
+#panel-map.ringsview > aside { display: none; }
+.maphead { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.ringfig { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
+.ringfig > figure { flex: none; max-width: 100%; }
+.ringfig figure { margin: 0; color: var(--ink); }
+#ringcv { display: block; border-radius: 6px; }
+#ringcv:focus-visible { outline: 2px solid var(--accent, var(--ink)); outline-offset: 2px; }
+.ringside { display: grid; gap: 8px; flex: 1 1 280px; min-width: 0; }
+.ringtab tbody th { overflow-wrap: anywhere; }
+.ringtab { border-collapse: collapse; font-size: var(--fs-s); width: 100%; }
+.ringtab th, .ringtab td { padding: 3px 8px; border-bottom: 1px solid var(--line); text-align: left; }
+.ringtab td { text-align: right; white-space: nowrap; }
+.ringtab .sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; }
 .mapfig { margin: 0; border: 1px solid var(--line); border-radius: 6px; background: #0e1d29; }
 #mapsvg { display: block; width: 100%; height: auto; max-height: calc(100vh - 170px); }
 #mapsvg .site { fill-opacity: 0.6; stroke: var(--ink); stroke-width: 1.5; transition: r 0.15s; }
@@ -161,6 +203,8 @@ input[type=range] { accent-color: var(--amber); }
 .preview .blk h3 { margin: 0 0 6px; font-size: 11px; color: var(--mute); }
 .sound { display: flex; flex-direction: column; gap: 6px; }
 .sound .who { color: var(--ink); margin: 0 0 2px; }
+.sound input.who { font: inherit; font-weight: 600; width: 100%; max-width: 40em; background: transparent; border: 1px solid transparent; border-radius: 4px; padding: 2px 4px; font-size: 16px; }
+.sound input.who:hover, .sound input.who:focus { border-color: var(--edge); background: var(--raise); }
 .chan { border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; display: grid; grid-template-columns: 1fr 1fr; gap: 4px 8px; align-items: center; }
 .chan > .cname { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: baseline; color: var(--ink); font-weight: 600; font-size: 12px; }
 .chan label { display: flex; flex-direction: column; gap: 2px; color: var(--mute); font-size: 11px; }
@@ -220,6 +264,7 @@ table.stations td.n { font-family: "DejaVu Sans Mono", monospace; text-align: ri
 
 /* R2 controls (studio_ui.js): segmented rows, chips and tiles with roving focus; popovers. */
 .pick-seg, .pick-chips, .pick-tiles { display: flex; flex-wrap: wrap; }
+.pick-seg:not(:has(> button:nth-child(5))) { flex-wrap: nowrap; flex: none; }
 .pick-seg button { border-radius: 0; margin-left: -1px; padding: 3px 10px; font-size: var(--fs-s); min-height: var(--hit); }
 .pick-seg button:first-child { border-radius: var(--r2) 0 0 var(--r2); margin-left: 0; }
 .pick-seg button:last-child { border-radius: 0 var(--r2) var(--r2) 0; }
@@ -333,6 +378,7 @@ body.dockwide .sound > .who, body.dockwide .sound > .full { grid-column: 1 / -1;
 .edadl { display: flex; flex-wrap: wrap; gap: 2px 14px; margin: 0; font-size: var(--fs-s); }
 .edadl dt { color: var(--mute); } .edadl dd { margin: 0 0 0 -10px; color: var(--ink); }
 .edahead .grow { flex: 1; }
+.edalines { display: grid; gap: 2px; } .edadl.src dt:first-child { color: var(--ink); }
 .chart .band { opacity: 0.22; }
 .edatab { border-collapse: collapse; font-size: 12px; }
 .edatab caption { text-align: left; color: var(--ink2); padding-bottom: 6px; }
@@ -363,8 +409,10 @@ body.dockwide .sound > .who, body.dockwide .sound > .full { grid-column: 1 / -1;
 
 /* Chord lane. */
 .chordrow { display: flex; gap: 16px; align-items: stretch; margin: 2px 0 4px; }
-.chordhead { width: var(--head-w); flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; color: var(--ink2); font-size: var(--fs-cap); }
-.chordhead button { width: 26px; height: 22px; padding: 0; }
+.chordhead { width: var(--head-w); flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; gap: 6px; color: var(--ink2); font-size: var(--fs-cap); }
+.chordhead .chordwho { margin-right: auto; color: var(--mute); font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chordhead button { width: 26px; height: 22px; padding: 0; flex-shrink: 0; }
+.loopempty { color: var(--amber); margin: 4px 0; }
 .chords { position: relative; flex: 1; height: 26px; background: var(--panel); border-radius: 4px; }
 .chords:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .chord { position: absolute; top: 2px; bottom: 2px; border: 1px solid var(--edge); border-radius: 3px; background: #16304a; color: var(--ink); font: 11px "DejaVu Sans Mono", monospace; padding: 0 4px; overflow: hidden; white-space: nowrap; display: flex; align-items: center; cursor: pointer; }

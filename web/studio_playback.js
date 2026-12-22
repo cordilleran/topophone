@@ -7,11 +7,12 @@ import { closeListening, keepAwake, pauseListening, stale } from "./background.j
 import { drafts, when } from "./draft.js";
 import { job, reading } from "./progress.js";
 import { $, barAt, blind, cmd, diag, madeWith, MAPST, nowT, S, say, T, TAKE_SCHEMA, toast } from "./studio_state.js";
-import { DRAFT_PLANS, edit, rebuild, saveDraft, SLOTS } from "./studio_edits.js";
-import { MORE, renderAll } from "./studio_render.js";
+import { clearRedo, DRAFT_PLANS, edit, rebuild, saveDraft, SLOTS } from "./studio_edits.js";
+import { MORE, renderAll, showDock } from "./studio_render.js";
 import { DRUMS, showPane } from "./studio_pane.js";
 import { CH, REG } from "./studio_harmony.js";
 import { LB } from "./studio_transform.js";
+import { loopFromTake } from "./studio_edits.js";
 import { applyLoop, loopLanded, placeHeads, renderHud, renderTransport } from "./studio_tracks.js";
 import { renderMap } from "./studio_map.js";
 import { loadSources, SRC, srcById, stageSource } from "./studio_sources.js";
@@ -77,6 +78,7 @@ export async function openEntry(entry) {
   saveDraft(); // the pack being left
   closeListening();
   const gen = ++S.entryGen;
+  clearRedo();
   window.__studio.ready = false;
   const t = performance.now();
   // An opened file's sources are already read (own.js); a starter pack's are read from its files.
@@ -110,6 +112,7 @@ function listDrafts(entry) {
   DRAFT_PLANS.clear(); SLOTS.clear();
   drafts(entry.id).forEach((d, k) => { const name = `draft_${k + 1}`; const o = new Option(`Draft ${when(d.at)}: ${String(d.label).slice(0, 60)}`, name); o.dataset.label = String(d.label).slice(0, 60); DRAFT_PLANS.set(name, d); $("take").append(o); });
   $("draftbox").hidden = !DRAFT_PLANS.size;
+  takeActionsLast(); $("take").value = S.TAKE;
 }
 export async function openDraft(name) {
   const d = DRAFT_PLANS.get(name), back = S.TAKE, gen = S.entryGen;
@@ -121,10 +124,54 @@ export async function openDraft(name) {
     toast(`Draft from ${when(d.at)} opened. Earlier takes are in the Take menu.`, 8000);
   } catch (e) { if (gen === S.entryGen) { $("take").value = back; toast(`The draft was not opened: ${e.message}`, 8000); } }
 }
+// The Take menu ends with two actions: a new blank take over every source of the pack, and
+// renaming the open take. Values starting "do." are actions, never takes (packTakes skips them).
+export const TAKE_ACTIONS = { BLANK: "do.blank", RENAME: "do.rename" };
+export const isTakeAction = (v) => String(v).startsWith("do.");
+export function takeActionsLast() {
+  const sel = $("take");
+  for (const v of Object.values(TAKE_ACTIONS)) [...sel.options].find((o) => o.value === v)?.remove();
+  sel.append(new Option("New blank take…", TAKE_ACTIONS.BLANK), new Option("Rename this take…", TAKE_ACTIONS.RENAME));
+}
+// A blank take: no layers, no tracks, every field of every source in the pack, at the open
+// take's steps where the engine allows them (else the shortest it allows). It joins the menu
+// as a take of the pack and is saved with it.
+export async function newBlankTake() {
+  const back = S.TAKE, sel = $("take");
+  try {
+    const ids = (S.PACK || []).map((r) => ({ id: r.descriptor.id }));
+    const sh = S.DOC?.shapers?.find((x) => x.bucket?.by);
+    let got = null;
+    if (sh) try { got = cmd("take.blank", { sources: ids, by: sh.bucket.by, from: sh.from, to: sh.to }); } catch (_) { got = null; }
+    got ||= cmd("take.blank", { sources: ids });
+    const taken = new Set([...sel.options].map((o) => o.value));
+    let k = 1; while (taken.has(`blank_${k}`)) k++;
+    const name = `blank_${k}`, label = `Blank take ${k}`;
+    cmd("plan.set", { name, plan: { ...got.take, kind: "take/1" } });
+    sel.insertBefore(new Option(label, name), [...sel.options].find((o) => isTakeAction(o.value)) || null);
+    await holdTake(name);
+    const by = got.take.shapers?.[0]?.bucket?.by;
+    toast(`${label}: ${ids.length} source${ids.length === 1 ? "" : "s"}${by ? `, ${got.steps} steps by ${by}` : ""}, no tracks yet. Add a field from the field list, or a variable from Sources (+ layer). Rename it from the Take menu.`, 10000);
+  } catch (e) { sel.value = back; toast(`No blank take: ${e.message}`, 8000); }
+}
+// Renames the open take in the menu; the name is the label the pack saves it under.
+export function renameTake() {
+  const sel = $("take"), o = [...sel.options].find((x) => x.value === S.TAKE);
+  sel.value = S.TAKE;
+  if (!o) return;
+  const was = (o.dataset.label || o.textContent).replace(/^Opened: /, "");
+  const got = window.prompt("Name of this take", was);
+  if (got == null) return;
+  const name = got.replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, 80);
+  if (!name || name === was) return;
+  o.textContent = name; if (o.dataset.label) o.dataset.label = name;
+  saveDraft();
+  toast(`Take renamed “${name}”. Save the pack to keep the name.`);
+}
 export async function holdTake(name) {
   saveDraft(); stale(true);
   const was = S.PLAYER?.playing, at = nowT();
-  S.TAKE = name; $("take").value = name;
+  S.TAKE = name; takeActionsLast(); $("take").value = name;
   S.MAP = null;
   rebuild();
   S.LOADED = structuredClone(S.SCORE); S.BEFORE = false; S.PLAIN = false; S.MADE = null;
@@ -133,7 +180,8 @@ export async function holdTake(name) {
   // indices come from the score being played.
   try { cmd("plan.set", { name: `${name}.before`, plan: { ...structuredClone(S.DOC), kind: "take/1" } }); } catch (e) { S.LOADED = null; diag.errors.push(`before: ${e.message}`); }
   const n = S.SCORE.bars.length;
-  S.loopA = Math.floor(n * 0.4); S.loopB = Math.min(n - 1, Math.max(S.loopA + 1, Math.floor(n * 0.7)));
+  S.loopA = Math.floor(n * 0.4); S.loopB = Math.min(n - 1, Math.max(S.loopA + 1, Math.floor(n * 0.7))); S.loopOn = false;
+  loopFromTake(); // the loop kept in the take, where it was left (D200)
   $("loop").disabled = $("loopa").disabled = $("loopb").disabled = n < 2;
   S.selLayer = null; S.selTrack = null; S.lastBar = -1;
   REG.track = REG.id = null; CH.at = 0; LB.chan = LB.sel = null;
@@ -146,7 +194,16 @@ export async function holdTake(name) {
   if (S.ASSETS && S.PLAYER?.playing) measureLevel().catch((e) => diag.errors.push(`level: ${e.message}`));
 }
 
-export const GUIDE = new Guide({ box: $("guide"), say, take: () => S.TAKE, apply: (ops, label) => edit(ops, label), label: (n) => [...$("take").options].find((o) => o.value === n)?.textContent,
+// The Guide's places: the dock tab, the pane or the folded card a step points into is opened first.
+const DOCK_OF = { sound: "sound", harmony: "harmony", dock: "transform", pace: "transform", articulation: "sound", chords: "harmony" };
+function reveal(at, node, step) {
+  if (DOCK_OF[at]) showDock(DOCK_OF[at]);
+  if (at === "eda") showPane("eda");
+  if (at === "panes") showPane(/Drones pane/.test(step.say) ? "drones" : /Drums pane/.test(step.say) ? "drums" : S.PANE);
+  const card = node?.closest("[data-fold].folded");
+  card?.querySelector(".foldbtn")?.click();
+}
+export const GUIDE = new Guide({ box: $("guide"), say, take: () => S.TAKE, reveal, apply: (ops, label) => edit(ops, label), label: (n) => [...$("take").options].find((o) => o.value === n)?.textContent,
   opened: (on, user) => { $("guidebtn").setAttribute("aria-expanded", String(on)); if (!on && user) $("guidebtn").focus(); } });
 // A take from outside (a file or a draft): checked, then set under `name` in the session.
 export async function checkPlan(plan, name) {

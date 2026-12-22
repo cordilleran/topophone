@@ -263,6 +263,10 @@ fn the_pages_limits_are_copied_exactly() {
         read("sources.js").contains("const MAX_ELEMENTS = 5e6;") && check::MAX_VALUES == 5_000_000
     );
     assert!(
+        read("own.js").contains("const MAX_PACK_VALUES = 2e7;")
+            && check::MAX_PACK_VALUES == 20_000_000
+    );
+    assert!(
         read("studio.js").contains("const OWN_MAX_BYTES = 80e6;") && check::MAX_BYTES == 80_000_000
     );
 }
@@ -1142,7 +1146,7 @@ fn river_phase_agrees_with_numpy_keeps_gaps_and_says_how_it_was_made() {
 fn river_phase_refusals_are_in_words() {
     let d = scratch("phase-refuse");
     let e = |extra: Value| crate::derive::derive(&phase_recipe(&d, extra)).unwrap_err();
-    assert!(e(json!({"rule": "river_phase/2"})).contains("the one rule"));
+    assert!(e(json!({"rule": "river_phase/2"})).contains("the rules are"));
     assert!(e(json!({"input": {"path": fixtures().join("river.src.json").to_string_lossy(), "variable": "discharge", "site": "Z"}})).contains("no site"));
     assert!(e(json!({"input": {"path": fixtures().join("river.src.json").to_string_lossy(), "variable": "level", "site": "X1"}})).contains("no variable level"));
     assert!(e(json!({"to": "2001-09-01"})).contains("before from"));
@@ -1150,6 +1154,89 @@ fn river_phase_refusals_are_in_words() {
         e(json!({"output": {"id": "p", "path": "../x.json", "licence": OPEN, "credit": "C"}}))
             .contains("beside the recipe")
     );
+}
+
+/// A lake-phase or held-flat recipe on the invented lake and dam.
+fn lake_recipe(d: &Path, rule: &str, variable: &str, site: &str, extra: Value) -> String {
+    let mut r = json!({"schema": "sg-derive/1", "id": "lake_test", "rule": rule,
+        "input": {"path": fixtures().join("lake.src.json").to_string_lossy(), "variable": variable, "site": site},
+        "from": "2001-10-01", "to": "2002-09-30",
+        "output": {"id": "lake_test", "path": "lake.json", "licence": OPEN, "credit": "Invented Survey"}});
+    for (k, v) in extra.as_object().unwrap() {
+        r[k] = v.clone();
+    }
+    let p = d.join("recipe.json");
+    std::fs::write(&p, r.to_string()).unwrap();
+    p.to_string_lossy().into_owned()
+}
+
+#[test]
+fn lake_phase_and_held_flat_agree_with_numpy_and_keep_gaps() {
+    for (rule, var, site, field, want, codes) in [
+        (
+            "lake_phase/1",
+            "level",
+            "L1",
+            "lake_phase",
+            "lake_phase_expected.json",
+            1..=4,
+        ),
+        (
+            "held_flat/1",
+            "discharge",
+            "D1",
+            "held_flat",
+            "held_flat_expected.json",
+            0..=1,
+        ),
+    ] {
+        let exp: Value =
+            serde_json::from_str(&std::fs::read_to_string(fixtures().join(want)).unwrap()).unwrap();
+        let d = scratch(field);
+        let (out, report) =
+            crate::derive::derive(&lake_recipe(&d, rule, var, site, json!({}))).unwrap();
+        assert_eq!(report["ok"], json!(true));
+        let f: Value = serde_json::from_str(&std::fs::read_to_string(out).unwrap()).unwrap();
+        close(&f["arrays"][field], &exp["day"], field);
+        let bars = exp["bar"].as_array().unwrap();
+        let per_day: Vec<Value> = (0..exp["day"].as_array().unwrap().len())
+            .map(|i| bars[i / 3].clone())
+            .collect();
+        close(
+            &f["arrays"][&format!("{field}_bar")],
+            &Value::Array(per_day),
+            field,
+        );
+        let day = f["arrays"][field].as_array().unwrap();
+        assert!(
+            day.iter().any(Value::is_null),
+            "{field}: the planted gap stays a gap"
+        );
+        for c in codes {
+            assert!(
+                day.iter().any(|x| x.as_f64() == Some(f64::from(c))),
+                "{field}: code {c}"
+            );
+        }
+        assert_eq!(
+            f["descriptor"]["variables"][field]["attributes"]["rule"],
+            rule
+        );
+    }
+}
+
+#[test]
+fn lake_phase_and_held_flat_refusals_are_in_words() {
+    let d = scratch("lake-refuse");
+    let e = |rule: &str, var: &str, site: &str, extra: Value| {
+        crate::derive::derive(&lake_recipe(&d, rule, var, site, extra)).unwrap_err()
+    };
+    assert!(e("lake_phase/1", "discharge", "D1", json!({})).contains("a level in metres"));
+    assert!(
+        e("held_flat/1", "discharge", "D1", json!({"min_run": 4})).contains("takes no min_run")
+    );
+    let flagged = json!({"input": {"path": fixtures().join("lake.src.json").to_string_lossy(), "variable": "level", "site": "L1", "flag": "level"}});
+    assert!(e("lake_phase/1", "level", "L1", flagged).contains("reads no flag"));
 }
 
 #[test]

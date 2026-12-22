@@ -8,7 +8,9 @@ use serde_json::{Value, json};
 use sg_engine::{Caller, Session};
 
 /// `web/own.js` MAX_FILES; `web/studio.js` OWN_MAX_BYTES (80e6) per file; `web/sources.js` MAX_ELEMENTS.
-pub const MAX_FILES: usize = 8;
+pub const MAX_FILES: usize = 16;
+/// `web/own.js` MAX_PACK_VALUES: values in all the files opened together.
+pub const MAX_PACK_VALUES: usize = 20_000_000;
 pub const MAX_BYTES: u64 = 80_000_000;
 pub const MAX_VALUES: usize = 5_000_000;
 /// A variable name the page and the take both accept: `web/sources.js` allows a '.', which a
@@ -114,6 +116,7 @@ pub fn check(paths: &[String]) -> Value {
     let mut files = Vec::new();
     let mut s = Session::new(Caller::Web);
     let mut ids = Vec::new();
+    let mut all_values = 0usize;
     if paths.is_empty() {
         problems.push("no file".into());
     }
@@ -148,6 +151,10 @@ pub fn check(paths: &[String]) -> Value {
         let values: usize = arrays.values().map(|a| a.len()).sum();
         if values > MAX_VALUES {
             problems.push(format!("{p}: {values} values; the studio takes {MAX_VALUES} in a file: a shorter window, a longer step, or fewer sites"));
+        }
+        all_values += values;
+        if all_values > MAX_PACK_VALUES && all_values - values <= MAX_PACK_VALUES {
+            problems.push(format!("{p}: more than {MAX_PACK_VALUES} values in all the files together; the studio opens no more: fewer files, a shorter window or a longer step"));
         }
         for name in desc.variables.keys() {
             if !plain_name(name) {

@@ -41,7 +41,10 @@ export const MODES = [
   ["Natural minor", [0, 2, 3, 5, 7, 8, 10]], ["Dorian", [0, 2, 3, 5, 7, 9, 10]], ["Mixolydian", [0, 2, 4, 5, 7, 9, 10]],
   ["Lydian", [0, 2, 4, 6, 7, 9, 11]], ["Whole tone", [0, 2, 4, 6, 8, 10]], ["Root and fifth", [0, 7]],
 ];
-export const NOTE = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+// One spelling of the twelve pitch classes across the page (the dial's: flats but F♯), so the key
+// pill, the Pitch card and the dial never name one note two ways. `spoken` reads ♭ and ♯ as words.
+export const NOTE = ["C", "D♭", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B♭", "B"];
+export const spoken = (s) => s.replace(/♭/g, " flat").replace(/♯/g, " sharp");
 export const noteName = (m) => `${NOTE[m % 12]}${Math.floor(m / 12) - 1}`;
 export const PANES = ["eda", "drums", "drones"], PANE_EL = { eda: "eda", drums: "drumspane", drones: "dronespane" };
 

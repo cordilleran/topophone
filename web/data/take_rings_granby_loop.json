@@ -1,0 +1,339 @@
+{
+ "schema": "sg-take/2",
+ "id": "take_rings_granby_loop",
+ "title": "Water Year Rings, Granby: chords loop by the phase (A)",
+ "origin": {
+  "pack": null,
+  "take": null,
+  "by": "studio S6 starter"
+ },
+ "shapers": [
+  {
+   "kind": "daily_series",
+   "id": "river",
+   "source": "granby",
+   "variable": "discharge",
+   "time_variable": "time",
+   "gauges": [
+    "08NN002",
+    "08NN023"
+   ],
+   "year": 2024,
+   "start_month": 10,
+   "min_valid": null,
+   "usual": "record_day",
+   "derive": []
+  },
+  {
+   "kind": "daily_series",
+   "id": "phase",
+   "source": "granby_river_phase_wy2024",
+   "variable": "river_phase_bar",
+   "gauges": [
+    "08NN002"
+   ],
+   "year": 2024,
+   "start_month": 10,
+   "min_valid": null,
+   "usual": "record_day",
+   "derive": []
+  }
+ ],
+ "clock": {
+  "step_seconds": 0.25,
+  "lead_in_seconds": 1.0,
+  "play": null,
+  "measure_steps": 3
+ },
+ "harmony": {
+  "root_midi": 45,
+  "scale": [
+   0,
+   2,
+   4,
+   5,
+   7,
+   9,
+   10
+  ],
+  "loop": {
+   "field": "phase.value",
+   "edges": [
+    1.5,
+    2.5,
+    3.5,
+    4.5
+   ],
+   "loops": [
+    {
+     "id": "dormant",
+     "degrees": [
+      0,
+      5,
+      0,
+      3
+     ]
+    },
+    {
+     "id": "rising",
+     "degrees": [
+      0,
+      3,
+      4,
+      5
+     ]
+    },
+    {
+     "id": "peak",
+     "degrees": [
+      5,
+      3,
+      0,
+      4
+     ]
+    },
+    {
+     "id": "recession",
+     "degrees": [
+      0,
+      6,
+      5,
+      3
+     ]
+    },
+    {
+     "id": "low",
+     "degrees": [
+      0,
+      3,
+      0,
+      5
+     ]
+    }
+   ],
+   "measures": 2,
+   "guard": true
+  }
+ },
+ "derive": [
+  {
+   "op": "baseline",
+   "id": "year_median",
+   "of": "river.value",
+   "stat": "median",
+   "over": "all"
+  },
+  {
+   "op": "ratio",
+   "id": "share",
+   "of": "river.value",
+   "to": "river.usual",
+   "on_zero": null
+  },
+  {
+   "op": "reduce",
+   "id": "summary",
+   "of": "share",
+   "stat": "median"
+  }
+ ],
+ "tracks": [
+  {
+   "id": "flow",
+   "name": "Flow",
+   "kind": "flow",
+   "emitter": {
+    "type": "series",
+    "gate": "flow",
+    "register": {
+     "order": "listed",
+     "spacing_degrees": 3
+    },
+    "degree": {
+     "bind": {
+      "field": "flow",
+      "domain": [
+       0.0,
+       1.0
+      ],
+      "range": [
+       0.0,
+       10.0
+      ],
+      "flip": false,
+      "round": true
+     }
+    },
+    "velocity": {
+     "bind": {
+      "field": "flow",
+      "domain": [
+       0.0,
+       1.0
+      ],
+      "range": [
+       0.25,
+       0.75
+      ],
+      "flip": false,
+      "round": false
+     }
+    },
+    "count": {
+     "fixed": 1
+    },
+    "walk_down_when": null,
+    "sub_steps": 1.0,
+    "stagger": 0.25,
+    "ring_slots": 1.5,
+    "bright": null,
+    "variants": []
+   },
+   "strip": {
+    "level": 1.0,
+    "pan": {
+     "spread": {
+      "order": "lon",
+      "width": 0.8
+     }
+    },
+    "mute": false,
+    "solo": false
+   },
+   "when": null,
+   "cap": null,
+   "origin": {
+    "pack": "daily_series/1",
+    "take": null,
+    "by": "lift"
+   },
+   "layer": "flow"
+  },
+  {
+   "id": "vs_usual",
+   "name": "Share of usual",
+   "kind": "bare",
+   "emitter": {
+    "type": "series",
+    "gate": "vs_usual",
+    "register": {
+     "order": "listed",
+     "spacing_degrees": 2
+    },
+    "degree": {
+     "bind": {
+      "field": "vs_usual",
+      "domain": [
+       0.0,
+       1.0
+      ],
+      "range": [
+       0,
+       8
+      ],
+      "flip": false,
+      "round": true
+     }
+    },
+    "velocity": {
+     "bind": {
+      "field": "vs_usual",
+      "domain": [
+       0.0,
+       1.0
+      ],
+      "range": [
+       0.25,
+       0.7
+      ],
+      "flip": false,
+      "round": false
+     }
+    },
+    "count": {
+     "fixed": 1
+    },
+    "walk_down_when": null,
+    "sub_steps": 1.0,
+    "stagger": 0.25,
+    "ring_slots": 1.5,
+    "bright": null,
+    "variants": []
+   },
+   "strip": {
+    "level": 0.8,
+    "mute": false,
+    "solo": false
+   },
+   "when": null,
+   "cap": null,
+   "origin": {
+    "pack": null,
+    "take": null,
+    "by": "studio S6 starter"
+   },
+   "layer": "vs_usual"
+  },
+  {
+   "id": "bass",
+   "name": "Bass, the chord's root",
+   "kind": "drone",
+   "emitter": {
+    "type": "hold",
+    "midi": 33,
+    "level": {
+     "fixed": 0.16
+    },
+    "variants": [],
+    "bass": true
+   },
+   "strip": {
+    "level": 1.0,
+    "mute": false,
+    "solo": false
+   },
+   "when": null,
+   "cap": null,
+   "origin": {
+    "pack": null,
+    "take": null,
+    "by": "R5 (Claude)"
+   }
+  }
+ ],
+ "bars": {
+  "values": "river.value",
+  "coverage": "river.value",
+  "summary": "summary",
+  "baselines": "year_median"
+ },
+ "exhibit": {
+  "usual_by_bar": "river.usual"
+ },
+ "layers": [
+  {
+   "id": "flow",
+   "name": "Flow",
+   "of": "river.value",
+   "steps": [
+    {
+     "op": "fit",
+     "log": true
+    }
+   ],
+   "loaded": true
+  },
+  {
+   "id": "vs_usual",
+   "name": "Flow, share of the usual day",
+   "of": "share",
+   "steps": [
+    {
+     "op": "fit",
+     "log": true
+    }
+   ],
+   "loaded": false
+  }
+ ]
+}

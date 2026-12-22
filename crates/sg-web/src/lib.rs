@@ -78,6 +78,13 @@ impl WasmSession {
         Ok(self.s.apply_relayed(&e).map_err(err)?.to_string())
     }
 
+    /// Replays an edit log file (`sg-edit-log/1`) on the open take, all or none: each entry as
+    /// its own `by`, checked against the file. Returns the counts as JSON.
+    pub fn replay(&mut self, log_json: &str) -> Result<String, JsError> {
+        let f = parse("log", log_json)?;
+        Ok(self.s.replay(&f).map_err(err)?.to_string())
+    }
+
     /// Builds a plan's score and holds it for the transport (`events`, `bar_at`).
     pub fn hold(&mut self, plan: &str) -> Result<(), JsError> {
         self.held = Some(self.s.score(plan).map_err(err)?);

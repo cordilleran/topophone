@@ -145,6 +145,14 @@ pub struct Take {
     /// over the take. Absent: the mix is open, and the take scores to the bytes it had.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mix: Option<Mix>,
+    /// Where the player's loop sits (0.5, D200): its first and last measure by step label, as a
+    /// loop card's, kept so a saved take or a draft opens with the loop where it was left. The
+    /// score does not read it. Absent: the page's own default span.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub loop_span: Option<[String; 2]>,
+    /// Whether the player's loop is on (0.5, D200); left out when off.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub loop_on: bool,
 }
 
 /// The whole mix: a filter that follows a step field or is drawn, 0 (dark) to 1 (open), and its
@@ -614,6 +622,141 @@ pub struct Harmony {
     /// default, left out), or the short way (each block's root in the octave nearest the last).
     #[serde(default, skip_serializing_if = "Lead::is_root")]
     pub lead: Lead,
+    /// A chord loop picked by a step field (0.5, Water Year Rings, D201): each range of the field
+    /// owns a loop of scale degrees, walked on a grid of measures; a change of loop starts the
+    /// new one at its first chord. Kept with `changes` (which picks the mode); refused with a
+    /// hand progression.
+    /// Kept as JSON and read by `Harmony::chord_loop`: serde types for it cost 5.7 KB more wasm.
+    #[serde(default, rename = "loop", skip_serializing_if = "Option::is_none")]
+    pub chord_loop: Option<serde_json::Value>,
+}
+
+impl Harmony {
+    /// The chord loop, read from its JSON with every key checked (unknown keys refused, as
+    /// elsewhere in a take). None: the take has none.
+    #[inline(never)]
+    pub fn chord_loop(&self) -> Result<Option<ChordLoop>, Error> {
+        use serde_json::{Map, Value};
+        let Some(v) = &self.chord_loop else {
+            return Ok(None);
+        };
+        let p = "take.harmony.loop";
+        let shape = || {
+            bad(
+                p,
+                "a loop is {field, edges, loops: [{id, degrees}], measures, guard}",
+            )
+        };
+        let keys = |o: &Map<String, Value>, ks: &[&str]| o.keys().all(|k| ks.contains(&k.as_str()));
+        let num = |x: &Value| x.as_u64().and_then(|d| u8::try_from(d).ok());
+        let o = v
+            .as_object()
+            .filter(|o| keys(o, &["field", "edges", "loops", "measures", "guard"]))
+            .ok_or_else(shape)?;
+        let lp = ChordLoop {
+            field: o
+                .get("field")
+                .and_then(Value::as_str)
+                .ok_or_else(shape)?
+                .into(),
+            edges: o
+                .get("edges")
+                .and_then(Value::as_array)
+                .and_then(|a| a.iter().map(Value::as_f64).collect())
+                .ok_or_else(shape)?,
+            measures: o.get("measures").and_then(num).ok_or_else(shape)?,
+            guard: match o.get("guard") {
+                None => false,
+                Some(g) => g.as_bool().ok_or_else(shape)?,
+            },
+            loops: o
+                .get("loops")
+                .and_then(Value::as_array)
+                .and_then(|a| {
+                    a.iter()
+                        .map(|l| {
+                            let l = l.as_object().filter(|l| keys(l, &["id", "degrees"]))?;
+                            Some(LoopChords {
+                                id: l.get("id")?.as_str()?.into(),
+                                degrees: l
+                                    .get("degrees")?
+                                    .as_array()?
+                                    .iter()
+                                    .map(num)
+                                    .collect::<Option<_>>()?,
+                            })
+                        })
+                        .collect::<Option<Vec<_>>>()
+                })
+                .ok_or_else(shape)?,
+        };
+        if lp.edges.len() > 15
+            || lp.edges.iter().any(|x| !x.is_finite())
+            || lp.edges.windows(2).any(|w| w[0] >= w[1])
+        {
+            return Err(bad(
+                format!("{p}.edges"),
+                "edges must be at most 15 finite values, each above the last",
+            ));
+        }
+        check_ids(&format!("{p}.loops"), lp.loops.iter().map(|l| &l.id))?;
+        if lp.loops.len() != lp.edges.len() + 1 {
+            return Err(bad(format!("{p}.loops"), "need one more loop than edges"));
+        }
+        if !(1..=16).contains(&lp.measures) {
+            return Err(bad(
+                format!("{p}.measures"),
+                "a chord lasts 1 to 16 measures",
+            ));
+        }
+        let modes = self.changes.iter().flat_map(|c| &c.modes);
+        if modes.clone().any(|m| m.bass_offset.is_some()) {
+            return Err(bad(
+                "take.harmony.changes",
+                "with a chord loop the bass is each chord's root: leave bass_offset out",
+            ));
+        }
+        // Every scale the loop can meet: the take's and each mode `changes` picks.
+        let least = modes
+            .map(|m| m.scale.len())
+            .fold(self.scale.len(), usize::min);
+        for (i, l) in lp.loops.iter().enumerate() {
+            if !(1..=8).contains(&l.degrees.len())
+                || l.degrees.iter().any(|d| usize::from(*d) >= least)
+            {
+                return Err(bad(
+                    format!("{p}.loops[{i}].degrees"),
+                    format!(
+                        "1 to 8 degrees, each below {least}: the fewest tones of a scale the loop meets"
+                    ),
+                ));
+            }
+        }
+        Ok(Some(lp))
+    }
+}
+
+/// The chord loop (D201, D205). Loop i where i edges are at or below the field's value. At each
+/// grid line (`measures` measures, counted from the table's first step) the field is read: the
+/// same loop moves to its next chord, another loop starts at its first, and an empty field holds
+/// loop and place. Before the first value there is no loop. A chord is degree d of the mode in
+/// force: its root the mode's root plus `scale[d]`, the scale turned to start there.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ChordLoop {
+    pub field: String,
+    pub edges: Vec<f64>,
+    pub loops: Vec<LoopChords>,
+    pub measures: u8,
+    /// The songs' guard (D205): on a seven-tone scale, a diminished chord (root to
+    /// fifth six semitones) plays as the chord a third below. Off by default.
+    pub guard: bool,
+}
+
+/// One range's loop: its scale degrees in order.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LoopChords {
+    pub id: String,
+    pub degrees: Vec<u8>,
 }
 
 /// How a chord block's data pitches are placed (0.4.5, Ruling D179). `Root`: on the block's
@@ -2343,8 +2486,8 @@ impl Take {
             }
         }
         valid_id("take.id", &self.id)?;
-        if self.shapers.is_empty() || self.shapers.len() > 8 {
-            return Err(bad("take.shapers", "name 1 to 8 shapers"));
+        if self.shapers.is_empty() || self.shapers.len() > 16 {
+            return Err(bad("take.shapers", "name 1 to 16 shapers"));
         }
         let mut names: Vec<&str> = Vec::new();
         for (i, s) in self.shapers.iter().enumerate() {
@@ -2509,7 +2652,14 @@ impl Take {
                 }
             }
         }
+        let has_loop = h.chord_loop()?.is_some();
         if !h.progression.is_empty() {
+            if has_loop {
+                return Err(bad(
+                    "take.harmony.progression",
+                    "a take with a chord loop takes no progression: swap one for the other",
+                ));
+            }
             if h.changes.is_some() {
                 return Err(bad(
                     "take.harmony.progression",
@@ -2925,10 +3075,14 @@ impl Take {
                             "a bass drone moves by the bass, so it does not also follow the root",
                         ));
                     }
-                    if s.bass && h.progression.is_empty() && h.changes.is_none() {
+                    if s.bass
+                        && h.progression.is_empty()
+                        && h.changes.is_none()
+                        && h.chord_loop.is_none()
+                    {
                         return Err(bad(
                             format!("{e}.bass"),
-                            "a bass needs chords: a progression or changes in the harmony lane",
+                            "a bass needs chords: a progression, changes or a loop in the harmony lane",
                         ));
                     }
                     if let Some(w) = &s.sway {

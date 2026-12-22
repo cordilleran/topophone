@@ -4,12 +4,13 @@
 // ---- Sound, continued: measures, tracks, transport, EDA, loop ---------------------------
 import { PHONE } from "./phone_query.js";
 import { closePopover, el, fmtAxis, histChart, lineChart, midOf, picker, popover, sv } from "./studio_ui.js";
-import { $, barAt, blind, cmd, medianRow, MODES, NOTE, noteName, nowT, pathOf, S, say, toast, trackColor, tSpan, view, waits, xOf, xStep } from "./studio_state.js";
-import { edit, moveTrack, trackField } from "./studio_edits.js";
+import { $, barAt, blind, cmd, layerById, medianRow, MODES, NOTE, noteName, nowT, spoken, pathOf, S, say, toast, trackColor, tSpan, view, waits, xOf, xStep } from "./studio_state.js";
+import { edit, keepLoop, moveTrack, nameFollows, trackField } from "./studio_edits.js";
 import { renderAll, showDock } from "./studio_render.js";
 import { DRUMS, placeDrumHead, showPane } from "./studio_pane.js";
-import { chordBlocks, REG, regionCards } from "./studio_harmony.js";
+import { laneBlocks, REG, regionCards } from "./studio_harmony.js";
 import { drumWords } from "./studio_sound.js";
+import { hideTrace, renderTrace, traceStep } from "./studio_trace.js";
 import { pickWords } from "./loop_queue.js";
 import { drawPoint, paceSections, paceWords } from "./studio_fader.js";
 import { renderMap } from "./studio_map.js";
@@ -65,9 +66,12 @@ function heardTrack(tr) {
   const anySolo = S.DOC.tracks.some((t) => t.strip.solo && S.SCORE.tracks.some((s) => s.id === t.id));
   return !tr.strip.mute && (!anySolo || tr.strip.solo) && tr.strip.level > 0;
 }
+// The last click on a track name: a second within half a second opens its name box.
+const NAME_CLICK = { id: null, t: 0 };
 export function renderTracks() {
   const compiled = new Map((S.SCORE.tracks || []).map((t, i) => [t.id, i]));
-  const rows = [], guides = chordBlocks().slice(1); // the same chord guides on every lane
+  // The same chord guides on every lane; none while hidden when the data places the chords (D163).
+  const rows = [], guides = laneBlocks().slice(1);
   S.DOC.tracks.forEach((tr, ti) => {
     if (!compiled.has(tr.id)) return;
     const color = trackColor(tr, ti);
@@ -75,7 +79,18 @@ export function renderTracks() {
     row.dataset.id = tr.id;
     const name = el("button", { type: "button", className: "tname", textContent: tr.name || tr.id });
     name.setAttribute("aria-pressed", String(tr.id === S.selTrack));
-    name.addEventListener("click", () => { S.selTrack = tr.id; if (tr.layer) S.selLayer = tr.layer; REG.id = null; renderAll(); });
+    // A second click within half a second of the redraw renames: the click redraws the lanes, so
+    // the button under the second click is a new one and no dblclick would reach it.
+    name.addEventListener("click", () => {
+      const again = NAME_CLICK.id === tr.id && performance.now() - NAME_CLICK.t < 500;
+      NAME_CLICK.id = again ? null : tr.id;
+      S.selTrack = tr.id; if (tr.layer) S.selLayer = tr.layer; REG.id = null;
+      if (again) showDock("sound");
+      renderAll();
+      NAME_CLICK.t = performance.now(); // after the redraw: a tap queued behind it still counts
+      if (again) { document.dispatchEvent(new Event("sg:renametrack")); const b = $("trackname"); if (b) { b.focus(); b.select(); } }
+    });
+    name.title = "Click to select; click again to rename";
     const grip = el("button", { type: "button", className: "grip", textContent: "⋮⋮", title: "Drag to move this track, or Alt+Up and Alt+Down" });
     grip.setAttribute("aria-label", `Move ${tr.name || tr.id}`);
     grip.setAttribute("aria-description", "Up and Down arrows, or Alt+Up and Alt+Down anywhere, move the selected track");
@@ -95,6 +110,8 @@ export function renderTracks() {
     chip.setAttribute("aria-label", `${tr.name || tr.id} voice: ${chip.textContent}`); if (!drums && !held) chip.setAttribute("aria-haspopup", "dialog");
     chip.addEventListener("click", () => { if (held) { showPane("drones"); setTimeout(() => $("dronespane").querySelector("button, input")?.focus(), 0); } else if (drums) { DRUMS.track = tr.id; DRUMS.from = chip.getAttribute("aria-label"); showPane("drums"); setTimeout(() => $("drumspane").querySelector("[role=grid] button[tabindex='0']")?.focus(), 0); } else voiceBrowser(chip, tr); });
     const ctl = el("div", { className: "ctl" }, el("div", { className: "tnamerow" }, grip, el("span", { className: "tnum mono", textContent: String(rows.length + 1) }), sw, name, chip));
+    // What drives what, in one line: the selected track's always, every track's with Explain (E).
+    const dw = drivesWords(tr); if (dw) ctl.append(el("p", { className: `drives small mute${tr.id === S.selTrack ? "" : " xo"}`, textContent: dw, title: `What drives this track: ${dw}` }));
     const ms = (key, label) => {
       const b = el("button", { type: "button", className: `ms ms-${key}`, textContent: label[0], title: label });
       b.setAttribute("aria-pressed", String(!!tr.strip[key])); b.setAttribute("aria-label", `${label} ${tr.name || tr.id}`);
@@ -120,7 +137,10 @@ export function renderTracks() {
     try { svg.append(sv("path", { d: pathOf(medianRow(view(trackField(tr))), 1000, 62, 6), fill: "none", stroke: color, "stroke-width": "1", opacity: "0.45", "vector-effect": "non-scaling-stroke" })); } catch (_) { /* hidden */ }
     const ci = compiled.get(tr.id);
     // One path a lane, not one node a note: a long take has tens of thousands.
-    const marks = (S.NOTES_OF.get(ci) || []).map((n) => { const h = 46 * Math.min(1, n.vel * (n.gain ?? 1)); return `M${(xOf(n.t) * 1000).toFixed(1)} ${(54 - h).toFixed(1)}h3v${(h + 2).toFixed(1)}h-3z`; });
+    // Values hidden (D210): every mark the same height, so a lane says where something sounds,
+    // never how much: no data shape is drawn.
+    const flat = blind();
+    const marks = (S.NOTES_OF.get(ci) || []).map((n) => { const h = flat ? 18 : 46 * Math.min(1, n.vel * (n.gain ?? 1)); return `M${(xOf(n.t) * 1000).toFixed(1)} ${(54 - h).toFixed(1)}h3v${(h + 2).toFixed(1)}h-3z`; });
     if (marks.length) svg.append(sv("path", { d: marks.join(""), fill: color, class: "notemark" }));
     // A drum track: one band per row, a tick per hit, taller when louder; nothing in blind
     // mode (hit density follows the data).
@@ -137,12 +157,12 @@ export function renderTracks() {
     for (const x of S.SCORE.texture.filter((q) => q.track === ci)) {
       const e = x.env || [], w = (xOf(x.t + x.dur) - xOf(x.t)) * 1000, x0 = xOf(x.t) * 1000;
       if (!e.some((v) => v > 0)) continue;
-      const pts = e.map((v, k) => `${(x0 + (k / Math.max(1, e.length - 1)) * w).toFixed(1)} ${(58 - 44 * (v ?? 0)).toFixed(1)}`);
+      const pts = e.map((v, k) => `${(x0 + (k / Math.max(1, e.length - 1)) * w).toFixed(1)} ${(58 - (flat ? (v > 0 ? 18 : 0) : 44 * (v ?? 0))).toFixed(1)}`);
       env.push(`M${x0.toFixed(1)} 58L${pts.join("L")}L${(x0 + w).toFixed(1)} 58z`);
     }
     if (env.length) svg.append(sv("path", { d: env.join(""), fill: color, opacity: "0.5", class: "texmark" }));
     // A drone: a block a step, as tall as its level; one path a lane.
-    const blocks = ds.map((d) => { const w = Math.max(1, (xOf(d.t + d.dur) - xOf(d.t)) * 1000).toFixed(1), h = (40 * (d.level / top)).toFixed(1); return `M${(xOf(d.t) * 1000).toFixed(1)} ${(58 - 40 * (d.level / top)).toFixed(1)}h${w}v${h}h-${w}z`; });
+    const blocks = ds.map((d) => { const w = Math.max(1, (xOf(d.t + d.dur) - xOf(d.t)) * 1000).toFixed(1), hh = flat ? 18 : 40 * (d.level / top), h = hh.toFixed(1); return `M${(xOf(d.t) * 1000).toFixed(1)} ${(58 - hh).toFixed(1)}h${w}v${h}h-${w}z`; });
     if (blocks.length) svg.append(sv("path", { d: blocks.join(""), fill: color, opacity: "0.55", class: "dronemark" }));
     const ltip = el("div", { className: "ltip", hidden: true });
     lane.append(svg, el("div", { className: "loopband" }), el("div", { className: "head" }), ltip);
@@ -187,7 +207,7 @@ function voiceBrowser(anchor, tr) {
   });
   list.append(...items);
   const mark = () => { items.forEach((li, i) => li.classList.toggle("at", i === at)); list.setAttribute("aria-activedescendant", items[at].id); items[at].scrollIntoView({ block: "nearest" }); };
-  const pickIt = () => { const k = order[at]; closePopover(true); if (k !== tr.kind) { const ops = [{ op: "replace", path: `/tracks/@${tr.id}/kind`, value: k }]; if (em.type === "kernel") { const p = vs[k]?.family !== "noise", has = em.params && "degree" in em.params; if (p && !has) ops.push({ op: "add", path: `/tracks/@${tr.id}/emitter/params/degree`, value: 0 }); if (!p && has) ops.push({ op: "remove", path: `/tracks/@${tr.id}/emitter/params/degree` }); } S.focusKey = `${tr.name || tr.id} voice: ${vs[k].label}`; S.focusScope = null; edit(ops, `${tr.name || tr.id} voice: ${vs[k].label}`); } };
+  const pickIt = () => { const k = order[at]; closePopover(true); if (k !== tr.kind) { const ops = [{ op: "replace", path: `/tracks/@${tr.id}/kind`, value: k }]; const nn = nameFollows(tr, tr.kind, k); if (nn) ops.push({ op: "replace", path: `/tracks/@${tr.id}/name`, value: nn }); if (em.type === "kernel") { const p = vs[k]?.family !== "noise", has = em.params && "degree" in em.params; if (p && !has) ops.push({ op: "add", path: `/tracks/@${tr.id}/emitter/params/degree`, value: 0 }); if (!p && has) ops.push({ op: "remove", path: `/tracks/@${tr.id}/emitter/params/degree` }); } S.focusKey = `${nn || tr.name || tr.id} voice: ${vs[k].label}`; S.focusScope = null; edit(ops, `${tr.name || tr.id} voice: ${vs[k].label}`); } };
   const hear = async () => {
     const k = order[at]; if (vs[k]?.family === "noise") return;
     try { await ensureAudio(); await S.ASSETS.ensure([k]); if (!S.GRAPH) makePlayer(); if (S.CTX.state !== "running") await S.CTX.resume(); S.GRAPH.note({ t: 0, dur: 0.6, midi: S.DOC.harmony.root_midi + 12, vel: 0.6, pan: 0, voice: 0, bar: 0, kind: k, gain: 0.8 }, S.CTX.currentTime + 0.05); } catch (e) { toast(`Not heard: ${e.message}`); }
@@ -197,7 +217,7 @@ function voiceBrowser(anchor, tr) {
     else if (e.key === "Enter") { e.preventDefault(); pickIt(); }
     else if (e.key === " ") { e.preventDefault(); hear(); }
   });
-  popover(anchor, `Voice for ${tr.name || tr.id}`, el("div", {}, el("p", { className: "mute small xo", textContent: "Up and Down to move, Space to hear, Enter to choose." }), list));
+  popover(anchor, `Instrument for ${tr.name || tr.id}`, el("div", {}, el("p", { className: "mute small xo", textContent: "Up and Down to move, Space to hear, Enter to choose." }), list));
   mark(); list.focus();
 }
 // Transport extras: Before/After, Pace and the Key pill.
@@ -227,7 +247,7 @@ export function renderTransport() {
   const pcs = new Set(h.scale.map((q) => q % 12));
   for (let q = 0; q < 12; q++) glyphKey.append(sv("circle", { cx: 2 + q * 4, cy: 4, r: 1.6, class: q === 0 ? "groot" : pcs.has(q) ? "gon" : "goff" }));
   const key = el("button", { type: "button", className: "keypill", title: "3 · The take's key: open Harmony" }, el("span", { textContent: `${NOTE[h.root_midi % 12]} ${mi >= 0 ? MODES[mi][0] : "own mode"}` }), glyphKey);
-  key.setAttribute("aria-label", `Key ${NOTE[h.root_midi % 12]} ${mi >= 0 ? MODES[mi][0] : "own mode"}: open Harmony`);
+  key.setAttribute("aria-label", `Key ${spoken(NOTE[h.root_midi % 12])} ${mi >= 0 ? MODES[mi][0] : "own mode"}: open Harmony`);
   key.addEventListener("click", () => showDock("harmony", true));
   const ms = S.DOC.clock.measure_steps ?? 1, less = el("button", { type: "button", textContent: "−", title: "Fewer steps a measure" }), more = el("button", { type: "button", textContent: "+", title: "More steps a measure" });
   less.setAttribute("aria-label", "Fewer steps a measure"); more.setAttribute("aria-label", "More steps a measure");
@@ -295,20 +315,28 @@ export function makingOf(field, withFit) {
   return [`made: ${d.method}`, withFit && d.fit ? d.fit : "", d.sign ? `sign: ${d.sign}` : ""].filter(Boolean).join("; ");
 }
 // The EDA's way of looking: kept per take in this browser, not in the take or Undo.
-const EDA_DEF = { scale: "linear", bins: 12, marks: "line", voices: "all", median: true, loop: true, gaps: true };
+const EDA_DEF = { scale: "linear", bins: 12, marks: "line", voices: "all", median: true, loop: true, gaps: true, values: "played" };
 const edaStyle = () => { try { return { ...EDA_DEF, ...JSON.parse(localStorage.getItem(`sg.studio.eda.${S.ENTRY?.id}.${S.TAKE}`) || "{}") }; } catch (_) { return { ...EDA_DEF }; } };
 const setEdaStyle = (k, v) => { const st = { ...edaStyle(), [k]: v }; try { localStorage.setItem(`sg.studio.eda.${S.ENTRY?.id}.${S.TAKE}`, JSON.stringify(st)); } catch (_) { /* private mode */ } renderEda(); };
 export function renderEda() {
-  const tr = S.DOC.tracks.find((t) => t.id === S.selTrack), clear = (msg) => { $("edastats").replaceChildren(el("span", { textContent: msg })); $("edahist").replaceChildren(); $("edaseries").replaceChildren(); S.EDA_DATA = null; };
+  const tr = S.DOC.tracks.find((t) => t.id === S.selTrack), clear = (msg) => { hideTrace(); $("edastats").replaceChildren(el("span", { textContent: msg })); $("edahist").replaceChildren(); $("edaseries").replaceChildren(); S.EDA_DATA = null; };
   if (!tr) return clear("No track selected.");
   const f = trackField(tr);
   if (!f) { $("eda-h").textContent = `EDA · ${tr.name || tr.id}`; return clear(tr.emitter.type === "drums" ? "A drum track plays its pattern; its Sound cards show the layers that set accent, decay, hit chance and tuning." : "This track reads no field: its kernel shapes the sound from the source."); }
   let v;
   try { v = view(f); } catch (e) { const mk = makingOf(f, false); $("eda-h").textContent = `EDA · ${tr.name || tr.id}${mk ? ` · ${mk}` : ""}`; return clear(blind() ? "Values are hidden." : e.message); }
+  // The measured values (D208): a layer with steps also shows the field it is of, as measured,
+  // so the numbers under the transforms are never out of reach.
+  const lay = tr.layer ? layerById(tr.layer) : null, of = lay && lay.of && (lay.steps || []).length ? lay.of : null;
+  let sv0 = null; if (of) { try { sv0 = view(of); } catch (_) { /* hidden or not a field */ } }
+  const src = sv0 ? measured(v, sv0, of) : null, mode = edaStyle().values;
+  if (mode === "trace") { $("eda-h").textContent = `EDA · ${tr.name || tr.id} · Trace: one step, from the measured value to the note`; $("edastats").replaceChildren(el("span", { className: "grow" }), valuesPicker(!!src)); S.EDA_DATA = null; return renderTrace(tr, f, v); }
+  hideTrace();
+  if (src && mode === "measured") return renderEdaMeasured(tr, f, v, src, lay);
   const st = edaStyle(), all = v.rows.flatMap((r) => r.values), fin = all.filter((x) => x != null).sort((a, b) => a - b), units = unitsOf(f);
   const qname = `${f.slice(f.indexOf(".") + 1)}${units ? ` (${units})` : ""}`;
   const way = headWayOf(f), mk = makingOf(f, !blind());
-  $("eda-h").textContent = `EDA · ${tr.name || tr.id} · ${f}${units ? ` · ${units}` : ""}${way ? ` · ${way}` : ""}${mk ? ` · ${mk}` : ""}`;
+  $("eda-h").textContent = `EDA · ${tr.name || tr.id} · ${f}${lay && of ? ` · of ${of} through ${stepList(lay)}` : ""}${units ? ` · ${units}` : ""}${way ? ` · ${way}` : ""}${mk ? ` · ${mk}` : ""}`;
   // Stats as one definition line (values, gaps, lowest, median, highest), gaps always counted.
   const u = units && units !== "0 to 1" ? ` ${units}` : "";
   const dl = el("dl", { className: "edadl" });
@@ -319,7 +347,8 @@ export function renderEda() {
   sty.addEventListener("click", () => edaStylePopover(sty, fin));
   const tab = el("button", { type: "button", id: "edatable", textContent: "Table", title: "The same numbers as a table" }); tab.setAttribute("aria-haspopup", "dialog");
   tab.addEventListener("click", () => edaTable(tab));
-  $("edastats").replaceChildren(dl, el("span", { className: "grow" }), sty, tab);
+  const lines = el("div", { className: "edalines" }, dl); if (src) lines.append(src.dl);
+  $("edastats").replaceChildren(lines, el("span", { className: "grow" }), valuesPicker(!!src), sty, tab);
   if (!fin.length) { $("edahist").replaceChildren(); $("edaseries").replaceChildren(); return; }
   const px = (id, d) => Math.round($(id).getBoundingClientRect().width) || d;
   const now = barAt(nowT());
@@ -343,9 +372,53 @@ export function renderEda() {
     if (v.rows.length > 1) { band = { lo: v.labels.map((_, k) => { const xs = v.rows.map((r) => r.values[k]).filter((x) => x != null); return xs.length ? Math.min(...xs) : null; }), hi: v.labels.map((_, k) => { const xs = v.rows.map((r) => r.values[k]).filter((x) => x != null); return xs.length ? Math.max(...xs) : null; }), color: trackColor(tr, S.DOC.tracks.indexOf(tr)) }; legend = `median of ${v.rows.length} voices, band lowest to highest`; }
     rows = [{ name: "median", values: med, heavy: true, color: trackColor(tr, 0) }];
   }
-  lineChart($("edaseries"), { W: px("edaseries", 900), labels: v.labels, rows, units: qname, now, blind: blind(), log, marks: st.marks, band, legend, gaps: st.gaps, span: st.loop && S.loopOn ? [S.loopA, S.loopB] : null, onStep: say });
-  $("edaseries").setAttribute("aria-label", `${f}${units ? ` in ${units}` : ""} over the steps played${log ? " on a log scale" : ""}, ${band ? legend : `one line per voice: ${names.filter(Boolean).join(", ") || "one series"}`}. Left and Right step through it.`);
-  S.EDA_DATA = { f, v, names, units };
+  lineChart($("edaseries"), { W: px("edaseries", 900), labels: v.labels, rows, units: qname, now, blind: blind(), log, marks: st.marks, band, legend, gaps: st.gaps, span: st.loop && S.loopOn ? [S.loopA, S.loopB] : null, onStep: say, tipMore: src ? src.tip : null });
+  $("edaseries").setAttribute("aria-label", `${f}${units ? ` in ${units}` : ""} over the steps played${log ? " on a log scale" : ""}${src ? `; the readout also gives ${of} as measured` : ""}, ${band ? legend : `one line per voice: ${names.filter(Boolean).join(", ") || "one series"}`}. Left and Right step through it.`);
+  S.EDA_DATA = { f, v, names, units, src };
+}
+const STEP_NAME = { fit: "Fit", rank: "Rank", slice: "Slice", usual: "Usual", smooth: "Smooth", diff: "Diff", crowd: "Crowd", measure: "Measure" };
+const stepList = (lay) => (lay.steps || []).map((x) => `${STEP_NAME[x.op] || x.op}${x.log ? " (log)" : ""}`).join(", ");
+// The source field lined up with the played view by step label and voice: per-row values, the
+// stats line, and the readout's extra words.
+function measured(v, w, of) {
+  const at = new Map(w.labels.map((lb, k) => [lb, k])), vi = new Map(w.rows.map((r, i) => [r.voice ?? i, r]));
+  const rows = v.rows.map((r, i) => { const s = vi.get(r.voice ?? i) || (w.rows.length === 1 ? w.rows[0] : null); return s ? v.labels.map((lb) => { const k = at.get(lb); return k == null ? null : s.values[k]; }) : v.labels.map(() => null); });
+  const units = unitsOf(of), u = units && units !== "0 to 1" ? ` ${units}` : "", fin = rows.flat().filter((x) => x != null).sort((a, b) => a - b);
+  const dl = el("dl", { className: "edadl src" }), put = (k, x) => dl.append(el("dt", { textContent: k }), el("dd", { className: "mono", textContent: x }));
+  put("measured", `${of}${units ? ` (${units})` : ""}`); put("gaps", String(rows.flat().length - fin.length));
+  if (fin.length) { put("lowest", `${fmtAxis(fin[0])}${u}`); put("median", `${fmtAxis(midOf(fin))}${u}`); put("highest", `${fmtAxis(fin[fin.length - 1])}${u}`); }
+  const tip = (k) => { const xs = rows.map((r) => r[k]).filter((x) => x != null).sort((a, b) => a - b); return xs.length ? ` · measured ${fmtAxis(midOf(xs))}${u}${rows.length > 1 ? " (median)" : ""}` : " · measured: gap"; };
+  return { of, rows, units, w, dl, tip, fin };
+}
+function valuesPicker(hasSrc) {
+  const g = picker("EDA values", [{ value: "played", label: "Played", hint: "The values after the layer's steps: what the track plays" }, { value: "measured", label: "Measured", disabled: !hasSrc, hint: hasSrc ? "The field the layer is of, as measured, before any step" : "This track reads its field with no transform steps: played and measured are the same" }, { value: "trace", label: "Trace", hint: "One step at the playhead, from the measured value through each stage to the note heard" }], edaStyle().values === "measured" && !hasSrc ? "played" : edaStyle().values, (x) => setEdaStyle("values", x), { kind: "seg" });
+  g.id = "edavalues"; return g;
+}
+// The same EDA, drawn from the measured field the layer is of (the playhead, loop span and Table
+// stay); the stats line keeps the played values beside it.
+function renderEdaMeasured(tr, f, v, src, lay) {
+  const st = edaStyle(), fin = src.fin, units = src.units, qname = `${src.of.slice(src.of.indexOf(".") + 1)}${units ? ` (${units})` : ""}`;
+  $("eda-h").textContent = `EDA · ${tr.name || tr.id} · ${src.of} as measured${units ? ` · ${units}` : ""} · played as ${f} through ${stepList(lay)}`;
+  const pv = v.rows.flatMap((r) => r.values).filter((x) => x != null).sort((a, b) => a - b), pu = unitsOf(f), u = pu && pu !== "0 to 1" ? ` ${pu}` : "";
+  const dl = el("dl", { className: "edadl" }), put = (k, x) => dl.append(el("dt", { textContent: k }), el("dd", { className: "mono", textContent: x }));
+  put("played", `${f}${pu ? ` (${pu})` : ""}`); if (pv.length) { put("lowest", `${fmtAxis(pv[0])}${u}`); put("median", `${fmtAxis(midOf(pv))}${u}`); put("highest", `${fmtAxis(pv[pv.length - 1])}${u}`); }
+  const sty = el("button", { type: "button", id: "edastyle", textContent: "Style", title: "How the charts draw: scale, bins, marks, voices (kept in this browser)" }); sty.setAttribute("aria-haspopup", "dialog");
+  sty.addEventListener("click", () => edaStylePopover(sty, fin));
+  const tab = el("button", { type: "button", id: "edatable", textContent: "Table", title: "The same numbers as a table" }); tab.setAttribute("aria-haspopup", "dialog");
+  tab.addEventListener("click", () => edaTable(tab));
+  $("edastats").replaceChildren(el("div", { className: "edalines" }, src.dl, dl), el("span", { className: "grow" }), valuesPicker(true), sty, tab);
+  const names = v.rows.map((r) => (r.voice != null ? S.SCORE.voices[r.voice]?.name : null) || "");
+  S.EDA_DATA = { f, v, names, units: pu, src };
+  if (!fin.length) { $("edahist").replaceChildren(); $("edaseries").replaceChildren(); return; }
+  const px = (id, d) => Math.round($(id).getBoundingClientRect().width) || d, col = trackColor(tr, S.DOC.tracks.indexOf(tr));
+  const counts = histChart($("edahist"), { values: fin, units: qname, blind: blind(), W: px("edahist", 300), bins: st.bins === "levels" ? 12 : st.bins, mark: null, median: st.median, edgeLabels: null, color: col });
+  $("edahist").setAttribute("aria-label", `Distribution of ${src.of} as measured${units ? ` in ${units}` : ""}: ${counts.join(", ")} steps in ${counts.length} bins from low to high`);
+  const log = st.scale === "log" && fin[0] > 0, many = st.voices === "median" || src.rows.length > 4;
+  const mid = v.labels.map((_, k) => { const xs = src.rows.map((r) => r[k]).filter((x) => x != null).sort((a, b) => a - b); return xs.length ? midOf(xs) : null; });
+  const rows = many ? [{ name: "median", values: mid, heavy: true, color: col }] : src.rows.map((r, i) => ({ name: names[i], values: r, color: src.rows.length === 1 ? col : null }));
+  const pmid = medianRow(v), tipMore = (k) => (pmid[k] == null ? " · played: gap" : ` · played ${fmtAxis(pmid[k])}${u}`);
+  lineChart($("edaseries"), { W: px("edaseries", 900), labels: v.labels, rows, units: qname, now: barAt(nowT()), blind: blind(), log, marks: st.marks, legend: many && src.rows.length > 1 ? `median of ${src.rows.length} voices` : null, gaps: st.gaps, span: st.loop && S.loopOn ? [S.loopA, S.loopB] : null, onStep: say, tipMore });
+  $("edaseries").setAttribute("aria-label", `${src.of} as measured${units ? ` in ${units}` : ""} over the steps played${log ? " on a log scale" : ""}; the readout also gives the played value. Left and Right step through it.`);
 }
 function edaStylePopover(anchor, fin) {
   const st = edaStyle(), body = el("div", { className: "edastyle" });
@@ -371,11 +444,14 @@ function edaStylePopover(anchor, fin) {
 }
 function edaTable(anchor) {
   if (!S.EDA_DATA) return;
-  const { f, v, names, units } = S.EDA_DATA, hide = blind();
-  const t = el("table", { className: "edatab" }), head = el("tr", {}, el("th", { scope: "col", textContent: "Step" }), ...v.rows.map((_, i) => el("th", { scope: "col", textContent: names[i] || `voice ${i + 1}` })));
-  t.append(el("caption", { textContent: `${f}${units ? ` (${units})` : ""}, ${v.labels.length} steps` }), el("thead", {}, head));
+  const { f, v, names, units, src } = S.EDA_DATA, hide = blind(), nm = (i) => names[i] || (v.rows.length === 1 ? "played" : `voice ${i + 1}`);
+  const cell = (x) => el("td", { className: "mono", textContent: x == null ? "gap" : hide ? "·" : fmtAxis(x) });
+  // With a layer's source, each voice gets two columns: played, then measured.
+  const cols = v.rows.flatMap((_, i) => [el("th", { scope: "col", textContent: nm(i) }), ...(src ? [el("th", { scope: "col", textContent: `${nm(i)}, measured` })] : [])]);
+  const t = el("table", { className: "edatab" }), head = el("tr", {}, el("th", { scope: "col", textContent: "Step" }), ...cols);
+  t.append(el("caption", { textContent: `${f}${units ? ` (${units})` : ""}${src ? `, and ${src.of}${src.units ? ` (${src.units})` : ""} as measured` : ""}, ${v.labels.length} steps` }), el("thead", {}, head));
   const tb = el("tbody");
-  v.labels.forEach((lb, k) => tb.append(el("tr", {}, el("th", { scope: "row", textContent: lb }), ...v.rows.map((r) => el("td", { className: "mono", textContent: r.values[k] == null ? "gap" : hide ? "·" : fmtAxis(r.values[k]) })))));
+  v.labels.forEach((lb, k) => tb.append(el("tr", {}, el("th", { scope: "row", textContent: lb }), ...v.rows.flatMap((r, i) => [cell(r.values[k]), ...(src ? [cell(src.rows[i][k])] : [])]))));
   t.append(tb);
   popover(anchor, "EDA table", el("div", { className: "tabwrap", tabIndex: 0 }, t));
 }
@@ -402,11 +478,15 @@ export function renderHud(force) {
   if (enter) words.push(enter);
   if (words.length) say(words.join(" "));
   $("hudnow").textContent = barWords(i); $("now").textContent = barWords(i);
+  if (S.PANE === "eda") traceStep();
   const compiled = new Set(S.SCORE.tracks.map((t) => t.id));
   $("hudrows").replaceChildren(...S.DOC.tracks.filter((t) => compiled.has(t.id)).map((tr) => {
     let v = null; try { v = medianRow(view(trackField(tr)))[i]; } catch (_) { /* hidden */ }
+    // D208: a layer with steps also gives its field as measured, at the same step.
+    const lay = tr.layer ? layerById(tr.layer) : null; let m = null;
+    if (lay && lay.of && (lay.steps || []).length && v != null) { try { const w = view(lay.of), k = w.labels.indexOf(S.SCORE.bars[i]?.label); if (k >= 0) { const x = medianRow(w)[k]; if (x != null) m = `${fmtAxis(x)}${unitsOf(lay.of) && unitsOf(lay.of) !== "0 to 1" ? ` ${unitsOf(lay.of)}` : ""}`; } } catch (_) { /* hidden */ } }
     const sw = el("span", { className: "sw" }); sw.style.background = trackColor(tr, S.DOC.tracks.indexOf(tr));
-    return el("div", { className: `hudrow${tr.id === S.selTrack ? " sel" : ""}` }, sw, el("span", { textContent: `${tr.name || tr.id}${heardTrack(tr) ? "" : " (silent)"}` }), el("span", { className: "v", textContent: blind() ? "" : tr.emitter.type === "drums" ? drumWords(S.SCORE.tracks.findIndex((x) => x.id === tr.id), i) : v == null ? "rest" : Math.abs(v) >= 100 ? v.toFixed(0) : v.toFixed(2) }));
+    return el("div", { className: `hudrow${tr.id === S.selTrack ? " sel" : ""}` }, sw, el("span", { textContent: `${tr.name || tr.id}${heardTrack(tr) ? "" : " (silent)"}` }), el("span", { className: "v", textContent: blind() ? "" : tr.emitter.type === "drums" ? drumWords(S.SCORE.tracks.findIndex((x) => x.id === tr.id), i) : v == null ? "rest" : `${Math.abs(v) >= 100 ? v.toFixed(0) : v.toFixed(2)}${m ? ` · ${m}` : ""}`, title: m ? `played ${v.toFixed(2)}; ${lay.of} as measured ${m}${(S.VIEWS.get(lay.of)?.rows.length || 1) > 1 ? ", the median of its voices" : ""}` : "" }));
   }));
   // Explain also says, per field heard, what a larger number means, and "not said" where the source does not.
   if (S.explain) {
@@ -443,6 +523,24 @@ function renderLoopCards() {
     edit([{ op: "add", path: S.DOC.loops ? "/loops/-" : "/loops", value: S.DOC.loops ? { id: `l${k}`, from: a.label, to: z.label } : [{ id: `l${k}`, from: a.label, to: z.label }] }], `loop card ${a.label} to ${z.label}`);
   });
   box.replaceChildren(...kids, save);
+}
+// "pitch: flow; loudness: flow; plays while: flow": each channel and the field bound to it, or
+// "fixed". A drone and a kit say what they hold.
+const CHANNELS = [["degree", "pitch"], ["velocity", "loudness"], ["bright", "brightness"], ["count", "notes"], ["pan", "pan"]];
+export function drivesWords(tr) {
+  const em = tr.emitter || {};
+  if (em.type === "drums") return "the pattern; hits as the data asks";
+  if (em.type === "hold") {
+    // A drone may read a field for its loudness or brightness, follow the chords, or play their bass.
+    const hp = [["level", "loudness"], ["bright", "brightness"]].filter(([k]) => em[k]?.bind?.field).map(([k, w]) => `${w}: ${em[k].bind.field}`);
+    if (em.bass) hp.push("the chords' bass"); else if (em.follow) hp.push("follows the chords");
+    if (typeof em.gate === "string") hp.push(`plays while: ${em.gate}`);
+    return hp.length ? `a held note; ${hp.join("; ")}` : "a held note: no data";
+  }
+  // A channel bound to a field is named; a fixed one only for pitch and loudness (the rest go unsaid).
+  const parts = CHANNELS.filter(([k]) => em[k] != null && (em[k].bind?.field || k === "degree" || k === "velocity")).map(([k, w]) => `${w}: ${em[k].bind?.field || "fixed"}`);
+  if (typeof em.gate === "string") parts.push(`plays while: ${em.gate}`);
+  return parts.join("; ");
 }
 // Scenes: the take's mutes over a span (`scenes`, at most 16, spans may not overlap). Inside a
 // scene's span its mutes replace the strips'; outside every span the strips hold. A scene is saved
@@ -486,6 +584,10 @@ function renderScenes() {
   });
   box.replaceChildren(...kids, save);
   $("scenebands")?.replaceChildren(...bands);
+  // F8: the Scenes row shows once a scene exists; the loop's controls once the loop is on or a
+  // loop card or scene is kept (L opens them).
+  const row = document.querySelector(".scenerow"); if (row) row.style.display = scs.length ? "" : "none";
+  $("loopset").style.display = S.loopOn || S.DOC.clock?.play || (S.DOC.loops || []).length || scs.length ? "" : "none";
 }
 function placeLoop() {
   renderLoopCards(); renderScenes();
@@ -504,12 +606,14 @@ function placeLoop() {
 }
 export function setWindow() {
   const win = S.DOC.clock.play, b = S.SCORE.bars;
-  if (win) { if (edit([{ op: "replace", path: "/clock/play", value: null }], "the whole take plays")) { S.loopA = 0; S.loopB = S.SCORE.bars.length - 1; S.loopOn = false; applyLoop(); } return; }
+  const drop = [...(S.DOC.loop_span ? [{ op: "remove", path: "/loop_span" }] : []), ...(S.DOC.loop_on ? [{ op: "remove", path: "/loop_on" }] : [])]; // the loop goes back to the page's own, in the same edit
+  if (win) { if (edit([{ op: "replace", path: "/clock/play", value: null }, ...drop], "the whole take plays")) { S.loopA = 0; S.loopB = S.SCORE.bars.length - 1; S.loopOn = false; applyLoop(); } return; }
   const a = b[Math.min(S.loopA, S.loopB)].label, z = b[Math.max(S.loopA, S.loopB)].label;
-  if (edit([{ op: "play" in S.DOC.clock ? "replace" : "add", path: "/clock/play", value: [a, z] }], `the take plays ${a} to ${z}`)) { S.loopA = 0; S.loopB = S.SCORE.bars.length - 1; S.loopOn = false; applyLoop(); }
+  if (edit([{ op: "play" in S.DOC.clock ? "replace" : "add", path: "/clock/play", value: [a, z] }, ...drop], `the take plays ${a} to ${z}`)) { S.loopA = 0; S.loopB = S.SCORE.bars.length - 1; S.loopOn = false; applyLoop(); }
 }
-export function applyLoop() {
+export function applyLoop(keep = false) {
   const b = S.SCORE.bars;
+  if (keep) keepLoop();
   S.PLAYER?.setLoop(S.loopOn ? b[S.loopA].t : null, S.loopOn ? b[S.loopB].t + b[S.loopB].dur : null);
   S.loopNext = null; // setting the span cuts over now, and empties the queue
   placeLoop();
@@ -521,7 +625,7 @@ export function queueSpan(ia, iz) {
   const Q = { a: x.t, b: z.t + z.dur, from: ia, to: iz, name: `${x.label} to ${z.label}` };
   const r = S.loopOn && S.PLAYER?.playing ? S.PLAYER.queueLoop(Q) : { kind: "set", next: null, was: null };
   const playing = `${b[S.loopA].label} to ${b[S.loopB].label}`, was = r.was ? S.loopNext : null; // a loop already fixed at a wrap is not replaced
-  if (r.kind === "set") { S.loopA = ia; S.loopB = iz; S.loopOn = true; applyLoop(); }
+  if (r.kind === "set") { S.loopA = ia; S.loopB = iz; S.loopOn = true; applyLoop(true); }
   else if (r.kind !== "short") S.loopNext = r.next ? { from: ia, to: iz, late: r.kind === "late" } : null;
   const words = pickWords(r.kind, Q.name, playing, was && { name: `${b[was.from].label} to ${b[was.to].label}` });
   toast(words);
@@ -532,6 +636,6 @@ export function loopLanded(N) {
   if (N.from == null) return;
   S.loopA = N.from; S.loopB = N.to;
   if (S.loopNext?.from === N.from && S.loopNext?.to === N.to) S.loopNext = null;
-  placeLoop(); say(`Looping ${S.SCORE.bars[N.from].label} to ${S.SCORE.bars[N.to].label}.`);
+  keepLoop(); placeLoop(); say(`Looping ${S.SCORE.bars[N.from].label} to ${S.SCORE.bars[N.to].label}.`);
 }
 

@@ -438,6 +438,15 @@ pub fn plain(
             "the take's harmony follows a made series, so it has no Data only form: let it follow a data field",
         ));
     }
+    if doc
+        .pointer("/harmony/loop")
+        .is_some_and(|c| mentions(c, &shapers, &ids))
+    {
+        return Err(Error::invalid(
+            "harmony.loop",
+            "the take's chord loop follows a made series, so it has no Data only form: let it follow a data field",
+        ));
+    }
     let fader_made = |f: &Value| f.get("drawn").is_some() || mentions(f, &shapers, &ids);
     let what = |f: &Value| {
         if f.get("drawn").is_some() {

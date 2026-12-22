@@ -247,7 +247,7 @@ export function spanCard() {
     const opts = [{ value: "", label: "Off", hint: `No ${title.toLowerCase()}` }, ...SPAN_SECONDS.map((s) => ({ value: String(s), label: `${s} s`, hint: `${hint}, ${s} seconds` }))];
     const at = cur ? String(cur.seconds) : "";
     if (cur && !opts.some((o) => o.value === at)) opts.push({ value: at, label: `${cur.seconds} s`, hint: `${hint}, ${cur.seconds} seconds` });
-    card.append(picker(`Take ${title.toLowerCase()}`, opts, at, (v) => {
+    card.append(el("p", { className: "small mute", textContent: title }), picker(`Take ${title.toLowerCase()}`, opts, at, (v) => {
       if (!v) { if (cur) edit([{ op: "remove", path }], `${title.toLowerCase()} off`); return; }
       edit([{ op: cur ? "replace" : "add", path, value: { ...(cur || {}), seconds: Number(v) } }], `${title.toLowerCase()} ${v} s, made`);
     }, { kind: "chips" }));

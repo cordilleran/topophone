@@ -1,0 +1,1373 @@
+{
+ "bars": {
+  "baselines": null,
+  "coverage": "iy.t_season",
+  "summary": null,
+  "values": "iy.t_season"
+ },
+ "clock": {
+  "lead_in_seconds": 1,
+  "measure_steps": 3,
+  "play": null,
+  "step_seconds": 0.25
+ },
+ "derive": [],
+ "ending": {
+  "seconds": 8
+ },
+ "exhibit": {},
+ "harmony": {
+  "loop": {
+   "edges": [
+    0.5,
+    1.5,
+    2.5,
+    3.5
+   ],
+   "field": "chord",
+   "loops": [
+    {
+     "degrees": [
+      0,
+      5,
+      3,
+      4
+     ],
+     "id": "at0"
+    },
+    {
+     "degrees": [
+      0,
+      3,
+      4,
+      0
+     ],
+     "id": "at1"
+    },
+    {
+     "degrees": [
+      5,
+      3,
+      0,
+      4
+     ],
+     "id": "at2"
+    },
+    {
+     "degrees": [
+      0,
+      6,
+      5,
+      3
+     ],
+     "id": "at3"
+    },
+    {
+     "degrees": [
+      0,
+      3,
+      0,
+      5
+     ],
+     "id": "at4"
+    }
+   ],
+   "measures": 4
+  },
+  "root_midi": 50,
+  "scale": [
+   0,
+   2,
+   4,
+   5,
+   7,
+   9,
+   11
+  ]
+ },
+ "id": "saltspring_island_year",
+ "kind": "take/1",
+ "layers": [
+  {
+   "color": 0,
+   "id": "chord",
+   "loaded": true,
+   "name": "iy.chord",
+   "of": "iy.chord",
+   "steps": []
+  },
+  {
+   "color": 1,
+   "id": "t_season",
+   "loaded": true,
+   "name": "iy.t_season",
+   "of": "iy.t_season",
+   "steps": []
+  },
+  {
+   "color": 2,
+   "id": "beat",
+   "loaded": true,
+   "name": "iy.beat",
+   "of": "iy.beat",
+   "steps": []
+  },
+  {
+   "color": 3,
+   "id": "downbeat",
+   "loaded": true,
+   "name": "iy.downbeat",
+   "of": "iy.downbeat",
+   "steps": []
+  },
+  {
+   "color": 4,
+   "id": "warm_sea",
+   "loaded": true,
+   "name": "iy.warm_sea",
+   "of": "iy.warm_sea",
+   "steps": []
+  },
+  {
+   "color": 5,
+   "id": "storm",
+   "loaded": true,
+   "name": "iy.storm",
+   "of": "iy.storm",
+   "steps": []
+  },
+  {
+   "color": 0,
+   "id": "rain",
+   "loaded": true,
+   "name": "iy.rain",
+   "of": "iy.rain",
+   "steps": []
+  },
+  {
+   "color": 1,
+   "id": "wet",
+   "loaded": true,
+   "name": "iy.wet",
+   "of": "iy.wet",
+   "steps": []
+  },
+  {
+   "color": 2,
+   "id": "saltspring_climate_snow",
+   "loaded": true,
+   "name": "saltspring_climate.snow",
+   "of": "saltspring_climate.snow",
+   "steps": [
+    {
+     "op": "rank",
+     "over": "all"
+    }
+   ]
+  },
+  {
+   "color": 3,
+   "id": "saltspring_tides_year_tide_wash",
+   "loaded": true,
+   "name": "saltspring_tides_year.tide_wash",
+   "of": "saltspring_tides_year.tide_wash",
+   "steps": [
+    {
+     "log": false,
+     "op": "fit",
+     "over": "all"
+    }
+   ]
+  },
+  {
+   "color": 4,
+   "id": "pacific_indices_co2_ppm",
+   "loaded": true,
+   "name": "pacific_indices.co2_ppm",
+   "of": "pacific_indices.co2_ppm",
+   "steps": [
+    {
+     "log": false,
+     "op": "fit",
+     "over": "all"
+    }
+   ]
+  },
+  {
+   "color": 5,
+   "id": "pacific_indices_sst_global_anom",
+   "loaded": true,
+   "name": "pacific_indices.sst_global_anom",
+   "of": "pacific_indices.sst_global_anom",
+   "steps": [
+    {
+     "log": false,
+     "op": "fit",
+     "over": "all"
+    }
+   ]
+  },
+  {
+   "color": 0,
+   "id": "pacific_indices_sst_global_anom_copy",
+   "loaded": true,
+   "name": "pacific_indices.sst_global_anom (copy)",
+   "of": "pacific_indices.sst_global_anom",
+   "steps": [
+    {
+     "log": false,
+     "op": "fit",
+     "over": "all"
+    }
+   ]
+  }
+ ],
+ "loop_on": true,
+ "loop_span": [
+  "1973-01",
+  "2026-11"
+ ],
+ "made_with": "Topophone 0.4.5",
+ "mix": {
+  "space": {
+   "bind": {
+    "domain": [
+     0,
+     0.9223529411764706
+    ],
+    "field": "saltspring_tides_year_tide_wash",
+    "flip": false,
+    "range": [
+     0.2,
+     1
+    ],
+    "round": false
+   }
+  }
+ },
+ "opening": {
+  "seconds": 8
+ },
+ "schema": "sg-take/4",
+ "shapers": [
+  {
+   "bucket": {
+    "by": "month"
+   },
+   "derive": [],
+   "fields": [
+    {
+     "id": "chord",
+     "stat": "mean",
+     "variable": "chord"
+    },
+    {
+     "id": "t_season",
+     "stat": "mean",
+     "variable": "t_season"
+    },
+    {
+     "id": "beat",
+     "stat": "mean",
+     "variable": "beat"
+    },
+    {
+     "id": "downbeat",
+     "stat": "mean",
+     "variable": "downbeat"
+    },
+    {
+     "id": "warm_sea",
+     "stat": "mean",
+     "variable": "warm_sea"
+    },
+    {
+     "id": "storm",
+     "stat": "mean",
+     "variable": "storm"
+    },
+    {
+     "id": "rain",
+     "stat": "mean",
+     "variable": "rain"
+    },
+    {
+     "id": "wet",
+     "stat": "mean",
+     "variable": "wet"
+    }
+   ],
+   "from": "1973-01-01",
+   "id": "iy",
+   "kind": "time_series",
+   "sites": [
+    "SSI"
+   ],
+   "source": "saltspring_island_year",
+   "time_variable": "time",
+   "to": "2026-11-01"
+  },
+  {
+   "bucket": {
+    "by": "month"
+   },
+   "derive": [],
+   "fields": [
+    {
+     "id": "snow",
+     "min_count": 1,
+     "stat": "sum",
+     "variable": "snow"
+    }
+   ],
+   "from": "1973-01-01",
+   "id": "saltspring_climate",
+   "kind": "time_series",
+   "origin": {
+    "by": "studio catalogue",
+    "pack": null,
+    "take": null
+   },
+   "sites": [
+    "1016995",
+    "1013051",
+    "1016992",
+    "1016990",
+    "1017101",
+    "1018621"
+   ],
+   "source": "saltspring_climate",
+   "time_variable": "time",
+   "to": "2026-11-01"
+  },
+  {
+   "bucket": {
+    "by": "month"
+   },
+   "derive": [],
+   "fields": [
+    {
+     "id": "tide_wash",
+     "stat": "mean",
+     "variable": "tide_wash"
+    }
+   ],
+   "from": "1973-01-01",
+   "id": "saltspring_tides_year",
+   "kind": "time_series",
+   "origin": {
+    "by": "studio catalogue",
+    "pack": null,
+    "take": null
+   },
+   "sites": [
+    "SSI"
+   ],
+   "source": "saltspring_tides_year",
+   "time_variable": "time",
+   "to": "2026-11-01"
+  },
+  {
+   "bucket": {
+    "by": "month"
+   },
+   "derive": [],
+   "fields": [
+    {
+     "id": "co2_ppm",
+     "stat": "mean",
+     "variable": "co2_ppm"
+    },
+    {
+     "id": "sst_global_anom",
+     "stat": "mean",
+     "variable": "sst_global_anom"
+    }
+   ],
+   "from": "1973-01-01",
+   "id": "pacific_indices",
+   "kind": "time_series",
+   "origin": {
+    "by": "studio catalogue",
+    "pack": null,
+    "take": null
+   },
+   "sites": [
+    "PACIFIC"
+   ],
+   "source": "pacific_indices",
+   "time_variable": "time",
+   "to": "2026-11-01"
+  }
+ ],
+ "title": "Salt Spring: The Island Year (folk, 12/8 feel)",
+ "tracks": [
+  {
+   "cap": null,
+   "emitter": {
+    "bright": null,
+    "count": {
+     "fixed": 1
+    },
+    "degree": {
+     "fixed": 0
+    },
+    "gate": "rain",
+    "register": {
+     "order": "listed",
+     "spacing_degrees": 2
+    },
+    "ring_slots": 1.5,
+    "stagger": 0.25,
+    "sub_steps": 1,
+    "type": "series",
+    "variants": [],
+    "velocity": {
+     "bind": {
+      "domain": [
+       0,
+       260
+      ],
+      "field": "rain",
+      "flip": false,
+      "range": [
+       0.25,
+       0.75
+      ],
+      "round": false
+     }
+    },
+    "walk_down_when": null
+   },
+   "id": "guitar",
+   "kind": "acoustic",
+   "layer": "rain",
+   "name": "Months: rain (acoustic guitar, root)",
+   "octave": -1,
+   "strip": {
+    "level": 0.8,
+    "mute": false,
+    "pan": {
+     "fixed": -0.15
+    },
+    "solo": false
+   },
+   "when": null
+  },
+  {
+   "cap": null,
+   "emitter": {
+    "bright": null,
+    "count": {
+     "fixed": 1
+    },
+    "degree": {
+     "fixed": 2
+    },
+    "gate": "wet",
+    "register": {
+     "order": "listed",
+     "spacing_degrees": 2
+    },
+    "ring_slots": 1.5,
+    "stagger": 0.25,
+    "sub_steps": 1,
+    "type": "series",
+    "variants": [],
+    "velocity": {
+     "bind": {
+      "domain": [
+       25,
+       260
+      ],
+      "field": "wet",
+      "flip": false,
+      "range": [
+       0.2,
+       0.65
+      ],
+      "round": false
+     }
+    },
+    "walk_down_when": null
+   },
+   "id": "guitar3",
+   "kind": "acoustic",
+   "layer": "wet",
+   "name": "Wet months (acoustic guitar, third)",
+   "strip": {
+    "level": 0.6,
+    "mute": false,
+    "pan": {
+     "fixed": 0.1
+    },
+    "solo": false
+   },
+   "when": null
+  },
+  {
+   "cap": null,
+   "emitter": {
+    "bright": null,
+    "count": {
+     "fixed": 1
+    },
+    "degree": {
+     "fixed": 4
+    },
+    "gate": "wet",
+    "register": {
+     "order": "listed",
+     "spacing_degrees": 2
+    },
+    "ring_slots": 1.5,
+    "stagger": 0.25,
+    "sub_steps": 1,
+    "type": "series",
+    "variants": [],
+    "velocity": {
+     "bind": {
+      "domain": [
+       25,
+       260
+      ],
+      "field": "wet",
+      "flip": false,
+      "range": [
+       0.2,
+       0.6
+      ],
+      "round": false
+     }
+    },
+    "walk_down_when": null
+   },
+   "id": "guitar5",
+   "kind": "acoustic",
+   "layer": "wet",
+   "name": "Wet months (acoustic guitar, fifth)",
+   "strip": {
+    "level": 0.55,
+    "mute": false,
+    "pan": {
+     "fixed": 0.18
+    },
+    "solo": false
+   },
+   "when": null
+  },
+  {
+   "cap": null,
+   "emitter": {
+    "bright": null,
+    "count": {
+     "fixed": 1
+    },
+    "degree": {
+     "bind": {
+      "domain": [
+       1,
+       18.5
+      ],
+      "field": "t_season",
+      "flip": false,
+      "range": [
+       4,
+       11
+      ],
+      "round": true
+     }
+    },
+    "gate": "t_season",
+    "register": {
+     "order": "listed",
+     "spacing_degrees": 2
+    },
+    "ring_slots": 1.5,
+    "stagger": 0.25,
+    "sub_steps": 1,
+    "tie": true,
+    "type": "series",
+    "variants": [],
+    "velocity": {
+     "fixed": 0.5
+    },
+    "walk_down_when": null
+   },
+   "id": "fiddle",
+   "kind": "violins",
+   "layer": "t_season",
+   "name": "Seasons: air temperature (violins)",
+   "strip": {
+    "level": 0.55,
+    "mute": false,
+    "pan": {
+     "fixed": 0.22
+    },
+    "solo": false
+   },
+   "when": null
+  },
+  {
+   "cap": null,
+   "emitter": {
+    "bright": null,
+    "count": {
+     "fixed": 1
+    },
+    "degree": {
+     "fixed": 0
+    },
+    "gate": "beat",
+    "register": {
+     "order": "listed",
+     "spacing_degrees": 2
+    },
+    "ring_slots": 1.5,
+    "stagger": 0.25,
+    "sub_steps": 1,
+    "type": "series",
+    "variants": [],
+    "velocity": {
+     "fixed": 0.55
+    },
+    "walk_down_when": null
+   },
+   "id": "bass",
+   "kind": "bass",
+   "layer": "beat",
+   "name": "Season roots (double bass, plucked)",
+   "octave": -1,
+   "strip": {
+    "level": 0.7,
+    "mute": false,
+    "pan": {
+     "fixed": -0.05
+    },
+    "solo": false
+   },
+   "when": null
+  },
+  {
+   "cap": null,
+   "emitter": {
+    "bright": null,
+    "count": {
+     "fixed": 1
+    },
+    "degree": {
+     "bind": {
+      "domain": [
+       1,
+       18.5
+      ],
+      "field": "t_season",
+      "flip": false,
+      "range": [
+       6,
+       13
+      ],
+      "round": true
+     }
+    },
+    "gate": "warm_sea",
+    "register": {
+     "order": "listed",
+     "spacing_degrees": 2
+    },
+    "ring_slots": 1.5,
+    "stagger": 0.25,
+    "sub_steps": 1,
+    "tie": true,
+    "type": "series",
+    "variants": [],
+    "velocity": {
+     "bind": {
+      "domain": [
+       0.5,
+       2
+      ],
+      "field": "warm_sea",
+      "flip": false,
+      "range": [
+       0.35,
+       0.8
+      ],
+      "round": false
+     }
+    },
+    "walk_down_when": null
+   },
+   "id": "flute",
+   "kind": "flute",
+   "layer": "warm_sea",
+   "name": "Warm sea at Race Rocks (flute)",
+   "strip": {
+    "level": 0.42,
+    "mute": false,
+    "pan": {
+     "fixed": -0.35
+    },
+    "solo": false
+   },
+   "when": null
+  },
+  {
+   "cap": null,
+   "emitter": {
+    "bright": null,
+    "count": {
+     "fixed": 1
+    },
+    "degree": {
+     "fixed": 0
+    },
+    "gate": "downbeat",
+    "register": {
+     "order": "listed",
+     "spacing_degrees": 2
+    },
+    "ring_slots": 1.5,
+    "stagger": 0.25,
+    "sub_steps": 1,
+    "type": "series",
+    "variants": [],
+    "velocity": {
+     "fixed": 0.45
+    },
+    "walk_down_when": null
+   },
+   "id": "year",
+   "kind": "framedrum",
+   "layer": "downbeat",
+   "name": "New year (frame drum)",
+   "strip": {
+    "level": 1,
+    "mute": false,
+    "pan": {
+     "fixed": 0
+    },
+    "solo": false
+   },
+   "when": null
+  },
+  {
+   "cap": null,
+   "emitter": {
+    "bright": null,
+    "count": {
+     "fixed": 1
+    },
+    "degree": {
+     "fixed": 2
+    },
+    "gate": "storm",
+    "register": {
+     "order": "listed",
+     "spacing_degrees": 2
+    },
+    "ring_slots": 1.5,
+    "stagger": 0.25,
+    "sub_steps": 1,
+    "type": "series",
+    "variants": [],
+    "velocity": {
+     "bind": {
+      "domain": [
+       85,
+       105
+      ],
+      "field": "storm",
+      "flip": false,
+      "range": [
+       0.55,
+       1
+      ],
+      "round": false
+     }
+    },
+    "walk_down_when": null
+   },
+   "id": "storm",
+   "kind": "framedrum",
+   "layer": "storm",
+   "name": "Storm months (frame drum)",
+   "strip": {
+    "level": 0.95,
+    "mute": false,
+    "pan": {
+     "fixed": 0.05
+    },
+    "solo": false
+   },
+   "when": null
+  },
+  {
+   "cap": null,
+   "emitter": {
+    "bright": null,
+    "follow": true,
+    "level": {
+     "fixed": 0.04
+    },
+    "midi": 38,
+    "sway": {
+     "depth": 0.35,
+     "steps": 24
+    },
+    "type": "hold",
+    "variants": []
+   },
+   "id": "bed",
+   "kind": "drone",
+   "name": "Drone, the chord's root",
+   "origin": {
+    "by": "studio drone bed",
+    "pack": null,
+    "take": null
+   },
+   "strip": {
+    "level": 0.9,
+    "mute": false,
+    "pan": null,
+    "solo": false
+   },
+   "when": null
+  },
+  {
+   "cap": null,
+   "emitter": {
+    "bright": null,
+    "count": {
+     "fixed": 1
+    },
+    "degree": {
+     "bind": {
+      "domain": [
+       0,
+       1
+      ],
+      "field": "saltspring_climate_snow",
+      "flip": false,
+      "range": [
+       0,
+       10
+      ],
+      "round": true
+     }
+    },
+    "gate": "saltspring_climate_snow",
+    "register": {
+     "order": "listed",
+     "spacing_degrees": 2
+    },
+    "ring_slots": 1.5,
+    "stagger": 0.25,
+    "sub_steps": 1,
+    "type": "series",
+    "variants": [],
+    "velocity": {
+     "bind": {
+      "curve": 1.5,
+      "domain": [
+       0,
+       1
+      ],
+      "field": "saltspring_climate_snow",
+      "flip": false,
+      "range": [
+       0.05,
+       0.75
+      ],
+      "round": false
+     }
+    },
+    "walk_down_when": null
+   },
+   "id": "saltspring_climate_snow_t",
+   "jitter": {
+    "seconds": {
+     "bind": {
+      "domain": [
+       0,
+       1
+      ],
+      "field": "saltspring_climate_snow",
+      "flip": false,
+      "range": [
+       0.005,
+       0.05
+      ],
+      "round": false
+     }
+    }
+   },
+   "kind": "marimba",
+   "layer": "saltspring_climate_snow",
+   "name": "saltspring_climate.snow",
+   "sampler": {
+    "by": {
+     "every": 3,
+     "kind": "every"
+    }
+   },
+   "strip": {
+    "fade": {
+     "bind": {
+      "domain": [
+       2.3,
+       17.27
+      ],
+      "field": "iy.t_season",
+      "flip": true,
+      "range": [
+       0.15,
+       1.6
+      ],
+      "round": false
+     },
+     "gate": {
+      "close": 0.21,
+      "open": 0.85,
+      "ramp_seconds": 2
+     }
+    },
+    "level": 0.55,
+    "mute": false,
+    "pan": {
+     "spread": {
+      "order": "lon",
+      "width": 0.7
+     }
+    },
+    "solo": false
+   },
+   "when": null
+  },
+  {
+   "cap": null,
+   "emitter": {
+    "bright": {
+     "bind": {
+      "domain": [
+       0,
+       1
+      ],
+      "field": "saltspring_tides_year_tide_wash",
+      "flip": false,
+      "range": [
+       0.2,
+       0.9
+      ],
+      "round": false
+     }
+    },
+    "count": {
+     "fixed": 1
+    },
+    "degree": {
+     "bind": {
+      "domain": [
+       0,
+       1
+      ],
+      "field": "saltspring_tides_year_tide_wash",
+      "flip": false,
+      "range": [
+       0,
+       10
+      ],
+      "round": true
+     }
+    },
+    "gate": "saltspring_tides_year_tide_wash",
+    "register": {
+     "order": "listed",
+     "spacing_degrees": 2
+    },
+    "ring_slots": 1.5,
+    "stagger": 0.25,
+    "sub_steps": 1,
+    "type": "series",
+    "variants": [],
+    "velocity": {
+     "bind": {
+      "domain": [
+       0,
+       1
+      ],
+      "field": "saltspring_tides_year_tide_wash",
+      "flip": false,
+      "range": [
+       0.25,
+       0.9
+      ],
+      "round": false
+     }
+    },
+    "walk_down_when": null
+   },
+   "id": "saltspring_tides_year_tide_wash_t",
+   "jitter": {
+    "seconds": {
+     "bind": {
+      "domain": [
+       0,
+       1
+      ],
+      "field": "saltspring_tides_year_tide_wash",
+      "flip": false,
+      "range": [
+       0.005,
+       0.05
+      ],
+      "round": false
+     }
+    }
+   },
+   "kind": "conga",
+   "layer": "saltspring_tides_year_tide_wash",
+   "name": "saltspring_tides_year.tide_wash",
+   "sampler": {
+    "by": {
+     "kind": "event",
+     "on": "peak"
+    }
+   },
+   "strip": {
+    "bright": {
+     "bind": {
+      "domain": [
+       0,
+       0.9223529411764706
+      ],
+      "field": "saltspring_tides_year_tide_wash",
+      "flip": false,
+      "range": [
+       0.2,
+       1
+      ],
+      "round": false
+     }
+    },
+    "level": 1,
+    "mute": false,
+    "pan": null,
+    "solo": false
+   },
+   "when": null
+  },
+  {
+   "cap": null,
+   "emitter": {
+    "cell": {
+     "per_step": 2
+    },
+    "rows": [
+     {
+      "drum": "shaker",
+      "id": "kick",
+      "level_db": -6,
+      "steps": "xx..x...x...x..."
+     },
+     {
+      "drum": "snare",
+      "id": "snare",
+      "steps": "................"
+     },
+     {
+      "drum": "hat",
+      "id": "hat",
+      "steps": "................"
+     }
+    ],
+    "type": "drums"
+   },
+   "id": "drums1",
+   "kind": "kit",
+   "name": "Drums",
+   "strip": {
+    "level": 1,
+    "mute": false,
+    "pan": null,
+    "solo": false
+   },
+   "when": null
+  },
+  {
+   "cap": null,
+   "emitter": {
+    "bright": null,
+    "count": {
+     "fixed": 1
+    },
+    "degree": {
+     "bind": {
+      "domain": [
+       0,
+       1
+      ],
+      "field": "pacific_indices_co2_ppm",
+      "flip": false,
+      "range": [
+       0,
+       10
+      ],
+      "round": true
+     }
+    },
+    "gate": "pacific_indices_co2_ppm",
+    "glide": true,
+    "register": {
+     "order": "listed",
+     "spacing_degrees": 2
+    },
+    "ring_slots": 1.5,
+    "stagger": 0.25,
+    "sub_steps": 1,
+    "tie": true,
+    "type": "series",
+    "variants": [],
+    "velocity": {
+     "bind": {
+      "domain": [
+       0,
+       1
+      ],
+      "field": "pacific_indices_co2_ppm",
+      "flip": false,
+      "range": [
+       0.25,
+       0.75
+      ],
+      "round": false
+     }
+    },
+    "walk_down_when": null
+   },
+   "id": "pacific_indices_co2_ppm_t",
+   "kind": "flow",
+   "layer": "pacific_indices_co2_ppm",
+   "name": "pacific_indices.co2_ppm",
+   "strip": {
+    "level": 1,
+    "mute": false,
+    "pan": null,
+    "solo": false
+   },
+   "when": null
+  },
+  {
+   "cap": null,
+   "emitter": {
+    "bright": null,
+    "count": {
+     "fixed": 2
+    },
+    "degree": {
+     "bind": {
+      "domain": [
+       0,
+       1
+      ],
+      "field": "pacific_indices_sst_global_anom",
+      "flip": false,
+      "levels": 9,
+      "range": [
+       0,
+       10
+      ],
+      "round": true
+     }
+    },
+    "gate": "pacific_indices_sst_global_anom",
+    "register": {
+     "order": "listed",
+     "spacing_degrees": 2
+    },
+    "ring_slots": 1,
+    "stagger": 0.25,
+    "sub_steps": 2,
+    "type": "series",
+    "variants": [],
+    "velocity": {
+     "bind": {
+      "domain": [
+       0,
+       1
+      ],
+      "field": "pacific_indices_sst_global_anom",
+      "flip": false,
+      "range": [
+       0.25,
+       0.75
+      ],
+      "round": false
+     }
+    },
+    "walk_down_when": null
+   },
+   "id": "pacific_indices_sst_global_anom_t",
+   "jitter": {
+    "seconds": {
+     "bind": {
+      "domain": [
+       0,
+       1
+      ],
+      "field": "pacific_indices_sst_global_anom",
+      "flip": false,
+      "range": [
+       0.005,
+       0.05
+      ],
+      "round": false
+     }
+    }
+   },
+   "kind": "vibraphone",
+   "layer": "pacific_indices_sst_global_anom",
+   "name": "pacific_indices.sst_global_anom",
+   "strip": {
+    "level": 1,
+    "mute": false,
+    "pan": null,
+    "solo": false
+   },
+   "when": null
+  },
+  {
+   "cap": null,
+   "emitter": {
+    "bright": null,
+    "count": {
+     "fixed": 2
+    },
+    "degree": {
+     "bind": {
+      "domain": [
+       0,
+       1
+      ],
+      "field": "pacific_indices_sst_global_anom_copy",
+      "flip": false,
+      "levels": 9,
+      "range": [
+       0,
+       10
+      ],
+      "round": true
+     }
+    },
+    "gate": "pacific_indices_sst_global_anom_copy",
+    "register": {
+     "order": "listed",
+     "spacing_degrees": 2
+    },
+    "ring_slots": 1,
+    "stagger": 0.25,
+    "sub_steps": 2,
+    "type": "series",
+    "variants": [],
+    "velocity": {
+     "bind": {
+      "domain": [
+       0,
+       1
+      ],
+      "field": "pacific_indices_sst_global_anom_copy",
+      "flip": false,
+      "range": [
+       0.25,
+       0.75
+      ],
+      "round": false
+     }
+    },
+    "walk_down_when": null
+   },
+   "id": "pacific_indices_sst_global_anom_t_copy",
+   "jitter": {
+    "seconds": {
+     "bind": {
+      "domain": [
+       0,
+       1
+      ],
+      "field": "pacific_indices_sst_global_anom_copy",
+      "flip": false,
+      "range": [
+       0.005,
+       0.05
+      ],
+      "round": false
+     }
+    }
+   },
+   "kind": "logdrum",
+   "layer": "pacific_indices_sst_global_anom_copy",
+   "name": "pacific_indices.sst_global_anom (copy)",
+   "sampler": {
+    "by": {
+     "chance": {
+      "bind": {
+       "domain": [
+        0,
+        1
+       ],
+       "field": "pacific_indices_sst_global_anom_copy",
+       "flip": false,
+       "range": [
+        0,
+        0.65
+       ],
+       "round": false
+      }
+     },
+     "kind": "chance",
+     "seed": 1
+    }
+   },
+   "strip": {
+    "bright": {
+     "bind": {
+      "domain": [
+       0.16666666666666669,
+       0.8166666666666668
+      ],
+      "field": "pacific_indices_sst_global_anom_copy",
+      "flip": false,
+      "range": [
+       0.2,
+       1
+      ],
+      "round": false
+     }
+    },
+    "level": 1,
+    "mute": false,
+    "pan": null,
+    "solo": false
+   },
+   "when": null
+  }
+ ],
+ "sources": [
+  {
+   "hash": "m1:c6c1bd545a6846bc",
+   "id": "saltspring_tides_year"
+  },
+  {
+   "hash": "m1:e5daaa9792ecca46",
+   "id": "saltspring_island_year"
+  },
+  {
+   "hash": "m1:c067421eabe31281",
+   "id": "saltspring_climate"
+  },
+  {
+   "hash": "m1:63e2c54849ef6420",
+   "id": "pacific_indices"
+  }
+ ]
+}

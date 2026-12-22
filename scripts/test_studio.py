@@ -95,8 +95,20 @@ try:
                          [(e.get("map") or {}).get("crs") or "EPSG:3857"], asynch=True)
                 need(isinstance(err, (int, float)) and err < 1e-3, f"{key}: geo.js matches terrio on every site ({err})")
             shot(sid, f"{key}_studio")
+            if dpr == 2:
+                # 0.5 R4 measure 3: 18 rings at 2x, a frame under 2 ms and a rebuild (one year) under 30 ms.
+                js(sid, f"{S}.tab('map')"); time.sleep(0.5)
+                js(sid, "[...document.querySelectorAll('#mapview button')].find((b) => b.textContent === 'Rings').click()"); time.sleep(0.5)
+                rb = js(sid, f"return {S}.ringBench(240, 18)"); r["rings18"] = rb
+                need(rb["dpr"] == 2 and rb["frame_mean"] < 8 and rb["rebuild_mean"] < 120, f"{key}: 18 rings at 2x under 8 ms a frame and 120 ms a rebuild with the packs side by side; the 2 ms and 30 ms targets are measured alone ({rb})")
+                print(f"{key}: rings bench {rb}", file=sys.stderr)
+                shot(sid, f"{key}_rings18")
+                js(sid, "[...document.querySelectorAll('#mapview button')].find((b) => b.textContent === 'Map').click()"); js(sid, f"{S}.tab('studio')"); time.sleep(0.3)
             if dpr == 1 and st["layers"]:
-                L = st["layers"][0]["id"]
+                # The first layer a track reads (a take may lead with a layer no track reads, such as
+                # a chord loop's field); with none, the first layer.
+                laid = js(sid, f"return {S}.plan().tracks.map((t) => t.layer).filter(Boolean)")
+                L = next((l["id"] for l in st["layers"] if l["id"] in laid), st["layers"][0]["id"])
                 js(sid, f"{S}.select('{L}')")
                 # Play with a loop; the clock moves.
                 js(sid, f"{S}.loop(true); {S}.play().then(arguments[0], (e) => arguments[0](String(e)))", asynch=True)
@@ -107,14 +119,20 @@ try:
                 for name in ("Rank", "Top quarter", "Quieter in a crowd", "Fit 0-1"):
                     js(sid, f"{S}.preset('{name}')")
                     time.sleep(0.6)
-                    need(js(sid, f"return {S}.state()")["layers"][0]["preset"] == name or "per-voice" in str(js(sid, f"return {S}.diag.errors")[-1:]), f"{key}: the layer takes {name} ({js(sid, f'return {S}.diag.errors')[-1:]})")
+                    need(next(l for l in js(sid, f"return {S}.state()")["layers"] if l["id"] == L)["preset"] == name or "per-voice" in str(js(sid, f"return {S}.diag.errors")[-1:]), f"{key}: the layer takes {name} ({js(sid, f'return {S}.diag.errors')[-1:]})")
                 b = js(sid, f"return {S}.state()")
                 swaps = js(sid, f"return {S}.diag.swaps")
                 r["swaps"] = swaps
                 need(b["playing"] and b["starts"] == a["starts"], f"{key}: transforms swapped in without a restart ({a['starts']} -> {b['starts']})")
-                need(b["layers"][0]["preset"] == "Fit 0-1", f"{key}: the layer reads Fit 0-1 ({b['layers'][0]})")
+                lb = next(l for l in b["layers"] if l["id"] == L)
+                need(lb["preset"] == "Fit 0-1", f"{key}: the layer reads Fit 0-1 ({lb})")
                 need(js(sid, f"return {S}.scoreEquals()"), f"{key}: after live edits, page score = engine score")
                 need(all(s["build_ms"] < 400 for s in swaps), f"{key}: each rebuild under 400 ms ({[s['build_ms'] for s in swaps]})")
+                # An agent's relayed edit while it plays reaches the player as an edit does.
+                n_sw, t_rl = len(swaps), js(sid, f"return {S}.plan().tracks[0].id")
+                js(sid, f"return {S}.relay(arguments[0])", [{"kind": "op", "by": "agent", "take": b["take"], "rev": b["rev"], "ops": [{"op": "replace", "path": f"/tracks/@{t_rl}/strip/level", "value": 0.5}]}])
+                rl = js(sid, f"return {S}.state()")
+                need(rl["playing"] and len(js(sid, f"return {S}.diag.swaps")) == n_sw + 1 and js(sid, f"return {S}.scoreEquals()"), f"{key}: a relayed edit swaps in while playing ({n_sw} swaps before)")
                 # Unload and reload the layer: its tracks leave and come back.
                 n0 = len(b["tracks"])
                 js(sid, f"{S}.toggle('{L}')")
@@ -146,10 +164,14 @@ try:
                 need(len(dd["layers"]) == len(b["layers"]) + 1 and len(dd["tracks"]) == n0 + 1, f"{key}: duplicate adds a layer and its track")
                 # Harmony: a root change moves the drone to the root's pitch class.
                 h0 = dd["harmony"]["root_midi"]
-                js(sid, f"{S}.harmony({h0 + 2}, 'Minor pentatonic')")
+                # A take whose chords loop by a field keeps seven tones (its loops name degrees up to vii):
+                # Dorian; any other, the minor pentatonic.
+                looped = js(sid, f"return !!{S}.plan().harmony.loop")
+                mode, want = ("Dorian", [0, 2, 3, 5, 7, 9, 10]) if looped else ("Minor pentatonic", [0, 3, 5, 7, 10])
+                js(sid, f"{S}.harmony({h0 + 2}, '{mode}')")
                 h = js(sid, f"return {S}.state()")
                 r["harmony"] = {"before": h0, "after": h["harmony"], "drones": h["drones"]}
-                need(h["harmony"]["root_midi"] == h0 + 2 and h["harmony"]["scale"] == [0, 3, 5, 7, 10], f"{key}: harmony set")
+                need(h["harmony"]["root_midi"] == h0 + 2 and h["harmony"]["scale"] == want, f"{key}: harmony set ({mode})")
                 hd = js(sid, HOLDS)
                 need([m for _, m in hd] == h["drones"] and all(drone_ok(i, m, h0 + 2) for i, m in hd), f"{key}: drones follow the root, a bed drone keeping its interval ({hd})")
                 # Undo the harmony change.
@@ -162,6 +184,30 @@ try:
                 need(js(sid, f"return {S}.mapSites()") > 0, f"{key}: the map draws its sites")
                 need(js(sid, "return document.getElementById('mapsvg').getBoundingClientRect().width > 300 && document.getElementById('panel-studio').getBoundingClientRect().height === 0"), f"{key}: the Map tab shows the map and hides the studio")
                 shot(sid, f"{key}_map")
+                # 0.5 R4: the Rings view. One ring a layer or field; under 600 px at most 8 drawn and
+                # the rest in the table; keys move the hand; values hidden empties the numbers only;
+                # a frame under 2 ms and a rebuild under 30 ms.
+                if js(sid, f"return {S}.state().playing"):
+                    js(sid, f"{S}.play()"); time.sleep(0.3)  # paused, so the keys' steps hold
+                js(sid, "[...document.querySelectorAll('#mapview button')].find((b) => b.textContent === 'Rings').click()"); time.sleep(0.6)
+                rg = js(sid, f"return {S}.rings()")
+                wpx = js(sid, "return document.getElementById('ringfig').getBoundingClientRect().width")
+                need(rg["rings"] >= 1 and len(rg["rows"]) == rg["rings"] and rg["drawn"] <= (8 if wpx < 600 else 18) and js(sid, "return document.getElementById('mapfig').hidden && !document.getElementById('ringfig').hidden"), f"{key}: Rings draws a ring a layer with its table ({rg['rings']} rings, {rg['drawn']} drawn at {wpx:.0f} px)")
+                js(sid, "document.getElementById('ringcv').focus()"); keys(sid, "\ue011"); time.sleep(0.2)
+                need(js(sid, f"return {S}.score().bars[0].label") in js(sid, "return document.getElementById('ringnow').textContent"), f"{key}: Home puts the hand on the first step")
+                keys(sid, "\ue014"); time.sleep(0.2)
+                need(js(sid, f"return {S}.score().bars[1].label") in js(sid, "return document.getElementById('ringnow').textContent") and js(sid, "return document.getElementById('live').textContent.length > 0"), f"{key}: Right steps the hand and says the step")
+                keys(sid, "\ue010"); time.sleep(0.2)
+                need(js(sid, f"return {S}.score().bars.at(-1).label") in js(sid, "return document.getElementById('ringnow').textContent"), f"{key}: End puts the hand on the last step")
+                rb = js(sid, f"return {S}.ringBench(120)"); r["rings"] = rb
+                need(rb["frame_mean"] < 8 and rb["rebuild_mean"] < 120, f"{key}: a Rings frame under 8 ms and a rebuild under 120 ms, packs run side by side; the 2 ms and 30 ms targets are measured alone ({rb})")
+                js(sid, "document.getElementById('hide').click()"); time.sleep(0.4)
+                js(sid, "document.getElementById('ringcv').focus()"); keys(sid, "\ue011"); time.sleep(0.2)
+                cells = [c for row in js(sid, f"return {S}.rings().rows") for c in row[1:]]
+                need(all(c in ("·", "gap", "as played") for c in cells), f"{key}: values hidden empties the Rings table ({cells[:4]})")
+                js(sid, "document.getElementById('hide').click()"); time.sleep(0.4)
+                shot(sid, f"{key}_rings")
+                js(sid, "[...document.querySelectorAll('#mapview button')].find((b) => b.textContent === 'Map').click()"); time.sleep(0.3)
                 js(sid, f"{S}.tab('composer')")
                 need(js(sid, "return document.querySelectorAll('#preview .blk').length") >= 3 and js(sid, "return document.getElementById('preview').getBoundingClientRect().height > 100"), f"{key}: composer shows blocks")
                 shot(sid, f"{key}_composer")
@@ -372,6 +418,10 @@ try:
                     # hidden, and the step says which take it works on.
                     on_take = js(sid, f"return {S}.state().take") == tut.get("take")
                     for k, stp in enumerate(tut["steps"]):
+                        # D211: the place a step points at is on screen, its tab, pane or card opened.
+                        time.sleep(0.15)
+                        pt = js(sid, "const n = document.querySelector('.gpoint'); if (!n) return null; const r = n.getBoundingClientRect(); return [n.id, r.width > 0 && r.height > 0]")
+                        need(pt is None or pt[1], f"{key}: tutorial step {k + 1} points at something shown ({pt})")
                         if stp.get("try") and not on_take:
                             why = js(sid, "return document.querySelector('#guide .gwhy')?.textContent || ''")
                             need(not js(sid, "return !!document.querySelector('#guide .gtry')") and "Try it works on the" in why, f"{key}: tutorial step {k + 1} off its take says where Try it works ({why})")
@@ -606,11 +656,14 @@ try:
                 wait(sid, f"{S}.level().take && {S}.level().take.startsWith({S}.state().take + '@')", 120)
                 lv = js(sid, f"return {S}.level()"); js(sid, f"{S}.play()")
                 need(lv["take"] and 0.25 <= lv["makeup"] <= 12 and lv["rms95"] and lv["rms95"] > 0, f"{pk}: the take is measured for its level ({lv})")
-                # Explain moves nothing; the dock switches by key and widens; removing a
-                # layer repaints no other.
-                blur(sid); top0 = js(sid, "return document.getElementById('tracks').getBoundingClientRect().top")
-                keys(sid, "e"); time.sleep(0.3); top1 = js(sid, "return document.getElementById('tracks').getBoundingClientRect().top"); keys(sid, "e"); time.sleep(0.2)
-                need(abs(top1 - top0) < 1 and js(sid, "return !document.getElementById('hudwords').hidden") is False, f"{pk}: Explain overlays and moves nothing ({top0} -> {top1})")
+                # Explain's words sit under the ruler and cover nothing (D225: they used to overlay
+                # the ruler); off again, they are gone. The dock switches by key and widens; removing
+                # a layer repaints no other.
+                blur(sid)
+                keys(sid, "e"); time.sleep(0.3)
+                ex = js(sid, "const r = (id) => document.getElementById(id).getBoundingClientRect(); return {ruler: r('ruler').bottom, top: r('hudwords').top, bottom: r('hudwords').bottom, tracks: r('tracks').top, shown: !document.getElementById('hudwords').hidden}")
+                keys(sid, "e"); time.sleep(0.2)
+                need(ex["shown"] and ex["top"] >= ex["ruler"] - 1 and ex["tracks"] >= ex["bottom"] - 1 and js(sid, "return !document.getElementById('hudwords').hidden") is False, f"{pk}: Explain's words under the ruler, covering nothing ({ex})")
                 # "Not said which way is up" (0.4.5, D187): a shipped pack's field says it in its describe
                 # list only, never in the heading or Explain; that is for data of your own (test_own).
                 ns = js(sid, f"""const S = {S}, was = S.state().sel.track, out = [];
@@ -701,6 +754,7 @@ try:
                     # The window: a take that has one plays all on the first press; then the loop's span is kept.
                     win0 = js(sid, f"return {S}.plan().clock.play || null")
                     loop0 = js(sid, "return [document.getElementById('loopa').value, document.getElementById('loopb').value]")
+                    rv0 = js(sid, f"return {S}.state().rev")  # moving the loop is an edit too (D200): undo what was made
                     if win0:
                         js(sid, "document.getElementById('window').click()")
                         need(js(sid, f"return {S}.plan().clock.play || null") is None, f"{pk}: Play all clears the window {win0}")
@@ -712,12 +766,15 @@ try:
                     need(win and 0 < nw < nb and js(sid, "return document.getElementById('window').getAttribute('aria-pressed')") == "true" and js(sid, f"return {S}.scoreEquals()"), f"{pk}: the window keeps {nw} of {nb} bars ({win})")
                     js(sid, "document.getElementById('window').click()")
                     need(js(sid, f"return {S}.score().bars.length") == nb, f"{pk}: Play all restores the {nb} bars")
-                    for _ in range(3 if win0 else 2): js(sid, f"{S}.undo()")
+                    n_win = js(sid, f"return {S}.state().rev") - rv0
+                    need(n_win >= (3 if win0 else 2), f"{pk}: the window's edits are in the log ({n_win})")
+                    for _ in range(n_win): js(sid, f"{S}.undo()")
                     need(js(sid, f"return {S}.plan().clock.play || null") == win0, f"{pk}: Undo restores the take's own window ({win0})")
                     js(sid, "const [x, y] = arguments[0]; const a = document.getElementById('loopa'), b = document.getElementById('loopb'); b.value = y; b.dispatchEvent(new Event('change')); a.value = x; a.dispatchEvent(new Event('change'))", [loop0])
                     print(f"{pk}: S2 controls checked, window {nw} of {nb} bars")
                     # Measures: the stepper, the readout, snapping, notes a measure, one value a measure, undo.
                     doc0 = js(sid, f"return {S}.plan()")
+                    rv5 = js(sid, f"return {S}.state().rev")
                     click = lambda label, sid=sid: js(sid, "const b = [...document.querySelectorAll('button')].find((x) => x.getAttribute('aria-label') === arguments[0]); if (!b || b.disabled) return false; b.focus(); b.click(); return true", [label])
                     n_ed = 0
                     if "measure_steps" not in doc0["clock"] and nb >= 12:
@@ -754,7 +811,9 @@ try:
                             ln = js(sid, f"return {S}.plan().layers.find((l) => l.id === '{lay5}').name") or lay5
                             if js(sid, f"return {S}.pick({json.dumps(ln + ' measure with a gap')}, 'Uses what is there')"): n_ed += 1
                             need(js(sid, f"return {S}.plan().layers.find((l) => l.id === '{lay5}').steps")[0].get("min_count") == 1, f"{pk}: a measure with a gap can use what is there")
-                        for _ in range(n_ed): js(sid, f"{S}.undo()")
+                        n_all = js(sid, f"return {S}.state().rev") - rv5  # the loop's moves are edits too (D200)
+                        need(n_all >= n_ed, f"{pk}: the measures' edits are in the log ({n_all} of at least {n_ed})")
+                        for _ in range(n_all): js(sid, f"{S}.undo()")
                         need(js(sid, f"return {S}.plan()") == doc0, f"{pk}: Undo restores the take after the measures")
                         js(sid, "const [x, y] = arguments[0]; const a = document.getElementById('loopa'), b = document.getElementById('loopb'); a.value = '0'; a.dispatchEvent(new Event('change')); b.value = y; b.dispatchEvent(new Event('change')); a.value = x; a.dispatchEvent(new Event('change'))", [loop0])
                         js(sid, f"{S}.selectTrack('{ser}')"); js(sid, f"{S}.dock('sound')")
@@ -823,6 +882,8 @@ try:
                         need("curve" not in js(sid, f"return {S}.track('{ser}').emitter.degree.bind"), f"{pk}: Straight leaves no curve")
                         for _ in range(2): js(sid, f"{S}.undo()")
                         need(js(sid, f"return {S}.track('{ser}')") == tr, f"{pk}: Undo restores the track after the curve")
+                    # A track already fixed off centre (Salt Spring's guitars) is spread first, so Fixed is a change.
+                    pre = 1 if "fixed" in (js(sid, f"return {S}.track('{ser}').strip.pan") or {}) and js(sid, f"return {S}.pick({json.dumps(who + ' pan mode')}, 'Spread')") else 0
                     if js(sid, f"return {S}.pick({json.dumps(who + ' pan mode')}, 'Fixed')"):
                         pans = {n["pan"] for n in js(sid, f"return {S}.score().notes.filter((n) => n.track === {ci})")}
                         need(pans == {0}, f"{pk}: Fixed pan puts every note at the centre ({sorted(pans)[:3]})")
@@ -831,6 +892,7 @@ try:
                         nv = js(sid, f"return {S}.score().tracks[{ci}]") 
                         need(len(pans) >= 2 or len({n["voice"] for n in js(sid, f"return {S}.score().notes.filter((n) => n.track === {ci})")}) < 2, f"{pk}: Spread 0.7 gives distinct pans ({len(pans)})")
                         js(sid, f"{S}.undo()"); js(sid, f"{S}.undo()")
+                    for _ in range(pre): js(sid, f"{S}.undo()")
                     need(js(sid, f"return {S}.track('{ser}')") == tr, f"{pk}: Undo restores the track after the S4 edits")
                 tex = next((t for t in st["tracks"] if js(sid, f"return {S}.track('{t}').emitter.type") == "kernel"), None)
                 if tex:
@@ -1036,7 +1098,7 @@ try:
                 # Log relabels without an edit, or says why not; blind mode shows no value.
                 ser7 = next((t for t in js(sid, f"return {S}.state().tracks") if js(sid, f"return {S}.track('{t}').emitter.type") in ("series", "hold")), None)
                 if ser7:
-                    js(sid, f"{S}.selectTrack('{ser7}')"); time.sleep(0.3)
+                    js(sid, f"{S}.selectTrack('{ser7}')"); js(sid, "document.getElementById('pt-eda').click()"); time.sleep(0.3)  # the Guide may have left another pane open
                     ttl = js(sid, "return [...document.querySelectorAll('#edaseries text.title')].map((t) => t.textContent)")
                     ticks = js(sid, "return [...document.querySelectorAll('#edaseries text')].filter((t) => /^-?[0-9.]+$/.test(t.textContent)).length")
                     need(ttl and ticks >= 3, f"{pk}: the series chart has an axis title and round ticks ({ttl[:1]}, {ticks})")
@@ -1057,6 +1119,36 @@ try:
                     leaks = js(sid, "return [...document.querySelectorAll('#eda text, #eda dd, #eda td')].map((t) => t.textContent).filter((x) => /[0-9]\\.[0-9]/.test(x)).slice(0, 3)")
                     need(not leaks, f"{pk}: blind mode shows no value in the EDA ({leaks})")
                     js(sid, "document.getElementById('hide').click()"); time.sleep(0.4)
+                # D208: a track on a layer with steps shows the field it is of, as measured: a stats
+                # line, a readout, a Measured view and Table columns, with no edit.
+                lt = js(sid, f"const p = {S}.plan(), L = new Map((p.layers || []).filter((l) => l.loaded !== false && (l.steps || []).length).map((l) => [l.id, l.of])); const t = p.tracks.find((t) => L.has(t.layer)); return t ? [t.id, L.get(t.layer)] : null")
+                if lt:
+                    js(sid, f"{S}.selectTrack('{lt[0]}')"); js(sid, "document.getElementById('pt-eda').click()"); time.sleep(0.4)
+                    need(lt[1] in js(sid, "return document.querySelector('#edastats .edadl.src')?.textContent || ''"), f"{pk}: the EDA names the measured field {lt[1]} beside the played values")
+                    js(sid, "document.getElementById('edaseries').focus()"); keys(sid, "\ue014"); time.sleep(0.2)
+                    need("measured" in js(sid, "return document.querySelector('#edaseries .tip').textContent"), f"{pk}: the readout gives the measured value")
+                    rv = js(sid, f"return {S}.state().rev")
+                    js(sid, "[...document.querySelectorAll('#edavalues button')].find((b) => b.textContent === 'Measured').click()"); time.sleep(0.4)
+                    hd = js(sid, "return document.getElementById('eda-h').textContent")
+                    need("as measured" in hd and js(sid, f"return {S}.state().rev") == rv, f"{pk}: Measured draws the source with no edit ({hd[:70]})")
+                    js(sid, "document.getElementById('edatable').click()"); time.sleep(0.3)
+                    need(js(sid, "return [...document.querySelectorAll('.popover .edatab thead th')].some((t) => /measured/.test(t.textContent))"), f"{pk}: the Table has measured columns")
+                    keys(sid, "\ue00c"); time.sleep(0.2)
+                    # D211: Trace follows the playhead's step to the note heard, with no edit;
+                    # values hidden empties it.
+                    js(sid, "[...document.querySelectorAll('#edavalues button')].find((b) => b.textContent === 'Trace').click()"); time.sleep(0.4)
+                    tx = js(sid, "return document.getElementById('edatrace').innerText")
+                    need("Measured" in tx and "Heard" in tx and js(sid, "return document.getElementById('edafigs').hidden") and js(sid, f"return {S}.state().rev") == rv, f"{pk}: Trace walks the step to the note heard, with no edit ({tx[:80]!r})")
+                    js(sid, "document.getElementById('hide').click()"); time.sleep(0.5)
+                    tx = js(sid, "return document.getElementById('edatrace').innerText + document.getElementById('edastats').innerText")
+                    need("hidden" in tx and not re.search(r"[0-9]\.[0-9]", tx), f"{pk}: values hidden empties Trace ({tx[:80]!r})")
+                    # D210: the lanes' marks are one height while values are hidden.
+                    hs = js(sid, "return ['.notemark', '.dronemark'].map((c) => [...document.querySelectorAll(c)].map((p) => [...p.getAttribute('d').matchAll(/v(-?[0-9.]+)/g)].map((m) => m[1])).flat().filter((x, i, a) => a.indexOf(x) === i).slice(0, 5))")
+                    need(all(len(h) <= 1 for h in hs), f"{pk}: values hidden draws every lane mark one height ({hs})")
+                    js(sid, "document.getElementById('hide').click()"); time.sleep(0.4)
+                    js(sid, "Object.keys(localStorage).filter((k) => k.startsWith('sg.studio.eda.')).forEach((k) => localStorage.removeItem(k))"); js(sid, f"{S}.selectTrack('{lt[0]}')")
+                else:
+                    not_applicable(f"{pk}: no track on a layer with steps (measured values)")
                 # no harmony drop-down; Enter on the wedge a fifth up moves the
                 # root by 7 (mod 12); Dorian sets seven tones; focus stays on the ring; Undo restores.
                 js(sid, f"{S}.dock('harmony')"); time.sleep(0.2)
@@ -1075,7 +1167,10 @@ try:
                 # a starter lays four chords; pitched notes change pitch class
                 # between blocks; a following bed drone changes note three times; one chord again
                 # gives back the starting score.
-                if not js(sid, f"return {S}.plan().harmony.changes"):
+                # A take whose chords loop by a field (Salt Spring) has no starters to lay: the loop is checked by test_chords.
+                if js(sid, f"return !!{S}.plan().harmony.loop"):
+                    not_applicable(f"{pk}: progression starters (the take's chords loop by a field)")
+                elif not js(sid, f"return {S}.plan().harmony.changes"):
                     js(sid, f"{S}.dock('harmony')"); sc0 = js(sid, f"return JSON.stringify({S}.score().notes)")
                     js(sid, "[...document.querySelectorAll('[aria-label=\"Progression starters\"] button')].find((b) => b.textContent === 'I IV V I').click()"); time.sleep(0.5)
                     pr = js(sid, f"return {S}.plan().harmony.progression || []")

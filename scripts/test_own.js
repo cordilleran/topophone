@@ -133,7 +133,7 @@ const done = arguments[arguments.length - 1];
     need(!S.draftKeys().some((k) => k.startsWith(`sg.studio.draft.${id}.`)) && !(await S.kept()).some((k) => k.id === id) && !S.entryOptions().some(([v]) => v === id), "deleting leaves nothing behind, drafts included");
     need(await S.openOwn([{ name: "invented.sgpack.json", text: JSON.stringify(doc) }]), "the pack file opens");
     need(S.state().entry === id && JSON.stringify(S.score().notes) === notes, `it reopens to the same score (${S.state().entry} ${S.score().notes.length} notes)`);
-    const plans = () => [...document.querySelectorAll("#take option")].filter((o) => !o.value.startsWith("draft_")).length;
+    const plans = () => [...document.querySelectorAll("#take option")].filter((o) => !o.value.startsWith("draft_") && !o.value.startsWith("do.")).length;
     need(plans() === doc.takes.length, `a reopened pack has its saved takes and no extra blank (${plans()} for ${doc.takes.length})`);
     keptId = id;
     // The same pack with its level in feet: the take is refused, in words; the pack open stays.

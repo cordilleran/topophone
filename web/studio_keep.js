@@ -30,7 +30,7 @@ export function renderPackMenu() {
 // the session under the draft's name); a draft not opened is only in this browser.
 // A take that cannot be read is named in `failed`, never left out in silence.
 export function packTakes(failed = []) {
-  return [...$("take").options].filter((o) => !DRAFT_PLANS.has(o.value)).flatMap((o) => {
+  return [...$("take").options].filter((o) => !DRAFT_PLANS.has(o.value) && !o.value.startsWith("do.")).flatMap((o) => {
     const label = (o.value.startsWith("draft_") ? o.dataset.label || o.textContent : o.textContent.replace(/^Opened: /, "")).slice(0, 80);
     try { const t = cmd("plan.get", { name: o.value }); delete t.kind; return [{ label, take: { ...t, sources: cmd("take.sources", { name: o.value }).sources, made_with: madeWith() } }]; } catch (e) { failed.push(`${label} (${String(e?.message || e).slice(0, 80)})`); return []; }
   });

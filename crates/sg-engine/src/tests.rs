@@ -1342,6 +1342,149 @@ fn relayed_entries_keep_two_sessions_the_same() {
     );
 }
 
+// Slice 0 (0.5): an exported edit log replays to the same take and score bytes on a fresh
+// session; a log whose `by` is lost, or one on another base, is refused and changes nothing.
+#[test]
+fn an_edit_log_replays_to_the_same_bytes_and_keeps_who() {
+    let mut rec = lifted_river().into_caller(Caller::Web);
+    let op = |seq: u64, by: &str, rev: u64, path: &str, value: Value| json!({"seq": seq, "kind": "op", "by": by, "take": "t", "rev": rev, "ops": [{"op": "replace", "path": path, "value": value}]});
+    for e in [
+        op(1, "person", 0, "/tracks/@flow/strip/level", json!(0.6)),
+        op(2, "agent", 1, "/harmony/root_midi", json!(43)),
+        op(3, "person", 2, "/tracks/@flow/strip/solo", json!(true)),
+        // The agent's undo passes the person's later edit by and reverses its own.
+        json!({"seq": 4, "kind": "undo", "by": "agent", "take": "t", "rev": 3}),
+        json!({"seq": 5, "kind": "undo", "by": "person", "take": "t", "rev": 4}),
+    ] {
+        rec.apply_relayed(&e).unwrap();
+    }
+    let bytes = |s: &mut Session| {
+        (
+            s.run("plan.get", &json!({"name": "t"}))
+                .unwrap()
+                .to_string(),
+            s.run("score.build", &json!({"plan": "t"}))
+                .unwrap()
+                .to_string(),
+        )
+    };
+    let want = bytes(&mut rec);
+    let log = rec.run("take.export", &json!({"take": "t"})).unwrap();
+    assert_eq!(
+        (log["schema"].as_str(), log["rev"].as_u64()),
+        (Some("sg-edit-log/1"), Some(5))
+    );
+    assert!(log["base"].as_str().unwrap().starts_with("t1:"));
+    // A fresh session on the same take: the base hash is the take as opened.
+    let mut fresh = lifted_river().into_caller(Caller::Web);
+    assert_eq!(
+        fresh.run("take.export", &json!({"take": "t"})).unwrap()["base"],
+        log["base"]
+    );
+    let r = fresh.replay(&log).unwrap();
+    assert_eq!(
+        (
+            r["entries"].as_u64(),
+            r["by_agent"].as_u64(),
+            r["undone"].as_u64()
+        ),
+        (Some(5), Some(2), Some(2))
+    );
+    assert_eq!(bytes(&mut fresh), want);
+    assert_eq!(
+        fresh.run("take.log", &json!({"take": "t"})).unwrap(),
+        rec.run("take.log", &json!({"take": "t"})).unwrap()
+    );
+    // Planted fault: every `by` set to person. The agent's undo then reverses the person's solo:
+    // refused, and the take is as it was.
+    let mut lost = log.clone();
+    for e in lost["log"].as_array_mut().unwrap() {
+        e["by"] = json!("person");
+    }
+    let mut s = lifted_river().into_caller(Caller::Web);
+    let before = bytes(&mut s);
+    let e = s.replay(&lost).unwrap_err();
+    assert!(e.message.contains("entry 3"), "{}", e.message);
+    assert_eq!(bytes(&mut s), before);
+    assert_eq!(s.run("take.log", &json!({"take": "t"})).unwrap()["rev"], 0);
+    // The wrong base: an edit made before the replay. Refused in words; nothing changes.
+    s.run("take.op", &json!({"take": "t", "rev": 0, "ops": [{"op": "replace", "path": "/tracks/@flow/strip/level", "value": 0.3}]})).unwrap();
+    let mid = bytes(&mut s);
+    let e = s.replay(&log).unwrap_err();
+    assert_eq!((e.code, e.path.as_str()), ("conflict", "log.base"));
+    assert_eq!(bytes(&mut s), mid);
+    // A changed inverse (a log edited by hand) is refused at its entry.
+    let mut forged = log.clone();
+    forged["log"][0]["inverse"][0]["value"] = json!(0.9);
+    let mut s = lifted_river().into_caller(Caller::Web);
+    assert!(s.replay(&forged).unwrap_err().message.contains("entry 0"));
+    assert_eq!(s.run("take.log", &json!({"take": "t"})).unwrap()["rev"], 0);
+    // Hand-made numbers: revs far from the take's, and an undo_of that would
+    // go below zero or past u64, are refused at their entry, not a panic or a wrap.
+    let mut far = log.clone();
+    for e in far["log"].as_array_mut().unwrap() {
+        e["rev"] = json!(e["rev"].as_u64().unwrap() + 999);
+    }
+    far["log"][3]["undo_of"] = json!(0);
+    let mut s = lifted_river().into_caller(Caller::Web);
+    assert!(s.replay(&far).unwrap_err().message.contains("entry 3"));
+    far["log"][3]["undo_of"] = json!(u64::MAX);
+    assert!(s.replay(&far).unwrap_err().message.contains("entry 3"));
+    let mut end = log.clone();
+    end["log"][0]["rev"] = json!(u64::MAX);
+    assert!(s.replay(&end).unwrap_err().message.contains("entry 1"));
+    end["log"][1]["rev"] = Value::Null; // past u64 on both sides is still refused
+    assert!(s.replay(&end).unwrap_err().message.contains("entry 1"));
+    // A log with no entries, or none at all, is refused; a bad ops is named by its entry.
+    for gone in [json!([]), Value::Null] {
+        let mut empty = log.clone();
+        empty["log"] = gone;
+        assert_eq!(s.replay(&empty).unwrap_err().path, "log.log");
+    }
+    let mut bad = log.clone();
+    bad["log"][0]["ops"] = json!("not a list");
+    assert!(s.replay(&bad).unwrap_err().message.contains("entry 0"));
+    assert_eq!(s.run("take.log", &json!({"take": "t"})).unwrap()["rev"], 0);
+    // The base hash reads keys in sorted order: the CLI keeps insertion order (preserve_order
+    // is on natively through a dependency), the page sorts, and both must give one hash.
+    let ab: Value = serde_json::from_str(r#"{"a": 1, "b": [{"y": 2.5, "x": null}]}"#).unwrap();
+    let ba: Value = serde_json::from_str(r#"{"b": [{"x": null, "y": 2.5}], "a": 1}"#).unwrap();
+    assert_eq!(
+        crate::session::take_hash(&ab),
+        crate::session::take_hash(&ba)
+    );
+    assert_ne!(
+        crate::session::take_hash(&ab),
+        crate::session::take_hash(&json!({"a": 1}))
+    );
+    // Replay keeps working on a take that already carries edits undone back to its start.
+    let mut back = lifted_river().into_caller(Caller::Web);
+    back.apply_relayed(&op(1, "person", 0, "/tracks/@flow/strip/level", json!(0.2)))
+        .unwrap();
+    back.run("take.undo", &json!({"take": "t", "rev": 1}))
+        .unwrap();
+    back.replay(&log).unwrap();
+    assert_eq!(bytes(&mut back), want);
+}
+
+// The edit log's cap: at MAX_LOG entries an edit and an undo are refused in words, and the
+// take is as it was.
+#[test]
+fn the_edit_log_stops_at_its_cap_in_words() {
+    let mut s = lifted_river();
+    for k in 0..crate::session::MAX_LOG as u64 {
+        let v = if k % 2 == 0 { 0.4 } else { 0.6 };
+        s.run("take.op", &json!({"take": "t", "rev": k, "ops": [{"op": "replace", "path": "/tracks/@flow/strip/level", "value": v}]})).unwrap();
+    }
+    let n = crate::session::MAX_LOG as u64;
+    let doc = s.run("plan.get", &json!({"name": "t"})).unwrap();
+    let e = s.run("take.op", &json!({"take": "t", "rev": n, "ops": [{"op": "replace", "path": "/tracks/@flow/strip/level", "value": 0.9}]})).unwrap_err();
+    assert!(e.message.contains("2000 edits"), "{}", e.message);
+    assert!(s.run("take.undo", &json!({"take": "t", "rev": n})).is_err());
+    assert_eq!(s.run("plan.get", &json!({"name": "t"})).unwrap(), doc);
+    assert_eq!(s.run("take.log", &json!({"take": "t"})).unwrap()["rev"], n);
+}
+
 #[test]
 fn take_fields_lists_and_views_and_hides_in_blind_mode() {
     // Studio S3: the studio reads a layer's values through take.fields.
@@ -1778,10 +1921,18 @@ fn a_blank_take_splits_a_wide_source_and_never_averages_a_bearing() {
     let t = blank(&mut open(2, 20), None).unwrap()["take"].clone();
     assert_eq!(t["shapers"].as_array().unwrap().len(), 2);
     assert_eq!(t["shapers"][1]["sites"].as_array().unwrap().len(), 4);
-    // Past 8 shapers: refused, with the numbers.
-    let e = blank(&mut open(40, 50), None).unwrap_err();
+    // 12 groups (8 was the most before 0.5): a take of 12 shapers, and the engine stores it.
+    let mut s12 = open(40, 50);
+    let t = blank(&mut s12, None).unwrap()["take"].clone();
+    assert_eq!(t["shapers"].as_array().unwrap().len(), 12);
+    let mut plan = t.clone();
+    plan["kind"] = json!("take/1");
+    s12.run("plan.set", &json!({"name": "blank", "plan": plan}))
+        .unwrap();
+    // Past 16 shapers: refused, with the numbers.
+    let e = blank(&mut open(48, 100), None).unwrap_err();
     assert!(
-        e.message.contains("need 12 groups") && e.message.contains("a take holds 8"),
+        e.message.contains("need 21 groups") && e.message.contains("a take holds 16"),
         "{}",
         e.message
     );
@@ -2169,6 +2320,18 @@ fn data_only_leaves_out_every_made_part_and_equals_the_take_without_them() {
         .unwrap_err();
     assert!(
         e.path == "harmony.changes" && e.message.contains("follows a made series"),
+        "{e:?}"
+    );
+    // So does a chord loop that follows it (0.5).
+    let lp = json!({"field": mf, "edges": [0.5], "measures": 1, "loops": [
+        {"id": "low", "degrees": [0, 3]}, {"id": "high", "degrees": [4]}]});
+    s.run("take.op", &json!({"take": "t", "rev": 3, "ops": [{"op": "remove", "path": "/harmony/changes"}, {"op": "add", "path": "/harmony/loop", "value": lp}]}))
+        .unwrap();
+    let e = s
+        .run("score.build", &json!({"plan": "t", "plain": true}))
+        .unwrap_err();
+    assert!(
+        e.path == "harmony.loop" && e.message.contains("follows a made series"),
         "{e:?}"
     );
     // The made source is marked made; a made series cannot borrow a made one's axis.
