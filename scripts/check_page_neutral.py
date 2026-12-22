@@ -2,6 +2,8 @@
 and holds no piece's words. Reads the workbench and studio pages (app.js, studio.js and its studio_*.js modules, sources.js, engine_b.js, their HTML and
 CSS; synth.js is the synth deck's voice table, whose
 voice names (pluck, bell) are instrument names the render spec picks, so these are left out). The names to refuse are taken from the catalogue, so a new entry extends the gate.
+Comments are left out (D241): a word in a comment changes nothing the page does, and "flow" or
+"course" there is often music or layout, not a piece. Only code, strings and markup are read.
 Exits 1 on any hit. --selftest plants a word and checks that the gate fails.
 Usage: python3 -I scripts/check_page_neutral.py [--selftest]"""
 import json, re, sys
@@ -31,10 +33,72 @@ def names_from_catalogue():
     return sorted(out)
 
 
+def blank(m):
+    # A comment becomes spaces, its line breaks kept, so a hit's line number stays true.
+    return re.sub(r"[^\n]", " ", m.group(0))
+
+
+def code_only(f, t):
+    """The file without its comments: HTML's <!-- -->, CSS's /* */, and in JavaScript // and /* */
+    outside strings and template literals."""
+    if f.endswith(".html"):
+        return re.sub(r"<!--.*?-->", blank, t, flags=re.S)
+    if f.endswith(".css"):
+        return re.sub(r"/\*.*?\*/", blank, t, flags=re.S)
+    # A stack of states: None is code (with its open-brace count), "'" '"' are strings, "`" a template
+    # literal, whose ${...} goes back to code until its brace closes.
+    out, i, n, st = [], 0, len(t), [[None, 0]]
+    while i < n:
+        c, top = t[i], st[-1]
+        if top[0] in ("'", '"', "`"):
+            out.append(c)
+            if c == "\\" and i + 1 < n:
+                out.append(t[i + 1]); i += 2; continue
+            if top[0] == "`" and t.startswith("${", i):
+                out.append("{"); st.append([None, 0]); i += 2; continue
+            if c == top[0]:
+                st.pop()
+            i += 1
+        elif c in "'\"`":
+            st.append([c, 0]); out.append(c); i += 1
+        elif c == "{":
+            top[1] += 1; out.append(c); i += 1
+        elif c == "}":
+            if top[1] == 0 and len(st) > 1:
+                st.pop()
+            else:
+                top[1] -= 1
+            out.append(c); i += 1
+        elif t.startswith("//", i):
+            j = t.find("\n", i); j = n if j < 0 else j
+            out.append(" " * (j - i)); i = j
+        elif t.startswith("/*", i):
+            j = t.find("*/", i + 2); j = n if j < 0 else j + 2
+            out.append(re.sub(r"[^\n]", " ", t[i:j])); i = j
+        elif c == "/" and re.search(r"(^|[(,=:\[!&|?{};+\-*%<>~^]|\breturn|\btypeof)\s*$", "".join(out[-40:])):
+            # A regex literal, kept as code (it may hold quotes or "//"): to its closing slash.
+            j, cls = i + 1, False
+            while j < n and t[j] != "\n":
+                if t[j] == "\\":
+                    j += 2; continue
+                if t[j] == "[":
+                    cls = True
+                elif t[j] == "]":
+                    cls = False
+                elif t[j] == "/" and not cls:
+                    break
+                j += 1
+            out.append(t[i:j + 1]); i = j + 1
+        else:
+            out.append(c); i += 1
+    return "".join(out)
+
+
 def scan(texts):
     hits = []
     names = names_from_catalogue()
     for f, t in texts.items():
+        t = code_only(f, t)
         for n, line in enumerate(t.splitlines(), 1):
             # Words inside identifiers count too: snowView, pillow_apr1, ice-days.
             spaced = re.sub(r"([a-z])([A-Z])", r"\1 \2", line)
@@ -61,7 +125,19 @@ if "--selftest" in sys.argv:
     for plant in ["const snowView = 1;", "x.pillow_apr1 = 2;", "s['piece'].ratio", "if (id === '08NN002') {}"]:
         planted["app.js"] = texts["app.js"] + "\n" + plant + "\n"
         assert scan(planted), f"the gate did not catch {plant}"
-    print("selftest ok: planted words, identifiers, structure and a site id all caught")
+    # Comments are not read; code after a comment, a string holding "//", and a word in CSS or HTML
+    # markup still are.
+    for plant in ["// the river's flow at the gauge", "/* snow\n on the ground */"]:
+        planted["app.js"] = texts["app.js"] + "\n" + plant + "\n"
+        assert not scan(planted), f"the gate read a comment: {plant}"
+    for plant in ["const u = 'http://x'; const k = 'snow';", "const r = /['\"]/g; const k = 'snow';", "/* note */ const flow = 1;", "x = `a // b ${'river'}`;"]:
+        planted["app.js"] = texts["app.js"] + "\n" + plant + "\n"
+        assert scan(planted), f"the gate did not catch code beside a comment: {plant}"
+    planted = dict(texts); planted["studio.css"] = texts["studio.css"] + "\n/* flow */ .snow { color: red }\n"
+    assert scan(planted), "the gate did not catch a CSS class"
+    planted = dict(texts); planted["studio.html"] = texts["studio.html"] + "\n<!-- river --><p>freshet</p>\n"
+    assert scan(planted), "the gate did not catch HTML text"
+    print("selftest ok: planted words, identifiers, structure and a site id all caught; comments not read")
 hits = scan(texts)
 for h in hits[:40]:
     print(h)
