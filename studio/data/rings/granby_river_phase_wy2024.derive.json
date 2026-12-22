@@ -1,0 +1,19 @@
+{
+ "schema": "sg-derive/1",
+ "id": "granby_river_phase_wy2024",
+ "rule": "river_phase/1",
+ "input": {
+  "path": "../granby_2010_2024.json",
+  "variable": "discharge",
+  "site": "08NN002",
+  "flag": "discharge_flag"
+ },
+ "from": "2023-10-01",
+ "to": "2024-09-30",
+ "output": {
+  "id": "granby_river_phase_wy2024",
+  "path": "granby_river_phase_wy2024.json",
+  "licence": "Environment and Climate Change Canada Data Services End-use Licence 2.1.1",
+  "credit": "Environment and Climate Change Canada, Water Survey of Canada"
+ }
+}

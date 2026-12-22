@@ -19,6 +19,8 @@ export function renderAll() {
   if (!compiled.has(S.selTrack)) S.selTrack = S.DOC.tracks.find((t) => compiled.has(t.id))?.id ?? null;
   for (const [name, f] of [["transport", renderTransport], ["steps", renderSteps], ["catalogue", renderCatalogue], ["layers", renderLayers], ["dock", drawDock], ["ruler", renderRuler], ["chords", renderChords], ["tracks", renderTracks], ["hud", () => renderHud(true)]]) timed(name, f);
   // Only the pane that shows is drawn; showPane draws one when it is shown.
+  // A pane not shown keeps no numbers while values are hidden (its DOM is still read by tools).
+  if (S.PANE !== "eda" && blind() && S.DOC && S.SCORE) renderEda();
   if (S.PANE === "eda") timed("eda", renderEda); else if (S.PANE === "drums") timed("drums", renderDrums); else if (S.PANE === "drones") timed("drones", renderDrones);
   if (!$("panel-map").hidden) timed("map", () => { if (!S.MAP) setupMap(); renderMapPanel(); });
   if (!$("panel-composer").hidden) timed("composer", renderComposer);
@@ -55,10 +57,14 @@ function moreOf(r) {
   const d = r.descriptor, mine = S.DOC.shapers.filter((x) => x.source === d.id), ck = clockOf();
   const tname = Object.keys(d.variables).find((k) => d.variables[k].dims?.length === 1), n = r.arrays[tname]?.length, unit = String(d.variables[tname]?.units || "");
   const list = mine.find((x) => Array.isArray(x.fields)), like = mine.find((x) => x.year != null && x.variable) || (ck.year != null && ck.variable && !mine.length && /^days since/.test(unit) ? ck : null);
-  if (!n || (!list && !like)) return [];
+  // A source of the pack the take does not read yet, in a take stepped by day, week, month or
+  // year: its variables come in on a shaper of their own at the take's steps (GW 12-20: the Salt
+  // Spring take could not weave in its tides, sea or ERA5 files).
+  const fresh = !mine.length && !list && !like && bucketed() ? S.DOC.shapers[0] : null;
+  if (!n || (!list && !like && !fresh)) return [];
   let k0 = 0, k1 = n;
-  if (like) {
-    const o = Date.parse(`${unit.split(" since ")[1]?.trim().slice(0, 10)}T00:00:00Z`) / 864e5, [a, b] = yearSpan(ck).map((x) => Date.parse(`${x}T00:00:00Z`) / 864e5 - o), t = r.arrays[tname];
+  if ((like || fresh) && /^days since/.test(unit)) {
+    const o = Date.parse(`${unit.split(" since ")[1]?.trim().slice(0, 10)}T00:00:00Z`) / 864e5, [a, b] = (fresh ? [fresh.from, fresh.to] : yearSpan(ck)).map((x) => Date.parse(`${x}T00:00:00Z`) / 864e5 - o), t = r.arrays[tname];
     while (k0 < n && t[k0] < a) k0++;
     while (k1 > k0 && t[k1 - 1] > b) k1--;
   }
@@ -69,7 +75,7 @@ function moreOf(r) {
   return Object.entries(d.variables).filter(([v, m]) => m.dims?.length === 2 && !m.attributes?.flag_values && !used.has(v)).map(([v, m]) => {
     const has = d.sites.map((x, i) => ({ id: x.id, n: r.arrays[v].slice(i * n + k0, i * n + k1).reduce((q, y) => q + Number.isFinite(y), 0) })).filter((x) => x.n > 0).map((x) => x.id);
     const sites = heard.filter((x) => has.includes(x)).length ? heard.filter((x) => has.includes(x)) : has;
-    return { v, name: m.attributes?.long_name || v, units: m.units, sites, like, list };
+    return { v, name: m.attributes?.long_name || v, units: m.units, sites, like, list, fresh };
   }).filter((x) => x.sites.length);
 }
 function addVariable(r, m) {
@@ -91,6 +97,20 @@ function addVariable(r, m) {
       }
     }
     return addLayer(`${m.list.id}.${fid}`, "notes", [{ op: "add", path: `/shapers/@${m.list.id}/fields/-`, value }], m.list.sites.length);
+  }
+  if (m.fresh) {
+    // The engine's blank take for this source at the take's steps names each field's statistic.
+    try {
+      const b = cmd("take.blank", { sources: [{ id: src }], by: m.fresh.bucket.by, from: m.fresh.from, to: m.fresh.to });
+      const sh = b.take.shapers.find((x) => x.source === src) || b.take.shapers[0], f = sh?.fields?.find((q) => q.variable === m.v);
+      if (!f) throw new Error(`the engine gives no statistic for ${m.v} at these steps`);
+      const sid = uniqueId(src.replace(/^own\.[0-9a-f]+\./, "").slice(0, 24));
+      const value = { ...sh, id: sid, fields: [f], origin: { pack: null, take: null, by: "studio catalogue" } };
+      return addLayer(`${sid}.${f.id}`, "notes", [{ op: "add", path: "/shapers/-", value }], m.sites.length);
+    } catch (e) {
+      toast(`${m.name || m.v} not added: ${String(e?.message || e).slice(0, 200)}`);
+      return false;
+    }
   }
   // "The same day in other years" only where the source's own shaper asks for it.
   const x = { ...structuredClone(m.like), id, source: src, variable: m.v, [sitesKey(m.like)]: m.sites, derive: [], usual: m.like.source === src ? m.like.usual : "year", origin: { pack: null, take: null, by: "studio catalogue" } };
@@ -157,10 +177,16 @@ export function setSteps(by, from, to) {
 }
 function renderCatalogue() {
   if (blind()) { $("catalogue").replaceChildren(el("p", { className: "mute small", textContent: "Fields are hidden while values are hidden." })); return; }
+  $("catalogue").replaceChildren(...catalogueBoxes());
+}
+// The catalogue's groups, each field with its add buttons. With a source id, only that source's
+// groups: the Sources tab's weave pane shows them beside an opened file (GW 12-20, on a phone,
+// could not find "the field list in the Studio tab"; the phone calls that panel Data).
+export function catalogueBoxes(only) {
   const layerIds = new Set((S.DOC.layers || []).map((l) => l.id));
   const groups = S.DOC.shapers.map((sh) => ({ name: sh.id, kind: sh.kind, source: sh.source, hint: `${sh.kind} from source ${sh.source}`, fields: S.FIELD_LIST.filter((f) => f.name.startsWith(`${sh.id}.`)) }));
   groups.push({ name: "Derived", kind: "take", hint: "Fields the take derives", fields: S.FIELD_LIST.filter((f) => !f.name.includes(".") && !layerIds.has(f.name)) });
-  const shown = groups.filter((g) => g.fields.length);
+  const shown = groups.filter((g) => g.fields.length && (!only || g.source === only));
   // Each source's other variables sit under the last of its groups; a source of the pack the
   // take does not read yet has a group of its own.
   const boxes = shown.map((g) => {
@@ -188,9 +214,10 @@ function renderCatalogue() {
   });
   for (const r of S.PACK.filter((x) => !shown.some((g) => g.source === x.descriptor.id))) {
     const more = moreBox(r); if (!more) continue;
-    boxes.splice(-1, 0, el("div", { className: "group" }, el("p", { className: "ghead", textContent: r.descriptor.id }), more));
+    const box = el("div", { className: "group" }, el("p", { className: "ghead", textContent: r.descriptor.id }), more);
+    if (only) { if (r.descriptor.id === only) boxes.push(box); } else boxes.splice(-1, 0, box);
   }
-  $("catalogue").replaceChildren(...boxes);
+  return boxes;
 }
 function renderLayers() {
   const ls = S.DOC.layers || [];
@@ -199,9 +226,9 @@ function renderLayers() {
   $("layers").replaceChildren(...ls.map((l, k) => {
     const sel = l.id === S.selLayer, color = layerColor(l);
     const box = el("div", { className: `layer${sel ? " sel" : ""}${l.loaded ? "" : " off"}` });
-    const cb = el("input", { type: "checkbox", checked: l.loaded, title: "On: loaded on the lay-down. Off: unloaded; its tracks keep their settings." });
-    cb.setAttribute("aria-label", `Load ${l.name || l.id} on the lay-down`);
-    cb.addEventListener("change", () => setLayer(l, "loaded", cb.checked, `${l.name || l.id} ${cb.checked ? "loaded on the lay-down" : "unloaded"}`));
+    const cb = el("input", { type: "checkbox", checked: l.loaded, title: "On: its tracks play in Tracks. Off: unloaded; its tracks keep their settings." });
+    cb.setAttribute("aria-label", `Load ${l.name || l.id} into Tracks`);
+    cb.addEventListener("change", () => setLayer(l, "loaded", cb.checked, `${l.name || l.id} ${cb.checked ? "loaded into Tracks" : "unloaded"}`));
     const name = el("button", { type: "button", className: "name", textContent: l.name || l.id });
     name.setAttribute("aria-pressed", String(sel));
     name.addEventListener("click", () => { S.selLayer = l.id; const tr = S.DOC.tracks.find((t) => t.layer === l.id); if (tr) S.selTrack = tr.id; renderAll(); });
@@ -218,7 +245,7 @@ function renderLayers() {
       const rm = el("button", { type: "button", textContent: "Remove", title: "Take the layer and its tracks out of the take (Undo brings them back)" });
       rm.setAttribute("aria-label", `Remove ${l.name || l.id}`);
       rm.addEventListener("click", () => removeLayer(l));
-      box.append(el("div", { className: "acts" }, dup, rm, el("span", { className: "mute small xo", textContent: l.loaded ? "on the lay-down" : "not loaded" })));
+      box.append(el("div", { className: "acts" }, dup, rm, el("span", { className: "mute small xo", textContent: l.loaded ? "in Tracks" : "not loaded" })));
     }
     return box;
   }));
@@ -247,6 +274,7 @@ export function showDock(sec, focus) {
 export function setDockWide(on) {
   DOCK.wide = on; try { localStorage.setItem("sg.studio.dock", JSON.stringify(DOCK)); } catch (_) { /* private mode */ }
   document.body.classList.toggle("dockwide", on);
+  if (on && document.body.classList.contains("fit")) $("fittracks").click(); // the wide dock and Fit tracks exclude each other: both together hid every column
   $("dockwide").setAttribute("aria-expanded", String(on)); $("dockwide").textContent = on ? "Narrow" : "Expand";
   if (S.DOC && S.SCORE) renderEda();
 }

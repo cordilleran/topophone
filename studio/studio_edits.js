@@ -6,6 +6,7 @@ import { $, blind, cmd, diag, freeSlot, layerById, madeWith, MODES, noteName, no
 import { renderAll, restoreFocus } from "./studio_render.js";
 import { domainFor } from "./studio_sound.js";
 import { makePlayer } from "./studio_playback.js";
+import { applyLoop } from "./studio_tracks.js";
 // ---- Edits -------------------------------------------------------------------------------
 // What the lanes and the readouts look up, built once a rebuild: notes by track, a track's first
 // note and its hits at a step, and a step by its label.
@@ -20,6 +21,7 @@ export function rebuild() {
   S.DOC = cmd("plan.get", { name: S.TAKE });
   const built = cmd("score.build", { plan: S.TAKE });
   S.SCORE = built.score;
+  S.LOOP = built.loop || null; // the chord loop's [loop, degree played] at each played step
   S.MEASURE = built.measure ? { steps: built.measure.steps, off: built.measure.first_step % built.measure.steps, g0: Math.floor(built.measure.first_step / built.measure.steps) } : null;
   S.ASSETS?.ensure(scoreKinds(S.SCORE)).catch((e) => diag.errors.push(`samples: ${e.message}`)); // a newly picked sampled voice
   // Empty lists are left out of a score (every layer unloaded, no drone): the page reads them as [].
@@ -28,6 +30,7 @@ export function rebuild() {
   // A play window can shorten the bars: the loop stays inside them.
   const last = Math.max(0, (S.SCORE.bars?.length ?? 1) - 1);
   S.loopA = Math.min(S.loopA, last); S.loopB = Math.min(Math.max(S.loopB, S.loopA), last);
+  loopFromTake();
   // The fields (take.fields) are read again only when what makes them changes: the shapers, the
   // clock, the take's derive and layers, its sources, the take or pack, or values hidden. An edit
   // to a track, its sound or the harmony keeps them (each view is a whole-table pass in the engine).
@@ -42,6 +45,35 @@ export function rebuild() {
   T("rebuild", t);
   return performance.now() - t;
 }
+// The loop kept in the take (0.5, D200): where it sits and whether it is on. A span whose labels
+// are outside the bars played (a play window) leaves the page's own. True when the loop moved.
+export function loopFromTake() {
+  const ls = S.DOC?.loop_span, ia = ls && S.BAR_AT.get(ls[0]), iz = ls && S.BAR_AT.get(ls[1]), on = !!S.DOC?.loop_on;
+  if (ia == null || iz == null || iz <= ia) return false;
+  const moved = S.loopA !== ia || S.loopB !== iz || S.loopOn !== on;
+  S.loopA = ia; S.loopB = iz; S.loopOn = on;
+  return moved;
+}
+// Keeps the loop in the take as an edit (so it is in the edit log, undone like the play window
+// and kept in drafts), without rebuilding the score, which does not read it.
+export function keepLoop() {
+  const b = S.SCORE?.bars;
+  if (!S.DOC || !b || b.length < 2 || S.loopB <= S.loopA) return;
+  const v = [b[S.loopA].label, b[S.loopB].label], was = S.DOC.loop_span, on = !!S.DOC.loop_on, ops = [];
+  if (!was || was[0] !== v[0] || was[1] !== v[1]) ops.push({ op: was ? "replace" : "add", path: "/loop_span", value: v });
+  if (on !== S.loopOn) ops.push(S.loopOn ? { op: "add", path: "/loop_on", value: true } : { op: "remove", path: "/loop_on" });
+  if (!ops.length) return;
+  try {
+    const rev = cmd("take.log", { take: S.TAKE }).rev;
+    cmd("take.op", { take: S.TAKE, rev, ops });
+    // Named by what changed: the span, on or off, or both (moving the handles with the loop off is not "loop off").
+    const moved = Boolean(was) && ops.some((o) => o.path === "/loop_span"), turned = on !== S.loopOn; // a first span is not a move
+    WORDS.set(wkey(rev + 1), !turned ? "loop moved" : `loop ${S.loopOn ? "on" : "off"}${moved ? " and moved" : ""}`);
+    clearRedo();
+    S.DOC = cmd("plan.get", { name: S.TAKE }); draftSoon();
+    $("rev").textContent = `rev ${rev + 1}`;
+  } catch (e) { diag.errors.push(`loop: ${e.message}`); }
+}
 // No level measure here: the take's level is measured on Play and on export (studio_level.js).
 function liveSwap(ms) {
   if (!S.PLAYER) return;
@@ -54,14 +86,26 @@ function liveSwap(ms) {
   S.PLAYER.swap(S.SCORE);
   diag.swaps.push({ build_ms: Math.round(ms), swap_ms: Math.round(performance.now() - t), playing: S.PLAYER.playing });
 }
-export function edit(ops, words) {
+// Each edit's words by the take and rev it made, so Undo can say what it undid; and the undone
+// edits, newest last, for Redo. A new edit (not a redo) empties Redo.
+// Keyed by the pack's opening (S.entryGen) too: two packs may share a take name ("blank", "draft_1").
+// Any edit made outside edit() (the loop, an agent's relayed edit, a replayed log, a new pack) empties Redo.
+const WORDS = new Map(), REDO = [];
+const wkey = (rev) => `${S.entryGen}:${S.TAKE}#${rev}`;
+export function clearRedo() { REDO.length = 0; }
+export function edit(ops, words, redoing = false) {
   try {
     const rev = cmd("take.log", { take: S.TAKE }).rev;
     cmd("take.op", { take: S.TAKE, rev, ops });
+    WORDS.set(wkey(rev + 1), words);
+    if (!redoing) REDO.length = 0;
+    const was = [S.loopA, S.loopB, S.loopOn];
     const ms = rebuild(); draftSoon(); stale(true);
+    if (redoing) loopAfter(was); // a redone loop or window edit reaches the player, as Undo's does
     liveSwap(ms);
     renderAll();
-    toast(S.PLAYER?.playing ? `${words}: rebuilt in ${Math.round(ms)} ms and swapped in; still playing.` : `${words}.`);
+    const said = redoing ? `Redone: ${words}` : words;
+    toast(S.PLAYER?.playing ? `${said}: rebuilt in ${Math.round(ms)} ms and swapped in; still playing.` : `${said}.`);
     return true;
   } catch (e) {
     diag.errors.push(String(e.message));
@@ -84,14 +128,68 @@ export function saveDraft() {
   if (k.dropped) toast(`${DRAFTS_MAX} drafts of a pack are kept: the oldest was dropped.`, 8000);
 }
 // The open take's name in words, without the date a draft's menu entry leads with.
+// A track's name follows a change of instrument where it names the old one, by its label or its
+// kind ("Pad" becomes "Upright piano", "Warm sea (wineglasses)" becomes "Warm sea (flute)"), with
+// the case of the word it replaces. A name that does not name the old instrument stays.
+export function nameFollows(tr, from, to) {
+  const vs = S.VOICES?.voices || {}, name = tr.name || "";
+  if (!name || from === to) return null;
+  const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const olds = [vs[from]?.label, from].filter(Boolean).sort((a, b) => b.length - a.length);
+  const neu = vs[to]?.label || to;
+  for (const o of olds) {
+    const re = new RegExp(`(?<![\\p{L}\\p{N}])${esc(o)}(?:e?s)?(?![\\p{L}\\p{N}])`, "iu"), m = name.match(re);
+    if (!m) continue;
+    const w = m[0][0] === m[0][0].toLowerCase() && m.index > 0 ? neu.toLowerCase() : neu;
+    const next = name.replace(re, w).slice(0, 120);
+    return next === name ? null : next;
+  }
+  return null;
+}
+// The track's name, as one edit (the take keeps it; a pack saves it).
+export function renameTrack(tr, to) {
+  const name = String(to).replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, 120);
+  if (!name || name === tr.name) return false;
+  return edit([{ op: "replace", path: `/tracks/@${tr.id}/name`, value: name }], `${tr.name || tr.id} renamed ${name}`);
+}
 export function takeLabel() { const o = [...$("take").options].find((x) => x.value === S.TAKE); return o?.dataset.label || o?.textContent || S.TAKE; }
 function draftSoon() { clearTimeout(S.DRAFT.timer); S.DRAFT.timer = setTimeout(saveDraft, 400); }
 export function undo() {
   try {
     const rev = cmd("take.log", { take: S.TAKE }).rev;
-    cmd("take.undo", { take: S.TAKE, rev });
-    const ms = rebuild(); draftSoon(); stale(true); liveSwap(ms); renderAll(); toast("Undone.");
+    const { undid } = cmd("take.undo", { take: S.TAKE, rev });
+    const rec = cmd("take.log", { take: S.TAKE, after: undid - 1 }).log.find((r) => r.rev === undid);
+    const words = WORDS.get(wkey(undid));
+    if (rec) REDO.push({ gen: S.entryGen, take: S.TAKE, ops: rec.ops, words: words || "the edit" });
+    const was = [S.loopA, S.loopB, S.loopOn];
+    const ms = rebuild();
+    loopAfter(was);
+    draftSoon(); stale(true); liveSwap(ms); renderAll(); toast(words ? `Undone: ${words}.` : "Undone: the last edit.");
   } catch (e) { toast(`Nothing undone: ${e.message}`); }
+}
+function loopAfter(was) {
+  if (!S.DOC.loop_span) S.loopOn = false; // a take that keeps no loop has it off
+  if (was[0] !== S.loopA || was[1] !== S.loopB || was[2] !== S.loopOn) applyLoop();
+}
+// An edit made outside edit() (an agent's relayed edit, a replayed log): Redo empties, and the take
+// is rebuilt and reaches the player and the loop as an edit does (so it ends Before and Data only,
+// and writes a draft). The engine has applied it by then: a failure after that is the page's, kept
+// in diag.errors and said, and the edit's result is still returned.
+export function outsideEdit(f) {
+  const r = f(); clearRedo();
+  try {
+    const was = [S.loopA, S.loopB, S.loopOn];
+    const ms = rebuild(); loopAfter(was); draftSoon(); stale(true); liveSwap(ms);
+  } catch (e) { diag.errors.push(`after an outside edit: ${e.message}`); toast(`Changed, but the page did not rebuild: ${e.message}`, 6000); }
+  renderAll();
+  return r;
+}
+// Redo plays the last undone edit's ops again, as a new edit; nothing to redo after a new edit.
+export function redo() {
+  while (REDO.length && (REDO[REDO.length - 1].take !== S.TAKE || REDO[REDO.length - 1].gen !== S.entryGen)) REDO.pop();
+  const r = REDO.pop();
+  if (!r) { toast("Nothing to redo."); return; }
+  edit(r.ops, r.words, true);
 }
 export const trackField = (tr) => tr.layer || tr.emitter.gate || tr.emitter.field;
 export const uniqueId = (raw) => {
@@ -140,7 +238,7 @@ export function duplicateLayer(l) {
 // reading the layer's field (another layer, a gate) keeps the take from building, and the engine
 // says what, so nothing is removed then.
 // Track order is take state: a move is a remove and an add at the new place, one
-// edit, so Undo takes it back. Moves step over tracks not on the lay-down (unloaded layers).
+// edit, so Undo takes it back. Moves step over tracks not in Tracks (unloaded layers).
 export function moveTrack(id, to) {
   const arr = S.DOC.tracks, i = arr.findIndex((t) => t.id === id); if (i < 0) return false;
   const compiled = new Set((S.SCORE.tracks || []).map((t) => t.id));

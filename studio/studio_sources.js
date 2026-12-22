@@ -6,6 +6,7 @@ import { el, lineChart, MON } from "./studio_ui.js";
 import { $, blind, BLOCKS, cmd, S, say, toast } from "./studio_state.js";
 import { addLayer, edit, uniqueId } from "./studio_edits.js";
 import { recodeCard } from "./studio_recode.js";
+import { catalogueBoxes } from "./studio_render.js";
 // ---- Sources tab ------------------------------------------------------------------------
 // A browser pane over the Sources file (sg-sources.gpkg, read here through its index): every
 // source the starter packs draw on, its provenance, variables and stations, and a way to weave
@@ -209,7 +210,15 @@ function chips(label, items, cur, on) {
 function renderWeave(src, v) {
   const side = $("srcweave").closest("aside");
   if (side) side.hidden = false;
-  if (src.own) { $("srcweave").replaceChildren(el("div", { className: "weave" }, el("p", { className: "why", textContent: "This file is open in the take: add its other variables from the field list in the Studio tab." }))); return; }
+  if (src.own) {
+    // An opened file is already in the take: its fields, and its variables the take does not read
+    // yet, are added here as in the catalogue (Studio tab; Data on a phone).
+    const boxes = blind() ? [] : catalogueBoxes(src.id);
+    const why = boxes.length ? "This file is open in the take. Add any of its variables as a layer: + notes or + drone for a field the take reads, + layer under \u201cmore\u201d for one it does not read yet."
+      : "This file is open in the take. Its variables are listed in the catalogue (the Studio tab; Data on a phone).";
+    $("srcweave").replaceChildren(el("div", { className: "weave" }, el("p", { className: "why", textContent: why }), ...boxes));
+    return;
+  }
   const box = el("div", { className: "weave" }), ck = clockOf();
   // Recipes that fit and carry a name are a choice ("Read as"); the first that fits is the default.
   const fits = (src.weave || []).filter((w) => recipeFits(w.when || {}, src)), named = fits.filter((w) => w.name);

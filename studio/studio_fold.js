@@ -24,7 +24,7 @@ const FAM = {
 const FAM_OF = Object.fromEntries(Object.entries(FAM).flatMap(([f, ks]) => ks.map((k) => [k, f])));
 // The console's column headings, per dock section; a region card joins the first column.
 const COLS = {
-  sound: [["play", "Voice and pitch"], ["when", "Time and rhythm"], ["tone", "Each note's tone"], ["over", "Over the take"], ["space", "Space"]],
+  sound: [["play", "Instrument and pitch"], ["when", "Time and rhythm"], ["tone", "Each note's tone"], ["over", "Over the take"], ["space", "Space"]],
   harmony: [["play", "Key and chords"]],
   transform: [["play", "Shape and levels"], ["tone", "Which values sound"], ["when", "Pace and ends"], ["over", "The whole mix"]],
 };

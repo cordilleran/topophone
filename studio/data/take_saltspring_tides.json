@@ -1,0 +1,621 @@
+{
+ "schema": "sg-take/4",
+ "id": "take_saltspring_tides",
+ "made_with": "Topophone 0.5 (Claude Code, island_year tides rules)",
+ "title": "Salt Spring: Tides and Currents (ambient)",
+ "bars": {
+  "baselines": null,
+  "coverage": "ty.sea_level",
+  "summary": null,
+  "values": "ty.sea_level"
+ },
+ "clock": {
+  "lead_in_seconds": 1,
+  "measure_steps": 6,
+  "play": null,
+  "step_seconds": 0.55
+ },
+ "derive": [],
+ "exhibit": {},
+ "harmony": {
+  "root_midi": 50,
+  "scale": [
+   0,
+   2,
+   3,
+   5,
+   7,
+   9,
+   10
+  ],
+  "loop": {
+   "field": "chord",
+   "edges": [
+    0.5,
+    1.5,
+    2.5,
+    3.5,
+    4.5,
+    5.5
+   ],
+   "measures": 1,
+   "guard": false,
+   "loops": [
+    {
+     "id": "d0",
+     "degrees": [
+      0
+     ]
+    },
+    {
+     "id": "d1",
+     "degrees": [
+      1
+     ]
+    },
+    {
+     "id": "d2",
+     "degrees": [
+      2
+     ]
+    },
+    {
+     "id": "d3",
+     "degrees": [
+      3
+     ]
+    },
+    {
+     "id": "d4",
+     "degrees": [
+      4
+     ]
+    },
+    {
+     "id": "d5",
+     "degrees": [
+      5
+     ]
+    },
+    {
+     "id": "d6",
+     "degrees": [
+      6
+     ]
+    }
+   ]
+  }
+ },
+ "shapers": [
+  {
+   "bucket": {
+    "by": "month"
+   },
+   "derive": [],
+   "fields": [
+    {
+     "id": "chord",
+     "stat": "mean",
+     "variable": "chord"
+    },
+    {
+     "id": "daylen",
+     "stat": "mean",
+     "variable": "daylen"
+    },
+    {
+     "id": "tide_wash",
+     "stat": "mean",
+     "variable": "tide_wash"
+    },
+    {
+     "id": "sea_level",
+     "stat": "mean",
+     "variable": "sea_level"
+    },
+    {
+     "id": "warm_sea",
+     "stat": "mean",
+     "variable": "warm_sea"
+    },
+    {
+     "id": "freshet",
+     "stat": "mean",
+     "variable": "freshet"
+    },
+    {
+     "id": "wet",
+     "stat": "mean",
+     "variable": "wet"
+    },
+    {
+     "id": "storm",
+     "stat": "mean",
+     "variable": "storm"
+    }
+   ],
+   "from": "1973-01-01",
+   "id": "ty",
+   "kind": "time_series",
+   "sites": [
+    "SSI"
+   ],
+   "source": "saltspring_tides_year",
+   "time_variable": "time",
+   "to": "2026-11-01"
+  }
+ ],
+ "layers": [
+  {
+   "color": 0,
+   "id": "chord",
+   "loaded": true,
+   "name": "ty.chord",
+   "of": "ty.chord",
+   "steps": []
+  },
+  {
+   "color": 1,
+   "id": "daylen",
+   "loaded": true,
+   "name": "ty.daylen",
+   "of": "ty.daylen",
+   "steps": []
+  },
+  {
+   "color": 2,
+   "id": "tide_wash",
+   "loaded": true,
+   "name": "ty.tide_wash",
+   "of": "ty.tide_wash",
+   "steps": []
+  },
+  {
+   "color": 3,
+   "id": "sea_level",
+   "loaded": true,
+   "name": "ty.sea_level",
+   "of": "ty.sea_level",
+   "steps": []
+  },
+  {
+   "color": 4,
+   "id": "warm_sea",
+   "loaded": true,
+   "name": "ty.warm_sea",
+   "of": "ty.warm_sea",
+   "steps": []
+  },
+  {
+   "color": 5,
+   "id": "freshet",
+   "loaded": true,
+   "name": "ty.freshet",
+   "of": "ty.freshet",
+   "steps": []
+  },
+  {
+   "color": 0,
+   "id": "wet",
+   "loaded": true,
+   "name": "ty.wet",
+   "of": "ty.wet",
+   "steps": []
+  },
+  {
+   "color": 1,
+   "id": "storm",
+   "loaded": true,
+   "name": "ty.storm",
+   "of": "ty.storm",
+   "steps": []
+  }
+ ],
+ "tracks": [
+  {
+   "cap": null,
+   "emitter": {
+    "bright": null,
+    "follow": true,
+    "level": {
+     "fixed": 0.045
+    },
+    "midi": 38,
+    "sway": {
+     "depth": 0.4,
+     "steps": 36
+    },
+    "type": "hold",
+    "variants": []
+   },
+   "id": "bed",
+   "kind": "drone",
+   "name": "Bed, the chord's root (cello)",
+   "origin": {
+    "by": "studio drone bed",
+    "pack": null,
+    "take": null
+   },
+   "strip": {
+    "level": 0.9,
+    "mute": false,
+    "pan": null,
+    "solo": false
+   },
+   "when": null
+  },
+  {
+   "cap": null,
+   "emitter": {
+    "bright": null,
+    "count": {
+     "fixed": 1
+    },
+    "degree": {
+     "fixed": 4
+    },
+    "gate": "daylen",
+    "register": {
+     "order": "listed",
+     "spacing_degrees": 2
+    },
+    "ring_slots": 1.5,
+    "stagger": 0.25,
+    "sub_steps": 1,
+    "type": "series",
+    "variants": [],
+    "velocity": {
+     "bind": {
+      "domain": [
+       8.5,
+       15.8
+      ],
+      "field": "daylen",
+      "flip": false,
+      "range": [
+       0.15,
+       0.35
+      ],
+      "round": false
+     }
+    },
+    "walk_down_when": null,
+    "tie": true
+   },
+   "id": "pad",
+   "kind": "pad",
+   "layer": "daylen",
+   "name": "Bed, held: day length (pad)",
+   "strip": {
+    "level": 0.45,
+    "mute": false,
+    "pan": {
+     "fixed": 0.2
+    },
+    "solo": false
+   },
+   "when": null
+  },
+  {
+   "cap": null,
+   "emitter": {
+    "bright": null,
+    "count": {
+     "fixed": 1
+    },
+    "degree": {
+     "fixed": 0
+    },
+    "gate": "tide_wash",
+    "register": {
+     "order": "listed",
+     "spacing_degrees": 2
+    },
+    "ring_slots": 1.5,
+    "stagger": 0.25,
+    "sub_steps": 1,
+    "type": "series",
+    "variants": [],
+    "velocity": {
+     "bind": {
+      "domain": [
+       0.15,
+       1.0
+      ],
+      "field": "tide_wash",
+      "flip": false,
+      "range": [
+       0.2,
+       0.9
+      ],
+      "round": false
+     }
+    },
+    "walk_down_when": null
+   },
+   "id": "wash",
+   "kind": "oceandrum",
+   "layer": "tide_wash",
+   "name": "Tides: king tides and the 18.6-year cycle (ocean drum)",
+   "strip": {
+    "level": 0.8,
+    "mute": false,
+    "pan": {
+     "fixed": -0.2
+    },
+    "solo": false
+   },
+   "when": null
+  },
+  {
+   "cap": null,
+   "emitter": {
+    "bright": null,
+    "count": {
+     "fixed": 1
+    },
+    "degree": {
+     "bind": {
+      "domain": [
+       -300,
+       300
+      ],
+      "field": "sea_level",
+      "flip": false,
+      "range": [
+       0,
+       6
+      ],
+      "round": true
+     }
+    },
+    "gate": "sea_level",
+    "register": {
+     "order": "listed",
+     "spacing_degrees": 2
+    },
+    "ring_slots": 1.5,
+    "stagger": 0.25,
+    "sub_steps": 1,
+    "type": "series",
+    "variants": [],
+    "velocity": {
+     "fixed": 0.5
+    },
+    "walk_down_when": null,
+    "tie": true
+   },
+   "id": "level",
+   "kind": "bass",
+   "layer": "sea_level",
+   "name": "Sea level, the year's mean (bass, a step per 100 mm)",
+   "strip": {
+    "level": 0.7,
+    "mute": false,
+    "pan": {
+     "fixed": 0.0
+    },
+    "solo": false
+   },
+   "when": null,
+   "octave": -1
+  },
+  {
+   "cap": null,
+   "emitter": {
+    "bright": null,
+    "count": {
+     "fixed": 1
+    },
+    "degree": {
+     "bind": {
+      "domain": [
+       0.5,
+       2.0
+      ],
+      "field": "warm_sea",
+      "flip": false,
+      "range": [
+       9,
+       13
+      ],
+      "round": true
+     }
+    },
+    "gate": "warm_sea",
+    "register": {
+     "order": "listed",
+     "spacing_degrees": 2
+    },
+    "ring_slots": 1.5,
+    "stagger": 0.25,
+    "sub_steps": 1,
+    "type": "series",
+    "variants": [],
+    "velocity": {
+     "bind": {
+      "domain": [
+       0.5,
+       2.0
+      ],
+      "field": "warm_sea",
+      "flip": false,
+      "range": [
+       0.3,
+       0.8
+      ],
+      "round": false
+     }
+    },
+    "walk_down_when": null,
+    "tie": true
+   },
+   "id": "glass",
+   "kind": "wineglass",
+   "layer": "warm_sea",
+   "name": "Warm sea at Race Rocks (wineglasses)",
+   "strip": {
+    "level": 0.55,
+    "mute": false,
+    "pan": {
+     "fixed": 0.3
+    },
+    "solo": false
+   },
+   "when": null
+  },
+  {
+   "cap": null,
+   "emitter": {
+    "bright": null,
+    "count": {
+     "fixed": 5
+    },
+    "degree": {
+     "bind": {
+      "domain": [
+       0.4,
+       4.0
+      ],
+      "field": "freshet",
+      "flip": false,
+      "range": [
+       7,
+       11
+      ],
+      "round": true
+     }
+    },
+    "gate": "freshet",
+    "register": {
+     "order": "listed",
+     "spacing_degrees": 2
+    },
+    "ring_slots": 1.5,
+    "stagger": 0.25,
+    "sub_steps": 5,
+    "type": "series",
+    "variants": [],
+    "velocity": {
+     "fixed": 0.45
+    },
+    "walk_down_when": null
+   },
+   "id": "freshet",
+   "kind": "pluck",
+   "layer": "freshet",
+   "name": "The Fraser freshet, a run for the salinity dip (pluck)",
+   "strip": {
+    "level": 0.6,
+    "mute": false,
+    "pan": {
+     "fixed": -0.35
+    },
+    "solo": false
+   },
+   "when": null
+  },
+  {
+   "cap": null,
+   "emitter": {
+    "bright": null,
+    "count": {
+     "fixed": 1
+    },
+    "degree": {
+     "bind": {
+      "domain": [
+       1.0,
+       2.2
+      ],
+      "field": "wet",
+      "flip": false,
+      "range": [
+       7,
+       13
+      ],
+      "round": true
+     }
+    },
+    "gate": "wet",
+    "register": {
+     "order": "listed",
+     "spacing_degrees": 2
+    },
+    "ring_slots": 1.5,
+    "stagger": 0.25,
+    "sub_steps": 1,
+    "type": "series",
+    "variants": [],
+    "velocity": {
+     "fixed": 0.35
+    },
+    "walk_down_when": null
+   },
+   "id": "rain",
+   "kind": "piano",
+   "layer": "wet",
+   "name": "Wet months, higher for wetter (piano)",
+   "strip": {
+    "level": 0.55,
+    "mute": false,
+    "pan": {
+     "fixed": 0.25
+    },
+    "solo": false
+   },
+   "when": null
+  },
+  {
+   "cap": null,
+   "emitter": {
+    "bright": null,
+    "count": {
+     "fixed": 1
+    },
+    "degree": {
+     "fixed": 0
+    },
+    "gate": "storm",
+    "register": {
+     "order": "listed",
+     "spacing_degrees": 2
+    },
+    "ring_slots": 1.5,
+    "stagger": 0.25,
+    "sub_steps": 1,
+    "type": "series",
+    "variants": [],
+    "velocity": {
+     "bind": {
+      "domain": [
+       80,
+       105
+      ],
+      "field": "storm",
+      "flip": false,
+      "range": [
+       0.3,
+       0.9
+      ],
+      "round": false
+     }
+    },
+    "walk_down_when": null
+   },
+   "id": "wind",
+   "kind": "bowedcymbal",
+   "layer": "storm",
+   "name": "Storm months (bowed cymbal for the wind)",
+   "strip": {
+    "level": 0.4,
+    "mute": false,
+    "pan": {
+     "fixed": 0.1
+    },
+    "solo": false
+   },
+   "when": null
+  }
+ ]
+}

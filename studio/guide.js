@@ -2,7 +2,10 @@
 // Each step points at a place on the page and may offer a "Try it" edit (take ops, so Undo takes
 // it back). Names no pack: the words and the edits are the catalogue's.
 
-const PLACES = { play: "play", layers: "layers", dock: "presets", sound: "sound", laydown: "tracks", loop: "loopset", harmony: "harmony", map: "tab-map", eda: "eda", panes: "panetabs", pace: "takepace" };
+// A place is an element id, or a selector for a dock card (found by its fold key).
+const PLACES = { play: "play", layers: "layers", dock: "presets", sound: "sound", laydown: "tracks", loop: "loopset", harmony: "harmony", map: "tab-map", eda: "eda", panes: "panetabs", pace: "takepace",
+  articulation: "[data-fold=articulation]", chords: "[data-fold=chords]" };
+const find = (p) => (!p ? null : p.startsWith("[") ? document.querySelector(p) : document.getElementById(p));
 
 export class Guide {
   // `ui`: { box, say(text), apply(ops, label) -> bool, take() -> current take name }
@@ -34,16 +37,21 @@ export class Guide {
     kids.push(row);
     box.replaceChildren(...kids);
     box.hidden = false;
-    this.point(PLACES[s.at]);
+    // The host first opens what the place sits in (a dock tab, a pane, a folded card), so the
+    // highlight is never on something hidden.
+    // Folds are drawn a frame later, so the reveal and the pointer run again on the next frame.
+    const go = () => { this.ui.reveal?.(s.at, find(PLACES[s.at]), s); this.point(PLACES[s.at]); };
+    go(); requestAnimationFrame(go);
     this.ui.say(`Step ${this.i + 1} of ${this.t.steps.length}. ${s.say}`);
-    (keep === "back" && !back.disabled ? back : next).focus();
+    // preventScroll: focusing the Guide's button must not scroll the pointed place away again.
+    (keep === "back" && !back.disabled ? back : next).focus({ preventScroll: true });
     this.ui.opened?.(true);
   }
   point(id) {
     for (const n of document.querySelectorAll(".gpoint")) n.classList.remove("gpoint");
-    const n = id && document.getElementById(id);
+    const n = find(id);
     const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    if (n) { n.classList.add("gpoint"); n.scrollIntoView({ block: "nearest", behavior: still ? "auto" : "smooth" }); }
+    if (n) { n.classList.add("gpoint"); n.scrollIntoView({ block: "center", behavior: still ? "auto" : "smooth" }); }
   }
   // `user`: closed by the reader, so focus goes back to what opened the Guide.
   close(user = false) {

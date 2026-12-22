@@ -128,6 +128,32 @@ export class WasmSession {
         return this;
     }
     /**
+     * Replays an edit log file (`sg-edit-log/1`) on the open take, all or none: each entry as
+     * its own `by`, checked against the file. Returns the counts as JSON.
+     * @param {string} log_json
+     * @returns {string}
+     */
+    replay(log_json) {
+        let deferred3_0;
+        let deferred3_1;
+        try {
+            const ptr0 = passStringToWasm0(log_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            const len0 = WASM_VECTOR_LEN;
+            const ret = wasm.wasmsession_replay(this.__wbg_ptr, ptr0, len0);
+            var ptr2 = ret[0];
+            var len2 = ret[1];
+            if (ret[3]) {
+                ptr2 = 0; len2 = 0;
+                throw takeFromExternrefTable0(ret[2]);
+            }
+            deferred3_0 = ptr2;
+            deferred3_1 = len2;
+            return getStringFromWasm0(ptr2, len2);
+        } finally {
+            wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
+        }
+    }
+    /**
      * Any command, as the CLI runs it. Returns the result as JSON text.
      * @param {string} id
      * @param {string} params_json

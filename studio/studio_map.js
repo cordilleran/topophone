@@ -4,6 +4,8 @@ import { el, extent, glyph, picker, sv } from "./studio_ui.js";
 import { $, barAt, COLORS, MAPST, nowT, S, say, trackColor, view } from "./studio_state.js";
 import { edit, trackField } from "./studio_edits.js";
 import { restoreFocus } from "./studio_render.js";
+import { at as ringsAt, mapViewPicker, RINGS, ringKeys } from "./studio_rings.js";
+import { seek } from "./studio_playback.js";
 // ---- Map tab -------------------------------------------------------------
 // Web Mercator stretches distance by 1 / cos(latitude): a kilometre on the ground is that many
 // projected kilometres at the sites' middle latitude. Other projections are taken as true.
@@ -108,7 +110,18 @@ function shapeD(shape, x, y, r) {
   if (shape === "diamond") { const a = r * 1.2; return `M${x} ${y - a}L${x + a} ${y}L${x} ${y + a}L${x - a} ${y}Z`; }
   return `M${x - r} ${y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`;
 }
+// Map or Rings: one figure at a time, the heading and the view picker above it.
+function showView() {
+  const rings = RINGS.view === "rings";
+  $("mapfig").hidden = rings; $("ringfig").hidden = !rings; $("map-h").textContent = rings ? "Rings" : "Map";
+  // The map's own side panels say nothing about the rings: Rings takes the whole width.
+  $("panel-map").classList.toggle("ringsview", rings);
+  $("mapviewbox").replaceChildren(mapViewPicker(() => { showView(); renderMap(true); }));
+  const cv = $("ringcv"); if (!cv.onkeydown) cv.onkeydown = (e) => ringKeys(e, seek);
+}
 export function renderMap(full) {
+  if (full) showView();
+  if (RINGS.view === "rings") { if (full && S.RINGS) S.RINGS.score = null; ringsAt(nowT()); return; }
   if (!S.MAP) return;
   const svg = $("mapsvg"), t = nowT(), i = barAt(t);
   // Per frame: no layout read, no layer lists, sizes only when the step changes,

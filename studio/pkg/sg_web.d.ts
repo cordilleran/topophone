@@ -33,6 +33,11 @@ export class WasmSession {
     hold_plain(plan: string): void;
     constructor();
     /**
+     * Replays an edit log file (`sg-edit-log/1`) on the open take, all or none: each entry as
+     * its own `by`, checked against the file. Returns the counts as JSON.
+     */
+    replay(log_json: string): string;
+    /**
      * Any command, as the CLI runs it. Returns the result as JSON text.
      */
     run(id: string, params_json: string): string;
@@ -61,6 +66,7 @@ export interface InitOutput {
     readonly wasmsession_hold: (a: number, b: number, c: number) => [number, number];
     readonly wasmsession_hold_plain: (a: number, b: number, c: number) => [number, number];
     readonly wasmsession_new: () => number;
+    readonly wasmsession_replay: (a: number, b: number, c: number) => [number, number, number, number];
     readonly wasmsession_run: (a: number, b: number, c: number, d: number, e: number) => [number, number, number, number];
     readonly wasmsession_stage_f32: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly wasmsession_stage_f64: (a: number, b: number, c: number, d: number, e: number) => void;

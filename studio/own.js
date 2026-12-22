@@ -6,7 +6,9 @@ import { fromSourceJson } from "./sources.js";
 
 export const OWN = "own.";
 export const isOwn = (id) => typeof id === "string" && id.startsWith(OWN);
-export const MAX_FILES = 8;
+export const MAX_FILES = 16;
+// Values in all the files of a pack (each file is held to sources.js MAX_ELEMENTS on its own).
+export const MAX_PACK_VALUES = 2e7;
 
 // FNV-1a 32: an id for the content, not a security check (crypto.subtle is missing on plain http).
 export function fnv(text) {
@@ -46,6 +48,8 @@ export function ownEntry(files) {
     seen.add(id);
     r.descriptor = { ...r.descriptor, id, kind: "sg-source-json", path_hint: String(f.name).slice(0, 120) };
     reads.push(r);
+    const values = reads.reduce((n, x) => n + Object.values(x.arrays).reduce((m, a) => m + a.length, 0), 0);
+    if (values > MAX_PACK_VALUES) throw new Error(`${f.name}: more than ${MAX_PACK_VALUES} values in all the files together; open fewer files, or a shorter window or longer step`);
     docs.push({ name: String(f.name).slice(0, 120), doc: { ...j, descriptor: { ...j.descriptor, id } } });
   }
   const names = files.map((f) => String(f.name).slice(0, 60));

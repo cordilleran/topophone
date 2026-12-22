@@ -8,13 +8,13 @@ import { unitsOf } from "./studio_tracks.js";
 // ---- Transform: level bars and the transfer curve ------------------------------
 // The engine's binding (sg-score take::bind): the value's place in the domain, flipped, bent by
 // the curve, snapped to the levels, then the range.
-function bindPlace(b, x) {
+export function bindPlace(b, x) {
   let u = Math.max(0, Math.min(1, (x - b.domain[0]) / (b.domain[1] - b.domain[0] || 1)));
   if (b.flip) u = 1 - u;
   if (b.curve > 0) u = u ** b.curve;
   return u;
 }
-function bindOut(b, x) { let u = bindPlace(b, x); if (b.levels >= 2) u = Math.round(u * (b.levels - 1)) / (b.levels - 1); const v = b.range[0] + (b.range[1] - b.range[0]) * u; return b.round ? Math.round(v) : v; }
+export function bindOut(b, x) { let u = bindPlace(b, x); if (b.levels >= 2) u = Math.round(u * (b.levels - 1)) / (b.levels - 1); const v = b.range[0] + (b.range[1] - b.range[0]) * u; return b.round ? Math.round(v) : v; }
 export const LB = { chan: null, sel: null };
 export function renderLevelBars() {
   const box = $("levelbars"), l = layerById(S.selLayer);

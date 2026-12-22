@@ -10,7 +10,7 @@ function show(p) {
   at[PH] = panels.scrollTop; PH = p;
   document.body.dataset.ph = p;
   for (const b of $("phnav").children) b.setAttribute("aria-current", String(b.dataset.ph === p));
-  $("phmore").hidden = p !== "more"; $("phsub").hidden = p !== "tracks"; sub(SUB, true);
+  $("phmore").hidden = $("phpack").hidden = p !== "more"; $("phsub").hidden = p !== "tracks"; sub(SUB, true);
   for (const b of $("phmore").children) b.setAttribute("aria-pressed", String(b.dataset.tab === MORE));
   $(`tab-${p === "more" ? MORE : "studio"}`).click();
   panels.scrollTop = at[p] || 0;
@@ -25,10 +25,13 @@ function sub(k, quiet) {
   if (k !== "lanes" && $(`pt-${k}`).getAttribute("aria-selected") !== "true") $(`pt-${k}`).click();
   panels.scrollTop = 0; window.dispatchEvent(new Event("resize"));
 }
+// On a phone the pack (its menu opens, saves and imports) lives in the Sources panel, not the header.
+const PACK = $("packpick"), PACK_AT = PACK.nextElementSibling;
 function apply() {
   $("phnav").hidden = !MQ.matches;
+  if (MQ.matches) $("phpack").append(PACK); else PACK_AT.before(PACK);
   if (MQ.matches) show(PH);
-  else { $("phmore").hidden = true; $("phsub").hidden = true; delete document.body.dataset.ph; delete document.body.dataset.sub; tipOff(); }
+  else { $("phmore").hidden = $("phpack").hidden = true; $("phsub").hidden = true; delete document.body.dataset.ph; delete document.body.dataset.sub; tipOff(); }
 }
 for (const b of $("phnav").children) b.addEventListener("click", () => { if (b.dataset.ph !== PH) show(b.dataset.ph); });
 for (const b of $("phmore").children) b.addEventListener("click", () => { MORE = b.dataset.tab; show("more"); });
@@ -81,6 +84,11 @@ document.addEventListener("click", (e) => {
   if (!MQ.matches) return;
   if (e.target.closest?.(".keypill")) show("sound");
   else if (e.target.closest?.("#guidebtn") && PH !== "tracks") show("tracks");
+});
+// Two taps on a track's name rename it: the Sound panel, its name box focused.
+document.addEventListener("sg:renametrack", () => {
+  if (!MQ.matches) return;
+  show("sound"); const b = $("trackname"); if (b) { b.focus(); b.select(); }
 });
 MQ.addEventListener("change", apply);
 // studio.js starts with the pack; the panels can be chosen before it is ready.

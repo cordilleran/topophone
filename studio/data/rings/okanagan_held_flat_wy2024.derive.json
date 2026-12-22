@@ -1,0 +1,18 @@
+{
+ "schema": "sg-derive/1",
+ "id": "okanagan_held_flat_wy2024",
+ "rule": "held_flat/1",
+ "input": {
+  "path": "../okanagan_2010_2024.json",
+  "variable": "discharge",
+  "site": "08NM050"
+ },
+ "from": "2023-10-01",
+ "to": "2024-09-30",
+ "output": {
+  "id": "okanagan_held_flat_wy2024",
+  "path": "okanagan_held_flat_wy2024.json",
+  "licence": "Environment and Climate Change Canada Data Services End-use Licence 2.1.1",
+  "credit": "Environment and Climate Change Canada, Water Survey of Canada"
+ }
+}
