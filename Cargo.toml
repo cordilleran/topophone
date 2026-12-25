@@ -7,7 +7,7 @@ resolver = "3"
 members = ["crates/sg-core", "crates/sg-timeseries", "crates/sg-score", "crates/sg-engine", "crates/sg-cli", "crates/sg-web"]
 
 [workspace.package]
-version = "0.5.0"
+version = "0.5.1"
 edition = "2024"
 license = "Apache-2.0"
 rust-version = "1.99"
@@ -19,8 +19,8 @@ serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 # Pinned to wasm-bindgen-cli 0.2.129 (docs/dev/BUILDING.md): the two must match exactly.
 wasm-bindgen = "=0.2.129"
-# terrio v0.10.0, the commit Customs reviewed on 11-28 (92be754d). Multidim reads only.
-terrio = { git = "https://github.com/opengeos/terrio", rev = "92be754da2fc941261df120849d45e2bc30d7c18", default-features = false, features = ["netcdf-hdf5", "zarr"] }
+# terrio v0.14.2, a reviewed commit (d1955712). Multidim reads only.
+terrio = { git = "https://github.com/opengeos/terrio", rev = "d19557121091abcd17bd0484cce38de8eefe91f2", default-features = false, features = ["netcdf-hdf5", "zarr"] }
 
 [profile.release]
 opt-level = 3

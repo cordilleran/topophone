@@ -101,7 +101,7 @@ export const popoverOpen = () => !!OPEN;
 // ---- Charts -----------------------------------------------------------------------------
 // A histogram: bars from zero with a 2 px gap, a count axis, the value axis's ends and units, a
 // median rule, and a per-bar tooltip. bins: a number, or explicit edges [e0, e1, ...].
-export function histChart(svg, { values, units = "", bins = 12, W = 300, H = 180, mark = null, blind = false, median = true, edgeLabels = null, color = null }) {
+export function histChart(svg, { values, units = "", bins = 12, W = 300, H = 180, mark = null, median = true, edgeLabels = null, color = null }) {
   svg.replaceChildren(); svg.classList.add("chart"); svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
   if (!values.length) return [];
   const xs = values.slice().sort((a, b) => a - b), lo = xs[0], hi = xs[xs.length - 1] > lo ? xs[xs.length - 1] : lo + 1;
@@ -109,13 +109,13 @@ export function histChart(svg, { values, units = "", bins = 12, W = 300, H = 180
   for (const x of xs) { let i = edges.findIndex((e, j) => j < n && x >= e && (x < edges[j + 1] || j === n - 1)); if (i < 0) i = x < edges[0] ? 0 : n - 1; c[i]++; }
   const top = Math.max(1, ...c), L = 40, R = 6, Tp = 20, B = 30, bw = (W - L - R) / n, yt = niceTicks(0, top, 3);
   const Y = (k) => Tp + (1 - k / yt[yt.length - 1]) * (H - Tp - B), XV = (v) => L + ((v - edges[0]) / (edges[n] - edges[0] || 1)) * (W - L - R);
-  for (const k of yt) { svg.append(sv("line", { x1: L, x2: W - R, y1: Y(k), y2: Y(k), class: "grid" })); if (blind) continue; const t = sv("text", { x: L - 5, y: Y(k) + 4, "text-anchor": "end" }); t.textContent = String(k); svg.append(t); }
+  for (const k of yt) { svg.append(sv("line", { x1: L, x2: W - R, y1: Y(k), y2: Y(k), class: "grid" })); const t = sv("text", { x: L - 5, y: Y(k) + 4, "text-anchor": "end" }); t.textContent = String(k); svg.append(t); }
   const col = color || seriesColors()[0];
-  c.forEach((k, i) => { const r = sv("rect", { x: (L + i * bw + 1).toFixed(1), y: Y(k).toFixed(1), width: Math.max(1, bw - 2).toFixed(1), height: (Y(0) - Y(k)).toFixed(1), rx: "2", fill: col, class: i === mark ? "marked" : "" }); const tt = sv("title"); tt.textContent = blind ? `bin ${i + 1}: ${k} steps` : `${fmtAxis(edges[i])} to ${fmtAxis(edges[i + 1])}: ${k} steps`; r.append(tt); svg.append(r); });
+  c.forEach((k, i) => { const r = sv("rect", { x: (L + i * bw + 1).toFixed(1), y: Y(k).toFixed(1), width: Math.max(1, bw - 2).toFixed(1), height: (Y(0) - Y(k)).toFixed(1), rx: "2", fill: col, class: i === mark ? "marked" : "" }); const tt = sv("title"); tt.textContent = `${fmtAxis(edges[i])} to ${fmtAxis(edges[i + 1])}: ${k} steps`; r.append(tt); svg.append(r); });
   if (edgeLabels) edgeLabels.forEach((lb, i) => { if (!lb || (n > 8 && i % 2)) return; const t = sv("text", { x: L + (i + 0.5) * bw, y: H - B + 15, "text-anchor": "middle" }); t.textContent = lb; svg.append(t); });
-  else if (!blind) for (const [x, v, a] of [[L, edges[0], "start"], [W - R, edges[n], "end"]]) { const t = sv("text", { x, y: H - B + 15, "text-anchor": a }); t.textContent = fmtAxis(v); svg.append(t); }
+  else for (const [x, v, a] of [[L, edges[0], "start"], [W - R, edges[n], "end"]]) { const t = sv("text", { x, y: H - B + 15, "text-anchor": a }); t.textContent = fmtAxis(v); svg.append(t); }
   const med = midOf(xs);
-  if (!blind && median) svg.append(sv("line", { x1: XV(med), x2: XV(med), y1: Tp, y2: H - B, class: "median" }));
+  if (median) svg.append(sv("line", { x1: XV(med), x2: XV(med), y1: Tp, y2: H - B, class: "median" }));
   const ut = sv("text", { x: L, y: 12, class: "title" }); ut.textContent = `steps by ${units || "value"}`; svg.append(ut);
   return c;
 }

@@ -1,10 +1,10 @@
 """Headless Firefox run of the workbench page's session script:
   python3 -I scripts/test_workbench_page.py <outdir>
-For every catalogue entry: open it, check the EDA views (open, then blind, then open again), step
-and seek by keyboard, switch tabs, mark (open and blind), check page = CLI on every plan, render
+For every catalogue entry: open it, check the EDA views, step
+and seek by keyboard, switch tabs, mark, check page = CLI on every plan, render
 engine B offline and count what it scheduled. DPR 1 and 2 for every entry, screenshots of both
 tabs at DPR 2. Exits 1 on any failed check. Stdlib only."""
-import importlib.util, base64, json, re, sys, time
+import importlib.util, base64, json, sys, time
 from pathlib import Path
 
 OUT = Path(sys.argv[1]); OUT.mkdir(parents=True, exist_ok=True)
@@ -103,44 +103,19 @@ def run_entry(sid, e, dpr, zarr=False):
     cv = js(sid, "return {tab: window.__sg.state().tab, rows: document.querySelectorAll('#now tbody tr').length, legend: document.querySelectorAll('#legend li').length, heading: document.getElementById('nowcap').textContent, dots: document.querySelectorAll('#overlay circle.dot').length}")
     r["canvas"] = cv
     need(cv["tab"] == "canvas" and cv["rows"] == st["bar_voices"] and cv["legend"] > 0 and cv["dots"] == st["voices"], f"{tag}: canvas panel, legend and map ({cv})")
-    # Open shows what blind hides: find a step whose panel has a share, say it, mark it.
+    # Find a step whose panel has a share, say it, mark it.
     js(sid, "const k=document.getElementById('seek'); k.value=String(Math.min(Number(k.max), %d)); k.dispatchEvent(new Event('input')); k.blur();" % e.get("test_bar", 200))
     time.sleep(0.4)
     blur(sid)  # focus is still on the Canvas tab, where shortcuts rightly do nothing
     keys(sid, "s"); time.sleep(0.4)
     o = js(sid, "return {live: document.getElementById('live').textContent, shares: [...document.querySelectorAll('#now tbody tr td:nth-child(3)')].map(t=>t.textContent).filter(Boolean).length, values: [...document.querySelectorAll('#now tbody tr td:nth-child(2)')].map(t=>t.textContent)}")
     r["open_step"] = o
-    need((o["shares"] == 0 and "%" not in o["live"] and "with a value" in o["live"] and any(o["values"])) if e.get("plans") and not usual(e) else "%" in o["live"] and o["shares"] > 0, f"{tag}: open says and shows shares ({o['live']})")
+    need((o["shares"] == 0 and "%" not in o["live"] and "with a value" in o["live"] and any(o["values"])) if e.get("plans") and not usual(e) else "%" in o["live"] and o["shares"] > 0, f"{tag}: the step says and shows shares ({o['live']})")
     keys(sid, "l"); time.sleep(0.2)
-    js(sid, "document.getElementById('hide').click()")
-    wait(sid, "window.__sg.state().mode === 'blind'")
-    time.sleep(0.8)
-    blur(sid)
-    keys(sid, "s"); time.sleep(0.4)
-    b = js(sid, "return {live: document.getElementById('live').textContent, shares: [...document.querySelectorAll('#now tbody tr td:nth-child(3)')].map(t=>t.textContent).filter(Boolean).length, values: [...new Set([...document.querySelectorAll('#now tbody tr td:nth-child(2)')].map(t=>t.textContent))], badge: !document.getElementById('modebadge').hidden, cast: document.getElementById('cast').textContent}")
-    r["blind_step"] = b
-    label = js(sid, "return window.__sg.state().label")
-    nums = [t for t in re.findall(r"\d+(?:\.\d+)?", b["live"]) if t not in re.findall(r"\d+", label)]
-    # Only counts of voices may remain: no decimal, nothing above the voice count.
-    need(all("." not in t and int(t) <= st["voices"] for t in nums), f"{tag}: blind words hold only counts ({b['live']})")
-    need("%" not in b["live"] and b["shares"] == 0 and b["values"] == ["·"] and b["badge"] and "%" not in b["cast"], f"{tag}: blind hides shares and values ({b})")
     keys(sid, "l"); time.sleep(0.2)
-    v_blind = js(sid, "return window.__sg.views()")
-    js(sid, "document.getElementById('tab-eda').click()")
-    r["views_blind"] = v_blind
-    for v in v_blind:
-        structure = v["id"] in ("coverage", "gaps")
-        need(v["svg"] == structure and (v["table"] == structure), f"{tag}: blind {v['id']} {'keeps' if structure else 'drops'} its chart and table ({v})")
-        if not structure:
-            need(not re.search(r"Highest|Lowest|median \d", v["words"]), f"{tag}: blind {v['id']} words carry no values")
-    js(sid, "document.getElementById('hide').click()")
-    wait(sid, "window.__sg.state().mode === 'open'")
-    time.sleep(0.8)
-    v_back = js(sid, "return window.__sg.views()")
-    need(all(v["svg"] for v in v_back), f"{tag}: views come back when the numbers are shown")
     m = js(sid, "return window.__sg.marks()")
     r["marks"] = m
-    need(len(m) == 2 and [x["mode"] for x in m] == ["open", "blind"] and all(x["source_hash"].startswith("fnv1a64:") and x["label"] for x in m), f"{tag}: marks carry mode, label and source hash ({m})")
+    need(len(m) == 2 and all(x["source_hash"].startswith("fnv1a64:") and x["label"] for x in m), f"{tag}: marks carry label and source hash ({m})")
     par = js(sid, "const done = arguments[arguments.length-1]; window.__sg.parity().then(done)", asynch=True)
     r["parity"] = par
     need(all(x == "identical" for x in par.values()) and len(par) == len(e["plans"]), f"{tag}: page = CLI on every plan ({par})")

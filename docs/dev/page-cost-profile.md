@@ -32,7 +32,7 @@ The level measure's own code did not change; the gap between 23 s and 14 s on Pl
 
 ## What was found, and what was done
 
-1. **Fields read again after every edit (442 ms).** Each lane draws its field's median line, and the views were thrown away on every rebuild; each `take.fields` call shapes the sources and computes the whole table again. Now the views are kept until what makes them changes: the shapers, clock, derive, layers or sources, the take or pack, or values hidden. A mute, level, voice or harmony edit reads none.
+1. **Fields read again after every edit (442 ms).** Each lane draws its field's median line, and the views were thrown away on every rebuild; each `take.fields` call shapes the sources and computes the whole table again. Now the views are kept until what makes them changes: the shapers, clock, derive, layers or sources, or the take or pack. A mute, level, voice or harmony edit reads none.
 2. **The level measured after every edit (16 to 26 s of offline rendering).** This is what heated the laptop. The level is now measured on Play and on export only. A take made louder while it plays is levelled at the next Play; the WAV and the roll still measure the take as it is first.
 3. **The draw loop ran while stopped (60 frames a second).** It now runs while the take plays, and after it stops until the meter has fallen to 0.0%, then sleeps; Play wakes it.
 4. **Hidden panes drawn on every edit.** The bottom pane (EDA, Drums, Drones) is drawn only when shown, as the Map, Composer and Sources tabs already were. The dock's three sections are still all drawn: together they cost 1 to 2 ms here, and the page tests reach controls in hidden sections.

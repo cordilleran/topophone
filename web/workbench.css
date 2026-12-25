@@ -48,7 +48,6 @@ tr.muted th[scope=row] { color: var(--mute); }
 #transport { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: 0.6rem 1rem; align-items: center; padding: 0.7rem 0; background: var(--ground); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); font: 0.92rem "DejaVu Sans", sans-serif; margin-top: 0.8rem; }
 #transport .seek input { width: 16rem; }
 #transport output { font-variant-numeric: tabular-nums; min-width: 6.5rem; display: inline-block; }
-.badge { font: 600 0.8rem "DejaVu Sans", sans-serif; color: var(--ground); background: var(--amber); border-radius: 4px; padding: 0.2rem 0.5rem; }
 [role=tablist] { display: flex; gap: 0.3rem; margin: 1rem 0 0; border-bottom: 1px solid var(--line); }
 [role=tab] { border-radius: 6px 6px 0 0; border-bottom: none; background: transparent; color: var(--ink2); }
 [role=tab][aria-selected=true] { background: #13283a; color: var(--ink); font-weight: 600; }

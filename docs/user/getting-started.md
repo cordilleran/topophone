@@ -14,7 +14,6 @@ If you know sonification but not this tool, this is the shortest path to "I see 
 2. Click a lane around **May** to move the playhead there, and press **Space** to pause. Press **4** for the data pane under the lanes, then **Trace**. Read down its table: the flow as measured, the same value after the layer's steps (a log scale squeezed to 0 to 1), its place in the pitch and loudness mappings, the scale degree, the chord, and the note the score plays. **Left** and **Right** move one day (**Shift**: ten days); the table follows.
 3. Press **1** for **Transform** on the right and pick **Rank** instead of **Log**. The Trace numbers change at once. Press **Space** to hear it: each day is now placed among the year's days, so the quiet winter spreads out and the flood flattens. **Undo** puts Log back.
 4. Open the **Map** tab and choose **Rings**: the same year as a clock face, October at the top, with a hand at the playhead.
-5. Go back to the **Studio** tab, press **H** for **Values hidden** and play again. Every number and curve goes; the lanes become flat bars that show only when something sounds. Try to hear the flood before you look.
 
 ## Words this page uses
 
@@ -37,7 +36,7 @@ If you know sonification but not this tool, this is the shortest path to "I see 
 
 ## What you see
 
-The tabs at the top: **Studio** (the lanes and the dock, below), **Map** (the sites, or the take as rings), **Sources** (weave another source into the take) and **Composer** (the page you publish, and saving).
+The tabs at the top: **Studio** (the lanes and the dock, below), **Map** (the sites, or the take as rings), **Sources** (weave another source into the take), **Composer** (the page you publish, and saving) and **Inspector** (every field of the open take in tables, searchable and edited in place).
 
 - **Catalogue and layers:** the catalogue lists the pack's fields, and a layer is a field from the data, through its transform steps. Unload a layer and its tracks go quiet.
 - **Tracks** (the lanes): each turns one layer into sound, as notes, a drone, a texture or drum hits.
@@ -45,6 +44,7 @@ The tabs at the top: **Studio** (the lanes and the dock, below), **Map** (the si
 - **Loop cards and scenes** (under the lanes): set the loop's span, then **Save as card** keeps it to loop again, and **Save mutes as scene** keeps the tracks muted now over that span. Inside a scene's span its mutes replace the tracks' own; the band above the lanes shows where each scene sits. The WAV and the roll play the scenes.
 - **The bottom pane:** **EDA** (charts of the selected field), **Drums** (the step grid) and **Drones** (the held tones).
 - **The dock's cards** fold to a coloured bar: click a bar to open or fold its card; **Open all** opens every card. **D** spreads the dock across the page as a console; **D** or **Escape** returns.
+- **At the foot:** **Log** lists every message and refusal from this session, **Edits** (**T**) lists every edit to the open take in words (newest first, with the ops behind each one), and **Keys** (**?**) lists the keyboard shortcuts.
 
 ## Played and measured values
 
@@ -54,8 +54,16 @@ A layer's steps (Fit, Log, Rank, Smooth and the rest) change the numbers a track
 - Under the played values' line (lowest, median, highest), a second line gives the measured field's, in its own units.
 - The chart's readout (hover, or focus the chart and press Left and Right) gives the measured value at each step beside the played one.
 - **Played | Measured** above the charts redraws them from the measured field. It is a way of looking, kept in this browser; it changes nothing in the take.
-- **Table** lists both, a played and a measured column for each voice.
+- **Table** lists both, a played and a measured column for each voice. Under each column head it counts the values and gaps and gives the range and median; press a head to sort low to high, again for high to low, and a third time for step order (gaps stay last, and the take does not change).
 - The readout over the lanes gives both: "0.15 · 1.62 m3/s". With more than one voice the measured value is their median.
+
+## Noise, figures, and how often a track plays
+
+All three are on the selected track's Sound section (2).
+
+- **Plays as: Noise**, on the Instrument card, turns a track that plays a field into a band of noise. Its loudness follows the field; its brightness and its place from left to right can each be fixed or follow another field. A step with a gap is silent.
+- **Figure**, beside the Rhythm card, lays a repeating shape over the pitch the data gives: an **arpeggio** through the chord, an **ostinato** you draw on a grid, or the whole chord at each hit, **strummed** or **struck**. The Rhythm card says when each hit lands. **Notes sounding** can follow a layer, so a dry month plays fewer of them. Salt Spring's arpeggio, ostinato and strummed takes each use one.
+- **How often**, on the Rhythm card of a take with measures, picks which steps a track reads: once a measure, every step, or the measure's divisions between. The card says how many of the track's values are heard. A note keeps its length.
 
 ## Harmony and the chord loop
 
@@ -63,7 +71,7 @@ Harmony (3) sets the key and mode on the dial, and the chords: a progression dra
 
 - **Loop chords by a field** lets the data choose which chords play: **Auto** splits a few whole-number codes into a loop each or splits other fields at the median, **3 / 4 / 5 shares** splits at the terciles, quartiles or quintiles so each loop plays about as often as the others, and **By usual** splits a share-of-usual or rank field into below usual, about usual and above usual (refused with a reason on other fields). A split that would leave a loop empty is refused with a reason, and any loop that never plays is named in words. Fields that change slowly are offered first (their names end in `_bar`), so the chords do not change every step.
 - **Several sites together:** a field with several sites is marked `(N sites)`. Picking one adds a step-level reduction (median across sites, with a switch to mean) and points the loop at it in one edit, so **Undo** removes both.
-- **Who chose:** Harmony and the chord lane say which choices are the data's and which are yours (for example, the data picks which loop plays while the loops' chords are yours, or every chord is yours). With values hidden, no numbers are shown.
+- **Who chose:** Harmony and the chord lane say which choices are the data's and which are yours (for example, the data picks which loop plays while the loops' chords are yours, or every chord is yours).
 - Type each loop's chords as roman numerals against the key (`i VI iv v`; on a scale that is not seven tones, numerals of its degrees, `I IV II V`). The chord names are echoed beside them. Changing the split keeps your existing loops' chords where the count allows.
 - **A chord lasts** 1, 2, 4 or 8 measures. Chords change on that grid, counted from the take's first step. When the field moves to a new range, that range's loop starts again from its first chord; a gap in the field holds the chord.
 - **Diminished chords:** **As written** plays every degree as typed. **Guarded** plays a diminished chord as the chord a third below, so no diminished chord sounds; the echo shows each swap ("Bdim → G"). The guard works on seven-tone scales only.
@@ -85,20 +93,16 @@ In the **Map** tab, **Map | Rings** switches the figure. Rings shows the take as
 | 4, 5, 6 | the bottom pane: EDA, Drums, Drones |
 | G | the Guide |
 | O | Data only: the take without its made parts (drawn lines, scenes, an opening and ending), on and off |
-| H | values hidden, on and off |
 | E | Explain: notes across the page (data credits, each layer's chain) and a sentence about the data at this step |
 | B | Before: hear the take as it was loaded |
 | S | split the selected track at the playhead |
+| F | fit the tracks: slim lanes, more on one screen |
+| Ctrl+Z, Ctrl+Shift+Z | undo, redo |
 | Alt+Up, Alt+Down | move the selected track (or map layer) |
 | D | the console: the dock across the page (D or Escape returns) |
+| T | the Edits panel: every edit to this take, save and replay |
 | ? | the keys, listed in the page (also the Keys button at the foot) |
-| Escape | close the key list, the log, a popover or the console |
-
-## Values hidden
-
-Press **H** to work by ear. The page then shows no value: no lines, no numbers and no list of the data's fields. The lanes draw every note and drone at one height, so they show where something sounds but not how much; a chord lane placed by the data shows one block, "by data"; Trace and the Rings table wait until values are shown. The music keeps playing, and the words say only what is structure (labels, counts, how many sites report), to test understanding of the data before you read it.
-
-An agent joined to the page is off until you show the values again. It can only stop the sound.
+| Escape | close the key list, the log, the edits panel, a popover or the console |
 
 ## Your own data
 
@@ -116,8 +120,9 @@ An agent joined to the page is off until you show the values again. It can only 
 ## Save your work
 
 - **Save take (JSON)** saves the take: its layers, tracks and harmony. **Open a take** loads it again, on the same pack.
-- **Save roll (HTML)** saves one web page that plays the take on its own, with nothing to install or fetch. It shows the values and the words, so it is not made while values are hidden.
+- **Save roll (HTML)** saves one web page that plays the take on its own, with nothing to install or fetch. It shows the values and the words.
 - **Save sound (WAV)** saves what you hear as a WAV file, as loud as the page at full volume. The credits are written in the file. Press it again to stop.
+- **Save edit log** and **Open edit log** (in the **Edits** panel, **T**) save and inspect the open take's edit history as a JSON file (`sg-edit-log/1`). Opening a log checks it and counts its edits without running anything; **Replay** runs every entry in order or none at all, against the take it started from. A log saved from a reopened draft starts from that draft, not from the shipped take.
 
 The **Take** menu ends with two actions. **New blank take…** starts a take with no tracks over every source of the pack, at the steps of the take you had open: add fields from the field list, or variables from **Sources** (+ layer). **Rename this take…** sets the name the pack saves it under.
 
@@ -129,4 +134,4 @@ The page also keeps a draft of each take you edit, the last eight of each pack, 
 
 ## On a phone
 
-A narrow or short touch screen gets its own layout, with four panels: Data, Tracks, Sound and **Sources**. Sources holds the pack menu (open, save or import a pack, or your own data), the take file and the source files. **Listen** makes the take into a sound file and plays it, so it keeps going with the screen off. The Map page and the roll are left out.
+A narrow or short touch screen gets its own layout, with four panels: Data, Tracks, Sound and **Sources**. Sources holds the pack menu (open, save or import a pack, or your own data), the take file, the source files and the Inspector. **Listen** makes the take into a sound file and plays it, so it keeps going with the screen off. The Map page and the roll are left out.

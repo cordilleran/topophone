@@ -167,7 +167,7 @@
      },
      {
       "say": "The Drums pane (press 5) holds a drum lane: a grid of cells that repeats under the take. Arrows move between cells, Enter or Space turns a hit on or off, and A marks it as an accent.",
-      "at": "panes",
+      "at": "drums",
       "try": {
        "label": "Add a drum track",
        "ops": [
@@ -214,7 +214,7 @@
      },
      {
       "say": "The Drones pane (press 6) holds the drone bed and every drone. Breathing makes the drones swell and ease back every few steps, on the take's own clock.",
-      "at": "panes"
+      "at": "drones"
      },
      {
       "say": "The Map tab's Rings view draws the take as a year on a clock face: a ring for each layer, October at the top, and a hand that follows the playhead. The table beside it gives each ring's played and measured value at the hand.",
@@ -394,7 +394,7 @@
      },
      {
       "say": "The Drums pane (press 5) holds a drum lane: a grid of cells that repeats under the take. Arrows move between cells, Enter or Space turns a hit on or off, and A marks it as an accent.",
-      "at": "panes",
+      "at": "drums",
       "try": {
        "label": "Add a drum track",
        "ops": [
@@ -441,7 +441,7 @@
      },
      {
       "say": "The Drones pane (press 6) holds the drone bed and every drone. Breathing makes the drones swell and ease back every few steps, on the take's own clock.",
-      "at": "panes"
+      "at": "drones"
      },
      {
       "say": "The Map tab's Rings view draws the take as a year on a clock face: a ring for each layer, October at the top, and a hand that follows the playhead. The table beside it gives each ring's played and measured value at the hand.",
@@ -850,7 +850,7 @@
      },
      {
       "say": "The Drums pane (press 5) holds a drum lane: a grid of cells that repeats under the take. Arrows move between cells, Enter or Space turns a hit on or off, and A marks it as an accent.",
-      "at": "panes",
+      "at": "drums",
       "try": {
        "label": "Add a drum track",
        "ops": [
@@ -897,7 +897,7 @@
      },
      {
       "say": "The Drones pane (press 6) holds the drone bed and every drone. Breathing makes the drones swell and ease back every few steps, on the take's own clock.",
-      "at": "panes"
+      "at": "drones"
      },
      {
       "say": "The Map tab's Rings view draws the take as a year on a clock face: a ring for each layer, October at the top, and a hand that follows the playhead. The table beside it gives each ring's played and measured value at the hand.",
@@ -986,7 +986,10 @@
      "label": "Tides and Currents (ambient)",
      "kind": "take/1",
      "url": "data/take_saltspring_tides.json"
-    }
+    },
+        {"name": "take_saltspring_arpeggio", "label": "The Island Year (arpeggio)", "kind": "take/1", "url": "data/take_saltspring_arpeggio.json"},
+        {"name": "take_saltspring_ostinato", "label": "The Island Year (ostinato)", "kind": "take/1", "url": "data/take_saltspring_ostinato.json"},
+        {"name": "take_saltspring_strum", "label": "The Island Year (strummed)", "kind": "take/1", "url": "data/take_saltspring_strum.json"}
    ],
    "test_bar": 120
   },
@@ -1133,7 +1136,7 @@
      },
      {
       "say": "The Drums pane (press 5) holds a drum lane: a grid of cells that repeats under the take. Arrows move between cells, Enter or Space turns a hit on or off, and A marks it as an accent.",
-      "at": "panes",
+      "at": "drums",
       "try": {
        "label": "Add a drum track",
        "ops": [
@@ -1180,7 +1183,7 @@
      },
      {
       "say": "The Drones pane (press 6) holds the drone bed and every drone. Breathing makes the drones swell and ease back every few steps, on the take's own clock.",
-      "at": "panes"
+      "at": "drones"
      },
      {
       "say": "The Map tab's Rings view draws the take as a year on a clock face: a ring for each layer, October at the top, and a hand that follows the playhead. The table beside it gives each ring's played and measured value at the hand.",
@@ -1298,7 +1301,7 @@
      },
      {
       "say": "The Drums pane (press 5) holds a drum lane: a grid of cells that repeats under the take. Arrows move between cells, Enter or Space turns a hit on or off, and A marks it as an accent.",
-      "at": "panes",
+      "at": "drums",
       "try": {
        "label": "Add a drum track",
        "ops": [
@@ -1345,7 +1348,7 @@
      },
      {
       "say": "The Drones pane (press 6) holds the drone bed and every drone. Breathing makes the drones swell and ease back every few steps, on the take's own clock.",
-      "at": "panes"
+      "at": "drones"
      },
      {
       "say": "The Map tab's Rings view draws the take as a year on a clock face: a ring for each layer, October at the top, and a hand that follows the playhead. The table beside it gives each ring's played and measured value at the hand.",
@@ -1469,7 +1472,7 @@
      },
      {
       "say": "The Drums pane (press 5) holds a drum lane: a grid of cells that repeats under the take. Arrows move between cells, Enter or Space turns a hit on or off, and A marks it as an accent.",
-      "at": "panes",
+      "at": "drums",
       "try": {
        "label": "Add a drum track",
        "ops": [
@@ -1516,7 +1519,7 @@
      },
      {
       "say": "The Drones pane (press 6) holds the drone bed and every drone. Breathing makes the drones swell and ease back every few steps, on the take's own clock.",
-      "at": "panes"
+      "at": "drones"
      },
      {
       "say": "The Map tab's Rings view draws the take as a year on a clock face: a ring for each layer, October at the top, and a hand that follows the playhead. The table beside it gives each ring's played and measured value at the hand.",

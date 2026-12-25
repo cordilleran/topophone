@@ -32,12 +32,9 @@ o = sys.argv[1]
 s = json.load(open(f"{o}/river/score3_wy2024.json"))["score"]
 assert s["plan_kind"] == "daily_series/1" and len(s["bars"]) == 366, "river bars"
 assert json.load(open(f"{o}/river/chart_profile.json"))["charts"][0].endswith(".coverage"), "coverage first"
-b = json.load(open(f"{o}/snow/describe_1992_blind.json"))["words"]
-assert "%" not in b, b
-assert json.load(open(f"{o}/snow/chart_apr1_blind.json"))["text"]["values"] == "", "blind chart values"
 assert json.load(open(f"{o}/snow/score3_plan.json"))["cast_check"]["cast_leads"] is True, "cast check flags the full plan"
 assert json.load(open(f"{o}/snow/score3_plan_cast3.json"))["cast_check"]["cast_leads"] is False, "cast check clears the constant cast"
-print("ok   river piece, coverage-first profile, blind words, cast check (plan flagged, cast3 clear)")
+print("ok   river piece, coverage-first profile, cast check (plan flagged, cast3 clear)")
 PY
 $T/release/sg batch data/batches/takes.json "$O/takes" 2>"$O/takes.stderr"
 python3 -I scripts/check_takes.py "$O/takes" > "$O/takes.jsonl" || { cat "$O/takes.jsonl"; echo "FAIL lift gate"; exit 1; }

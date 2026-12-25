@@ -2,7 +2,8 @@
 words, a place on the page to point at, and optionally a "Try it" edit (take ops on the starter
 take, so Undo takes it back). Written into web/data/catalogue.json as each entry's "tutorial";
 the page shows them on request (Guide) and names no pack itself.
-Places: play, layers, dock, sound, laydown, loop, harmony, map, eda, panes, pace.
+Places: play, layers, dock, sound, laydown, loop, harmony, map, eda, drums, drones, pace,
+articulation, chords.
 Usage: python3 -I scripts/tutorials.py"""
 import json
 from pathlib import Path
@@ -118,10 +119,10 @@ DRUMS = {"id": "drums_guide", "name": "Drums", "kind": "kit", "emitter": {"type"
     {"id": "hat", "drum": "hat", "steps": "x.x.x.x.x.x.x.x."}]},
     "strip": {"level": 1, "mute": False, "solo": False}}
 R5 = [
-    step("The Drums pane (press 5) holds a drum lane: a grid of cells that repeats under the take. Arrows move between cells, Enter or Space turns a hit on or off, and A marks it as an accent.", "panes",
+    step("The Drums pane (press 5) holds a drum lane: a grid of cells that repeats under the take. Arrows move between cells, Enter or Space turns a hit on or off, and A marks it as an accent.", "drums",
          ("Add a drum track", [{"op": "add", "path": "/tracks/-", "value": DRUMS}])),
     step("Select the drum track and open its Sound. Hit chance can follow a layer, so the data thins the plain hits or fills them in; accents always sound. Shuffle draws again. (No drum track? Go back one step and press Add a drum track.)", "sound"),
-    step("The Drones pane (press 6) holds the drone bed and every drone. Breathing makes the drones swell and ease back every few steps, on the take's own clock.", "panes"),
+    step("The Drones pane (press 6) holds the drone bed and every drone. Breathing makes the drones swell and ease back every few steps, on the take's own clock.", "drones"),
 ]
 # The Rings view (0.5), last: the whole take at a glance.
 R6 = [

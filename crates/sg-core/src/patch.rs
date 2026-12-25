@@ -224,8 +224,6 @@ pub fn apply(doc: &Value, ops: &[Op]) -> Result<(Value, Vec<Op>), Error> {
     if ops.is_empty() || ops.len() > MAX_OPS {
         return Err(Error::invalid("ops", format!("send 1 to {MAX_OPS} ops")));
     }
-    let mut v = doc.clone();
-    let mut inv = Vec::with_capacity(ops.len());
     for (i, op) in ops.iter().enumerate() {
         if let Op::Replace { value, .. } | Op::Add { value, .. } = op
             && value.to_string().len() > MAX_VALUE_BYTES
@@ -235,13 +233,69 @@ pub fn apply(doc: &Value, ops: &[Op]) -> Result<(Value, Vec<Op>), Error> {
                 format!("at most {MAX_VALUE_BYTES} bytes"),
             ));
         }
-        inv.push(apply_one(&mut v, op).map_err(|mut e| {
+    }
+    let mut v = doc.clone();
+    let inv = apply_held(&mut v, ops)?;
+    Ok((v, inv))
+}
+
+/// Applies ops the engine made itself (a reversal) in place, without the limits on what a caller
+/// may send: what was accepted can always be taken back.
+pub fn apply_held(v: &mut Value, ops: &[Op]) -> Result<Vec<Op>, Error> {
+    let mut inv = Vec::with_capacity(ops.len());
+    for (i, op) in ops.iter().enumerate() {
+        inv.push(apply_one(v, op).map_err(|mut e| {
             e.path = format!("ops[{i}].path: {}", e.path.trim_start_matches("ops"));
             e
         })?);
     }
     inv.reverse();
-    Ok((v, inv))
+    Ok(inv)
+}
+
+/// Ops that turn `now` into `then`, at the smallest places that differ: objects by key, lists of
+/// one length by element, anything else whole.
+pub fn between(now: &Value, then: &Value) -> Vec<Op> {
+    fn walk(now: &Value, then: &Value, path: &mut String, out: &mut Vec<Op>) {
+        if now == then {
+            return;
+        }
+        let base = path.len();
+        match (now, then) {
+            (Value::Object(a), Value::Object(b)) => {
+                for (k, x) in a {
+                    path.push('/');
+                    path.push_str(&esc(k));
+                    match b.get(k) {
+                        Some(y) => walk(x, y, path, out),
+                        None => out.push(Op::Remove { path: path.clone() }),
+                    }
+                    path.truncate(base);
+                }
+                for (k, y) in b.iter().filter(|(k, _)| !a.contains_key(*k)) {
+                    out.push(Op::Add {
+                        path: format!("{path}/{}", esc(k)),
+                        value: y.clone(),
+                    });
+                }
+            }
+            (Value::Array(a), Value::Array(b)) if a.len() == b.len() => {
+                for (i, (x, y)) in a.iter().zip(b).enumerate() {
+                    path.push('/');
+                    path.push_str(&i.to_string());
+                    walk(x, y, path, out);
+                    path.truncate(base);
+                }
+            }
+            _ => out.push(Op::Replace {
+                path: path.clone(),
+                value: then.clone(),
+            }),
+        }
+    }
+    let mut out = Vec::new();
+    walk(now, then, &mut String::new(), &mut out);
+    out
 }
 
 #[cfg(test)]

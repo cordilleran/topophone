@@ -1,5 +1,5 @@
 //! Engine tests: junk parameters generated from every command's spec, the MCP policy both ways,
-//! undo and history, blind words, and a synthetic second piece (an invented river year) taken
+//! undo and history, words, and a synthetic second piece (an invented river year) taken
 //! from source to chart. Values are invented, never work data.
 use crate::policy::{AGENT_EDITS, REVIEWED, allowed};
 use crate::registry::{COMMANDS, Kind, check_params};
@@ -140,7 +140,7 @@ fn mcp_runs_reviewed_reads_only() {
     }
     for c in COMMANDS {
         let edit = AGENT_EDITS.iter().any(|r| r.0 == c.id);
-        if (c.mutates && !edit) || c.id == "undo" || c.id == "session.disclosure" {
+        if (c.mutates && !edit) || c.id == "undo" {
             assert!(!allowed(Caller::Mcp, c), "{} must be denied to MCP", c.id);
         }
         assert!(
@@ -158,12 +158,6 @@ fn mcp_runs_reviewed_reads_only() {
     );
     assert_eq!(
         m.add_source(&json!({"source": {}}), Arrays::new())
-            .unwrap_err()
-            .code,
-        "denied"
-    );
-    assert_eq!(
-        m.run("session.disclosure", &json!({"mode": "open"}))
             .unwrap_err()
             .code,
         "denied"
@@ -303,62 +297,17 @@ fn a_second_piece_goes_from_source_to_chart() {
     );
 }
 
-/// Words in blind mode carry labels and counts, never values: strip every bar label, every
-/// whole number up to the voice count, and the number of steps, then no digit may remain.
-fn only_structure(words: &str, labels: &[String], max_count: usize) -> bool {
-    // A share or a decimal is a value however small.
-    if words.contains('%') {
-        return false;
-    }
-    let mut w = words.to_string();
-    let mut ls: Vec<&String> = labels.iter().collect();
-    ls.sort_by_key(|l| std::cmp::Reverse(l.len()));
-    for l in ls {
-        w = w.replace(l.as_str(), " ");
-    }
-    w.split(|c: char| !c.is_ascii_digit())
-        .filter(|t| !t.is_empty())
-        .all(|t| {
-            t.parse::<usize>()
-                .is_ok_and(|n| n <= max_count || n == labels.len())
-        })
-        && !w
-            .as_bytes()
-            .windows(3)
-            .any(|x| x[0].is_ascii_digit() && x[1] == b'.' && x[2].is_ascii_digit())
-}
-
 #[test]
-fn blind_mode_speaks_structure_only() {
+fn a_bars_words_carry_its_share_of_usual() {
     let mut s = Session::new(Caller::Cli);
     river(&mut s);
     s.run("plan.set", &json!({"name": "wy", "plan": river_plan()}))
         .unwrap();
     s.run("chart.set", &json!({"chart": {"schema": "sg-chart/1", "id": "heat", "kind": "series_heatmap", "data": {"from": "score", "plan": "wy"}, "title": "Flow", "relative": true}})).unwrap();
-    let open = s
+    let d = s
         .run("score.describe", &json!({"plan": "wy", "bar": 270}))
         .unwrap();
-    assert!(open["words"].as_str().unwrap().contains('%'));
-    s.run("session.disclosure", &json!({"mode": "blind"}))
-        .unwrap();
-    let sc = s.score("wy").unwrap();
-    let labels: Vec<String> = sc.bars.iter().map(|b| b.label.clone()).collect();
-    for i in [0, 120, 270, 365] {
-        let w = s
-            .run("score.describe", &json!({"plan": "wy", "bar": i}))
-            .unwrap()["words"]
-            .as_str()
-            .unwrap()
-            .to_string();
-        assert!(only_structure(&w, &labels, 2), "{w}");
-    }
-    let ex = s.run("chart.export", &json!({"id": "heat"})).unwrap();
-    assert_eq!(ex["text"]["values"], "");
-    assert!(
-        only_structure(ex["text"]["structure"].as_str().unwrap(), &labels, 2),
-        "{}",
-        ex["text"]["structure"]
-    );
+    assert!(d["words"].as_str().unwrap().contains('%'));
 }
 
 #[test]
@@ -518,31 +467,7 @@ fn mcp_reads_a_reviewed_command_and_is_denied_the_rest() {
 }
 
 #[test]
-fn blind_charts_and_profiles_carry_no_values() {
-    let mut s = Session::new(Caller::Cli);
-    river(&mut s);
-    s.run("plan.set", &json!({"name": "p", "plan": river_plan()}))
-        .unwrap();
-    s.run("chart.set", &json!({"chart": {"schema": "sg-chart/1", "id": "c", "kind": "series_line", "data": {"from": "score", "plan": "p"}, "title": "Flow"}})).unwrap();
-    s.run("session.disclosure", &json!({"mode": "blind"}))
-        .unwrap();
-    let ex = s.run("chart.export", &json!({"id": "c"})).unwrap();
-    assert!(ex["vega_lite"].is_null());
-    assert_eq!(ex["text"]["values"], "");
-    let prof = s
-        .run("source.profile", &json!({"id": "river", "variable": "q"}))
-        .unwrap();
-    assert!(
-        prof["sites"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .all(|x| x.get("min").is_none() && x.get("max").is_none())
-    );
-}
-
-#[test]
-fn eda_views_show_open_and_hide_blind_and_store_nothing() {
+fn eda_views_show_and_store_nothing() {
     let mut s = Session::new(Caller::Cli);
     river(&mut s);
     s.run("plan.set", &json!({"name": "p", "plan": river_plan()}))
@@ -593,31 +518,6 @@ fn eda_views_show_open_and_hide_blind_and_store_nothing() {
         before,
         "eda.views stores nothing"
     );
-    s.run("session.disclosure", &json!({"mode": "blind"}))
-        .unwrap();
-    let blind = s
-        .run(
-            "eda.views",
-            &json!({"source": "river", "variable": "q", "plan": "p"}),
-        )
-        .unwrap();
-    for v in blind["views"].as_array().unwrap() {
-        let structure_only = matches!(v["id"].as_str(), Some("coverage" | "gaps"));
-        assert_eq!(
-            v["compiled"]["vega_lite"].is_null(),
-            !structure_only,
-            "{}",
-            v["id"]
-        );
-        if !structure_only {
-            assert!(
-                v["compiled"].get("table").is_none(),
-                "{} blind has no table",
-                v["id"]
-            );
-            assert_eq!(v["compiled"]["text"]["values"], "", "{}", v["id"]);
-        }
-    }
     // Mcp may read it (reviewed, read-only).
     assert!(allowed(
         Caller::Mcp,
@@ -747,16 +647,6 @@ fn a_record_day_usual_is_the_same_day_across_complete_years() {
             .any(|l| l.as_str().unwrap().contains("2022 to 2024"))
     );
     assert_eq!(w["panel"]["rows"][0]["share_text"], "133%");
-    s.run("session.disclosure", &json!({"mode": "blind"}))
-        .unwrap();
-    let wb = s
-        .run("score.describe", &json!({"plan": "p", "bar": 10}))
-        .unwrap();
-    assert_eq!(wb["panel"]["rows"][0]["value_text"], "·");
-    assert!(
-        wb["panel"]["rows"][0]["share"].is_null()
-            && !wb["panel"]["count_line"].as_str().unwrap().contains('%')
-    );
 }
 
 fn one_gauge(
@@ -891,26 +781,6 @@ fn an_f64_span_that_overflows_is_refused_not_nulled() {
     let e = s.run("score.build", &json!({"plan": "p"})).unwrap_err();
     // Refused before placement, with the reason named (never a score with nulls in it).
     assert!(e.to_string().contains("too wide to place values"), "{e}");
-}
-
-#[test]
-fn chart_profile_in_blind_mode_carries_no_range() {
-    let mut s = Session::new(Caller::Cli);
-    river(&mut s);
-    s.run("session.disclosure", &json!({"mode": "blind"}))
-        .unwrap();
-    let p = s
-        .run(
-            "chart.profile",
-            &json!({"source": "river", "variable": "q"}),
-        )
-        .unwrap();
-    for site in p["profile"]["sites"].as_array().unwrap() {
-        assert!(
-            site.get("min").is_none() && site.get("max").is_none(),
-            "{site}"
-        );
-    }
 }
 
 /// Heard events, sorted: notes (t, dur, midi, vel, pan, kind), drone (t, dur, midi, level),
@@ -1486,7 +1356,7 @@ fn the_edit_log_stops_at_its_cap_in_words() {
 }
 
 #[test]
-fn take_fields_lists_and_views_and_hides_in_blind_mode() {
+fn take_fields_lists_and_views() {
     // Studio S3: the studio reads a layer's values through take.fields.
     let mut s = lifted_river();
     let l = s.run("take.fields", &json!({"take": "t"})).unwrap();
@@ -1509,10 +1379,6 @@ fn take_fields_lists_and_views_and_hides_in_blind_mode() {
         .run("take.fields", &json!({"take": "t", "field": "nope"}))
         .unwrap_err();
     assert_eq!(e.path, "field");
-    s.run("session.disclosure", &json!({"mode": "blind"}))
-        .unwrap();
-    let e = s.run("take.fields", &json!({"take": "t"})).unwrap_err();
-    assert_eq!(e.code, "denied");
 }
 
 #[test]
@@ -1571,59 +1437,6 @@ fn takes_carry_their_version_and_a_newer_take_is_refused_in_words() {
             .unwrap_err();
         assert_eq!(e.message, "expected sg-take/4", "{bad}");
     }
-}
-
-#[test]
-fn with_values_hidden_an_agent_gets_no_reply_from_any_command() {
-    // Each read and edit, with the parameters that work while values are shown.
-    let calls = [
-        ("project.save", json!({})),
-        ("history", json!({})),
-        ("source.list", json!({})),
-        ("plan.get", json!({"name": "t"})),
-        ("score.build", json!({"plan": "t"})),
-        ("score.describe", json!({"plan": "t", "bar": 3})),
-        ("take.log", json!({"take": "t"})),
-        (
-            "take.op",
-            json!({"take": "t", "rev": 0, "ops": [{"op": "replace", "path": "/tracks/@flow/strip/level", "value": 0.5}]}),
-        ),
-        ("take.undo", json!({"take": "t", "rev": 1})),
-    ];
-    let mut m = lifted_river().into_caller(Caller::Mcp);
-    for (id, p) in &calls {
-        assert!(m.run(id, p).is_ok(), "{id} works while values are shown");
-    }
-    let shown = m.run("plan.get", &json!({"name": "t"})).unwrap();
-    m.set_disclosure(sg_core::score::Disclosure::Blind);
-    assert!(m.paused());
-    for (id, p) in &calls {
-        let e = m.run(id, p).unwrap_err();
-        assert_eq!(
-            (e.code, e.path.as_str()),
-            ("denied", "values_hidden"),
-            "{id}"
-        );
-        assert_eq!(e.message, crate::PAUSED, "{id}");
-    }
-    // Every other command too, junk or not: one refusal, so no refusal can carry a value.
-    for c in COMMANDS {
-        for p in [Value::Object(base(c)), json!({"zz": 1})] {
-            let r = m.run(c.id, &p);
-            if c.id == "commands" {
-                continue;
-            }
-            assert_eq!(r.unwrap_err().code, "denied", "{}", c.id);
-        }
-    }
-    assert!(m.score("t").is_err(), "the typed channel too");
-    assert!(m.run("commands", &json!({})).is_ok());
-    // The page and the command line keep their own rules, and the take did not move.
-    m.set_disclosure(sg_core::score::Disclosure::Open);
-    assert_eq!(m.run("plan.get", &json!({"name": "t"})).unwrap(), shown);
-    let mut w = m.into_caller(Caller::Web);
-    w.set_disclosure(sg_core::score::Disclosure::Blind);
-    assert!(!w.paused() && w.run("score.build", &json!({"plan": "t"})).is_ok());
 }
 
 #[test]
@@ -1782,11 +1595,6 @@ fn a_blank_take_holds_every_field_and_no_song() {
         blank(&mut open(240, 30.4)).unwrap()["take"]["shapers"][0]["bucket"]["by"],
         "month"
     );
-    // With values hidden it still answers: it carries structure, no value.
-    let mut s = open(100, 1.0);
-    s.run("session.disclosure", &json!({"mode": "blind"}))
-        .unwrap();
-    blank(&mut s).unwrap();
     // A step and a window asked for.
     let ask = |s: &mut Session, extra: Value| {
         let mut p = json!({"sources": [{"id": "own.0a1b2c3d.wells"}]});
@@ -1939,7 +1747,7 @@ fn a_blank_take_splits_a_wide_source_and_never_averages_a_bearing() {
 }
 
 #[test]
-fn an_imported_table_opens_on_the_blank_take_and_hides_its_values_when_asked() {
+fn an_imported_table_opens_on_the_blank_take() {
     let text = "date,depth_m,rain\n2021-01-01,8.1,0\n2021-01-02,8.2,T\n2021-01-03,,1.5\n2021-01-04,8.4,T\n";
     let mut s = Session::new(Caller::Web);
     let seen = s.run("table.read", &json!({"text": text})).unwrap();
@@ -1994,19 +1802,6 @@ fn an_imported_table_opens_on_the_blank_take_and_hides_its_values_when_asked() {
         .unwrap_err()
         .to_string();
     assert!(e.contains("\"T\" 2 times (first at row 2 (line 3)"), "{e}");
-    // Values hidden: counts and forms, never rows, numbers or ranges.
-    s.run("session.disclosure", &json!({"mode": "blind"}))
-        .unwrap();
-    let blind = s.run("table.read", &json!({"text": text})).unwrap();
-    assert!(blind.get("head").is_none() && blind.get("numbers").is_none());
-    assert!(
-        blind["columns"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .all(|c| c["lowest"].is_null() && c["highest"].is_null())
-    );
-    assert_eq!(blind["columns"][1]["numbers"], 3, "the counts stay");
 }
 
 /// One change to an invented source: its descriptor, time and values.
@@ -2142,10 +1937,10 @@ fn the_0_4_parts_stay_closed_to_an_agent_whatever_op_reaches_them() {
         .clone();
     let mut spread_turn = flow.clone();
     spread_turn["sampler"] =
-        json!({"by": {"spread": {"hits": {"fixed": 3}, "grid": 8, "rotate_by": {"a": 1}}}});
+        json!({"by": {"kind": "spread", "hits": {"fixed": 3}, "grid": 8, "rotate_by": {"a": 1}}});
     let mut spread_read = flow.clone();
     spread_read["sampler"] =
-        json!({"by": {"spread": {"hits": {"fixed": 3}, "grid": 8, "hits_read": "slot"}}});
+        json!({"by": {"kind": "spread", "hits": {"fixed": 3}, "grid": 8, "hits_read": "slot"}});
     for (op, path, v) in [
         ("add", "/clock/pace", pace.clone()),
         ("replace", "/clock", clock),
@@ -2376,4 +2171,619 @@ fn a_blank_take_from_48_ice_years_of_weeks_builds_2496_steps() {
     assert_eq!(got["choices"], json!(["week", "month", "year"]));
     // The same limit as a take's own time-stamped shaper: one constant.
     assert_eq!(sg_core::take::MAX_STEPS, 8192);
+}
+
+#[test]
+fn edit_log_switch_to_field_noise_replays_to_identical_score_bytes() {
+    // Switching a step-field track to field_noise, adjusting bright/pan/strip.level,
+    // and replaying the exported edit log on a CLI session gives identical score bytes.
+    let make = |caller: Caller| {
+        let mut s = Session::new(caller);
+        let vars = json!({"time": {"dims": ["time"], "dtype": "f64", "units": "days since 2020-01-01", "attributes": {"calendar": "standard"}},
+            "val": {"dims": ["site", "time"], "dtype": "f64", "units": "1", "attributes": {"statistic": "mean", "long_name": "invented series"}}});
+        let desc = json!({"source": {"id": "own.11223344.s", "kind": "sg-source-json", "dims": {"site": 1, "time": 8}, "variables": vars,
+            "site_dim": "site", "sites": [{"id": "a", "name": "A"}]}});
+        let arrays = BTreeMap::from([
+            (
+                "time".to_string(),
+                ArrayData::F64((0..8).map(|i| i as f64).collect()),
+            ),
+            (
+                "val".to_string(),
+                ArrayData::F64(vec![0.1, 0.4, f64::NAN, 0.8, 1.0, 0.6, 0.2, 0.9]),
+            ),
+        ]);
+        s.add_source(&desc, arrays).unwrap();
+        let blank = s
+            .run(
+                "take.blank",
+                &json!({"sources": [{"id": "own.11223344.s"}]}),
+            )
+            .unwrap();
+        let mut take = blank["take"].clone();
+        take["kind"] = json!("take/1");
+        take["id"] = json!("t");
+        take["tracks"] = json!([{
+            "id": "tr0", "kind": "drone", "strip": {"level": 1.0, "mute": false, "solo": false},
+            "emitter": {"type": "hold", "field": "s.val", "midi": 48, "level": {"bind": {"field": "s.val", "domain": [0.0, 1.0], "range": [0.1, 0.5]}}}
+        }]);
+        s.run("plan.set", &json!({"name": "t", "plan": take}))
+            .unwrap();
+        s
+    };
+    let mut web = make(Caller::Web);
+    let ops1 = json!([
+        {"op": "replace", "path": "/tracks/@tr0/kind", "value": "texture"},
+        {"op": "replace", "path": "/tracks/@tr0/emitter", "value": {
+            "type": "kernel", "kernel": "field_noise", "params": {
+                "level": {"bind": {"field": "s.val", "domain": [0.0, 1.0], "range": [0.1, 0.8], "flip": false, "round": false}}
+            }
+        }}
+    ]);
+    let r1 = web
+        .run("take.op", &json!({"take": "t", "rev": 0, "ops": ops1}))
+        .unwrap();
+    let rev1 = r1["rev"].as_u64().unwrap();
+    let ops2 = json!([
+        {"op": "add", "path": "/tracks/@tr0/emitter/params/bright", "value": {"fixed": 0.5}},
+        {"op": "add", "path": "/tracks/@tr0/emitter/params/pan", "value": {"bind": {"field": "s.val", "domain": [0.0, 1.0], "range": [-0.8, 0.8], "flip": false, "round": false}}},
+        {"op": "replace", "path": "/tracks/@tr0/strip/level", "value": 1.5}
+    ]);
+    web.run("take.op", &json!({"take": "t", "rev": rev1, "ops": ops2}))
+        .unwrap();
+    let log = web.run("take.export", &json!({"take": "t"})).unwrap();
+    let sa = web.run("score.build", &json!({"plan": "t"})).unwrap()["score"].clone();
+    // Gap at step 2 stays silent; 7 sounding steps.
+    assert_eq!(sa["texture"].as_array().unwrap().len(), 7);
+    // Replay the exported edit log on a CLI session.
+    let mut cli = make(Caller::Cli);
+    cli.replay(&log).unwrap();
+    let sb = cli.run("score.build", &json!({"plan": "t"})).unwrap()["score"].clone();
+    assert_eq!(
+        serde_json::to_vec(&sa).unwrap(),
+        serde_json::to_vec(&sb).unwrap()
+    );
+}
+
+/// A take is held without its defaults, so an edit that sets a default, empties a list or removes
+/// a key held as null must still undo, leave the edits before it undoable, export and replay.
+#[test]
+fn an_edit_to_a_default_can_be_undone_exported_and_replayed() {
+    let set = |s: &mut Session, ops: Value| {
+        let rev = s.run("take.log", &json!({"take": "t"})).unwrap()["rev"].clone();
+        s.run("take.op", &json!({"take": "t", "rev": rev, "ops": ops}))
+            .unwrap();
+    };
+    let get = |s: &mut Session| s.run("plan.get", &json!({"name": "t"})).unwrap();
+    let mut probe = lifted_river();
+    let doc = get(&mut probe);
+    let i = doc["tracks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .position(|t| t["emitter"]["type"] == "series")
+        .unwrap();
+    let day = doc["tracks"][i]["emitter"]["gate"].clone();
+    let bars = probe.run("score.build", &json!({"plan": "t"})).unwrap()["score"]["bars"].clone();
+    let t = |k: &str| format!("/tracks/{i}/{k}");
+    let mut held = doc["tracks"][i]["emitter"].clone();
+    held["tie"] = json!(true);
+    held["glide"] = json!(true);
+    let cases = [
+        (
+            json!([{"op": "replace", "path": t("emitter"), "value": held}]),
+            json!([{"op": "replace", "path": t("emitter/tie"), "value": false},
+                   {"op": "replace", "path": t("emitter/glide"), "value": false}]),
+        ),
+        (
+            json!([{"op": "add", "path": t("regions"), "value":
+                [{"id": "r1", "from": bars[0]["label"], "to": bars[2]["label"], "level": 0.5}]}]),
+            json!([{"op": "remove", "path": t("regions/0")}]),
+        ),
+        (
+            json!([{"op": "replace", "path": t("when"),
+                "value": {"field": day, "op": ">=", "value": 0.0}}]),
+            json!([{"op": "remove", "path": t("when")}]),
+        ),
+        // Sets what is already so: nothing held changes, and it still undoes.
+        (
+            json!([{"op": "replace", "path": t("strip/level"), "value": 0.5}]),
+            json!([{"op": "add", "path": "/harmony/lead", "value": "root"}]),
+        ),
+    ];
+    for (first, second) in cases {
+        let mut s = lifted_river();
+        set(&mut s, first);
+        let before = get(&mut s);
+        set(&mut s, second.clone());
+        s.run("take.undo", &json!({"take": "t", "rev": 2}))
+            .unwrap_or_else(|e| panic!("{second}: {e}"));
+        assert_eq!(get(&mut s), before, "{second}");
+        s.run("take.undo", &json!({"take": "t", "rev": 3})).unwrap();
+        assert_eq!(get(&mut s), doc, "{second}");
+        let log = s.run("take.export", &json!({"take": "t"})).unwrap();
+        let mut again = lifted_river();
+        again.replay(&log).unwrap();
+        assert_eq!(get(&mut again), doc);
+        assert_ne!(before, doc);
+    }
+}
+
+#[test]
+fn take_schema_and_take_edits_cover_harmony_ranges_and_agent_rules() {
+    let mut s = lifted_river();
+    let hist_before = s.run("history", &json!({})).unwrap();
+    let proj_before = s.run("project.save", &json!({})).unwrap();
+
+    // take.schema is read-only and stores nothing.
+    let sch = s.run("take.schema", &json!({})).unwrap();
+    assert_eq!(
+        sch["parts"],
+        json!([
+            "kind",
+            "schema",
+            "id",
+            "title",
+            "origin",
+            "made_with",
+            "shapers",
+            "clock",
+            "harmony",
+            "derive",
+            "layers",
+            "tracks",
+            "bars",
+            "exhibit",
+            "words",
+            "map",
+            "sources",
+            "loops",
+            "scenes",
+            "opening",
+            "ending",
+            "mix",
+            "loop_span",
+            "loop_on"
+        ])
+    );
+    let rows = sch["rows"].as_array().unwrap();
+    let harmony_rows: Vec<&Value> = rows
+        .iter()
+        .filter(|r| {
+            let p = r["path"].as_str().unwrap();
+            p == "/harmony" || p.starts_with("/harmony/")
+        })
+        .collect();
+    assert!(!harmony_rows.is_empty());
+    assert_eq!(s.run("history", &json!({})).unwrap(), hist_before);
+    assert_eq!(s.run("project.save", &json!({})).unwrap(), proj_before);
+
+    // MCP is refused both take.schema and take.edits.
+    let mut mcp = lifted_river().into_caller(Caller::Mcp);
+    assert_eq!(
+        mcp.run("take.schema", &json!({})).unwrap_err().code,
+        "denied"
+    );
+    assert_eq!(
+        mcp.run("take.edits", &json!({"take": "t"}))
+            .unwrap_err()
+            .code,
+        "denied"
+    );
+
+    // Ranged rows: both edges validate and one step outside each is refused.
+    let base_take = s.run("plan.get", &json!({"name": "t"})).unwrap();
+    let validate_with = |mut doc: Value, ops: Value| -> bool {
+        doc["kind"] = json!("take/1");
+        let Ok((next, _)) = sg_core::patch::apply(
+            &doc,
+            &serde_json::from_value::<Vec<sg_core::patch::Op>>(ops).unwrap(),
+        ) else {
+            return false;
+        };
+        serde_json::from_value::<sg_core::plan::Plan>(next)
+            .and_then(|p| p.validate().map_err(|_| serde::de::Error::custom("bad")))
+            .is_ok()
+    };
+    let with_changes = {
+        let mut d = base_take.clone();
+        d["harmony"]["changes"] = json!({
+            "field": "summary",
+            "edges": [10.0],
+            "modes": [
+                {"id": "m1", "root_offset": 0, "scale": [0, 2, 4, 7, 9], "bass_offset": 0},
+                {"id": "m2", "root_offset": 0, "scale": [0, 2, 3, 7, 9]}
+            ]
+        });
+        d
+    };
+    let with_prog = {
+        let mut d = base_take.clone();
+        d["harmony"]["progression"] = json!([
+            {"id": "c1", "from": "2023-10-01", "root_offset": 0, "scale": [0, 2, 4, 7, 9], "name": "intro", "bass_offset": 0}
+        ]);
+        d
+    };
+    let with_loop = {
+        let mut d = base_take.clone();
+        d["harmony"]["loop"] = json!({
+            "field": "summary",
+            "edges": [10.0],
+            "measures": 2,
+            "guard": false,
+            "loops": [
+                {"id": "l1", "degrees": [0, 2]},
+                {"id": "l2", "degrees": [1, 3]}
+            ]
+        });
+        d
+    };
+
+    for row in &harmony_rows {
+        let Some(rng) = row.get("range").and_then(Value::as_array) else {
+            continue;
+        };
+        let lo = rng[0].as_i64().unwrap();
+        let hi = rng[1].as_i64().unwrap();
+        let pat = row["path"].as_str().unwrap();
+        let (doc, concrete) = if pat.starts_with("/harmony/changes") {
+            (&with_changes, pat.replace('*', "0"))
+        } else if pat.starts_with("/harmony/progression") {
+            (&with_prog, pat.replace('*', "0"))
+        } else if pat.starts_with("/harmony/loop") {
+            (&with_loop, pat.replace('*', "0"))
+        } else {
+            (&base_take, pat.replace('*', "0"))
+        };
+        for ok_v in [lo, hi] {
+            let op = json!([{"op": "replace", "path": concrete, "value": ok_v}]);
+            assert!(
+                validate_with(doc.clone(), op),
+                "{pat} edge {ok_v} should validate"
+            );
+        }
+        for bad_v in [lo - 1, hi + 1] {
+            let op = json!([{"op": "replace", "path": concrete, "value": bad_v}]);
+            assert!(
+                !validate_with(doc.clone(), op),
+                "{pat} outside {bad_v} should fail"
+            );
+        }
+    }
+
+    // Agent rules: for each row in harmony, an agent take.op at that path is refused iff agent is false.
+    let agent_case = |pat: &str| -> (Value, Value) {
+        match pat {
+            "/harmony" => (
+                base_take.clone(),
+                json!({"op": "replace", "path": "/harmony", "value": {"root_midi": 52, "scale": [0, 2, 4, 7, 9]}}),
+            ),
+            "/harmony/root_midi" => (
+                base_take.clone(),
+                json!({"op": "replace", "path": "/harmony/root_midi", "value": 52}),
+            ),
+            "/harmony/scale" => (
+                base_take.clone(),
+                json!({"op": "replace", "path": "/harmony/scale", "value": [0, 2, 3, 7, 9]}),
+            ),
+            "/harmony/scale/*" => (
+                base_take.clone(),
+                json!({"op": "replace", "path": "/harmony/scale/1", "value": 3}),
+            ),
+            "/harmony/lead" => (
+                base_take.clone(),
+                json!({"op": "add", "path": "/harmony/lead", "value": "nearest"}),
+            ),
+            "/harmony/changes" => (
+                base_take.clone(),
+                json!({"op": "add", "path": "/harmony/changes", "value": {"field": "summary", "edges": [10.0], "modes": [{"id": "a", "scale": [0, 2, 4]}, {"id": "b", "scale": [0, 3, 5]}]}}),
+            ),
+            "/harmony/changes/field" => (
+                {
+                    let mut d = with_changes.clone();
+                    d["harmony"]["changes"]["modes"][0]
+                        .as_object_mut()
+                        .unwrap()
+                        .remove("bass_offset");
+                    d
+                },
+                json!({"op": "replace", "path": "/harmony/changes/field", "value": "summary"}),
+            ),
+            "/harmony/changes/edges" => (
+                {
+                    let mut d = with_changes.clone();
+                    d["harmony"]["changes"]["modes"][0]
+                        .as_object_mut()
+                        .unwrap()
+                        .remove("bass_offset");
+                    d
+                },
+                json!({"op": "replace", "path": "/harmony/changes/edges", "value": [12.0]}),
+            ),
+            "/harmony/changes/edges/*" => (
+                {
+                    let mut d = with_changes.clone();
+                    d["harmony"]["changes"]["modes"][0]
+                        .as_object_mut()
+                        .unwrap()
+                        .remove("bass_offset");
+                    d
+                },
+                json!({"op": "replace", "path": "/harmony/changes/edges/0", "value": 12.0}),
+            ),
+            "/harmony/changes/modes" => (
+                {
+                    let mut d = with_changes.clone();
+                    d["harmony"]["changes"]["modes"][0]
+                        .as_object_mut()
+                        .unwrap()
+                        .remove("bass_offset");
+                    d
+                },
+                json!({"op": "replace", "path": "/harmony/changes/modes", "value": [{"id": "a", "scale": [0, 2, 4]}, {"id": "b", "scale": [0, 3, 5]}]}),
+            ),
+            "/harmony/changes/modes/*" => (
+                {
+                    let mut d = with_changes.clone();
+                    d["harmony"]["changes"]["modes"][0]
+                        .as_object_mut()
+                        .unwrap()
+                        .remove("bass_offset");
+                    d
+                },
+                json!({"op": "replace", "path": "/harmony/changes/modes/0", "value": {"id": "m1", "root_offset": 1, "scale": [0, 2, 4]}}),
+            ),
+            "/harmony/changes/modes/*/id" => (
+                {
+                    let mut d = with_changes.clone();
+                    d["harmony"]["changes"]["modes"][0]
+                        .as_object_mut()
+                        .unwrap()
+                        .remove("bass_offset");
+                    d
+                },
+                json!({"op": "replace", "path": "/harmony/changes/modes/0/id", "value": "m9"}),
+            ),
+            "/harmony/changes/modes/*/root_offset" => (
+                {
+                    let mut d = with_changes.clone();
+                    d["harmony"]["changes"]["modes"][0]
+                        .as_object_mut()
+                        .unwrap()
+                        .remove("bass_offset");
+                    d
+                },
+                json!({"op": "replace", "path": "/harmony/changes/modes/0/root_offset", "value": 2}),
+            ),
+            "/harmony/changes/modes/*/scale" => (
+                {
+                    let mut d = with_changes.clone();
+                    d["harmony"]["changes"]["modes"][0]
+                        .as_object_mut()
+                        .unwrap()
+                        .remove("bass_offset");
+                    d
+                },
+                json!({"op": "replace", "path": "/harmony/changes/modes/0/scale", "value": [0, 3, 5]}),
+            ),
+            "/harmony/changes/modes/*/scale/*" => (
+                {
+                    let mut d = with_changes.clone();
+                    d["harmony"]["changes"]["modes"][0]
+                        .as_object_mut()
+                        .unwrap()
+                        .remove("bass_offset");
+                    d
+                },
+                json!({"op": "replace", "path": "/harmony/changes/modes/0/scale/1", "value": 3}),
+            ),
+            "/harmony/changes/modes/*/bass_offset" => (
+                with_changes.clone(),
+                json!({"op": "replace", "path": "/harmony/changes/modes/0/bass_offset", "value": -5}),
+            ),
+            "/harmony/progression" => (
+                base_take.clone(),
+                json!({"op": "add", "path": "/harmony/progression", "value": [{"id": "c1", "from": "2023-10-01"}]}),
+            ),
+            "/harmony/progression/*" => (
+                {
+                    let mut d = with_prog.clone();
+                    d["harmony"]["progression"][0]
+                        .as_object_mut()
+                        .unwrap()
+                        .remove("bass_offset");
+                    d
+                },
+                json!({"op": "replace", "path": "/harmony/progression/0", "value": {"id": "c1", "from": "2023-10-02"}}),
+            ),
+            "/harmony/progression/*/id" => (
+                {
+                    let mut d = with_prog.clone();
+                    d["harmony"]["progression"][0]
+                        .as_object_mut()
+                        .unwrap()
+                        .remove("bass_offset");
+                    d
+                },
+                json!({"op": "replace", "path": "/harmony/progression/0/id", "value": "c9"}),
+            ),
+            "/harmony/progression/*/from" => (
+                {
+                    let mut d = with_prog.clone();
+                    d["harmony"]["progression"][0]
+                        .as_object_mut()
+                        .unwrap()
+                        .remove("bass_offset");
+                    d
+                },
+                json!({"op": "replace", "path": "/harmony/progression/0/from", "value": "2023-10-02"}),
+            ),
+            "/harmony/progression/*/root_offset" => (
+                {
+                    let mut d = with_prog.clone();
+                    d["harmony"]["progression"][0]
+                        .as_object_mut()
+                        .unwrap()
+                        .remove("bass_offset");
+                    d
+                },
+                json!({"op": "replace", "path": "/harmony/progression/0/root_offset", "value": 3}),
+            ),
+            "/harmony/progression/*/scale" => (
+                {
+                    let mut d = with_prog.clone();
+                    d["harmony"]["progression"][0]
+                        .as_object_mut()
+                        .unwrap()
+                        .remove("bass_offset");
+                    d
+                },
+                json!({"op": "replace", "path": "/harmony/progression/0/scale", "value": [0, 3, 5]}),
+            ),
+            "/harmony/progression/*/scale/*" => (
+                {
+                    let mut d = with_prog.clone();
+                    d["harmony"]["progression"][0]
+                        .as_object_mut()
+                        .unwrap()
+                        .remove("bass_offset");
+                    d
+                },
+                json!({"op": "replace", "path": "/harmony/progression/0/scale/1", "value": 3}),
+            ),
+            "/harmony/progression/*/name" => (
+                {
+                    let mut d = with_prog.clone();
+                    d["harmony"]["progression"][0]
+                        .as_object_mut()
+                        .unwrap()
+                        .remove("bass_offset");
+                    d
+                },
+                json!({"op": "replace", "path": "/harmony/progression/0/name", "value": "verse"}),
+            ),
+            "/harmony/progression/*/bass_offset" => (
+                with_prog.clone(),
+                json!({"op": "replace", "path": "/harmony/progression/0/bass_offset", "value": -5}),
+            ),
+            "/harmony/loop" => (
+                base_take.clone(),
+                json!({"op": "add", "path": "/harmony/loop", "value": with_loop["harmony"]["loop"]}),
+            ),
+            "/harmony/loop/field" => (
+                with_loop.clone(),
+                json!({"op": "replace", "path": "/harmony/loop/field", "value": "summary"}),
+            ),
+            "/harmony/loop/edges" => (
+                with_loop.clone(),
+                json!({"op": "replace", "path": "/harmony/loop/edges", "value": [12.0]}),
+            ),
+            "/harmony/loop/edges/*" => (
+                with_loop.clone(),
+                json!({"op": "replace", "path": "/harmony/loop/edges/0", "value": 12.0}),
+            ),
+            "/harmony/loop/measures" => (
+                with_loop.clone(),
+                json!({"op": "replace", "path": "/harmony/loop/measures", "value": 4}),
+            ),
+            "/harmony/loop/guard" => (
+                with_loop.clone(),
+                json!({"op": "replace", "path": "/harmony/loop/guard", "value": true}),
+            ),
+            "/harmony/loop/loops" => (
+                with_loop.clone(),
+                json!({"op": "replace", "path": "/harmony/loop/loops", "value": [{"id": "x", "degrees": [0]}, {"id": "y", "degrees": [1]}]}),
+            ),
+            "/harmony/loop/loops/*" => (
+                with_loop.clone(),
+                json!({"op": "replace", "path": "/harmony/loop/loops/0", "value": {"id": "x", "degrees": [0, 1]}}),
+            ),
+            "/harmony/loop/loops/*/id" => (
+                with_loop.clone(),
+                json!({"op": "replace", "path": "/harmony/loop/loops/0/id", "value": "x"}),
+            ),
+            "/harmony/loop/loops/*/degrees" => (
+                with_loop.clone(),
+                json!({"op": "replace", "path": "/harmony/loop/loops/0/degrees", "value": [0, 1]}),
+            ),
+            "/harmony/loop/loops/*/degrees/*" => (
+                with_loop.clone(),
+                json!({"op": "replace", "path": "/harmony/loop/loops/0/degrees/0", "value": 1}),
+            ),
+            other => panic!("unexpected row {other}"),
+        }
+    };
+    for row in &harmony_rows {
+        let pat = row["path"].as_str().unwrap();
+        let want_ok = row["agent"].as_bool().unwrap();
+        let (doc, op) = agent_case(pat);
+        let mut sess = lifted_river();
+        sess.run("plan.set", &json!({"name": "t", "plan": doc}))
+            .unwrap();
+        let mut ag = sess.into_caller(Caller::Mcp);
+        let res = ag.run("take.op", &json!({"take": "t", "rev": 0, "ops": [op]}));
+        assert_eq!(
+            res.is_ok(),
+            want_ok,
+            "agent rule mismatch on {pat}: {res:?}"
+        );
+    }
+
+    // Sentinels in chosen/derived leaves, a whole loop op and undo: the edit log says them.
+    let mut sess = lifted_river();
+    let sent_edge = 777.25;
+    let sent_step = "2023-11-15";
+    sess.run(
+        "take.op",
+        &json!({
+            "take": "t",
+            "rev": 0,
+            "ops": [{"op": "add", "path": "/harmony/loop", "value": {
+                "field": "summary",
+                "edges": [sent_edge],
+                "measures": 2,
+                "guard": false,
+                "loops": [{"id": "a", "degrees": [0]}, {"id": "b", "degrees": [1]}]
+            }}]
+        }),
+    )
+    .unwrap();
+    sess.run("take.undo", &json!({"take": "t", "rev": 1}))
+        .unwrap();
+    sess.run(
+        "take.op",
+        &json!({
+            "take": "t",
+            "rev": 2,
+            "ops": [{"op": "add", "path": "/harmony/progression", "value": [{"id": "c1", "from": sent_step}]}]
+        }),
+    )
+    .unwrap();
+    sess.run(
+        "take.op",
+        &json!({
+            "take": "t",
+            "rev": 3,
+            "ops": [{"op": "replace", "path": "/harmony/progression/@c1/from", "value": "2023-12-20"}]
+        }),
+    )
+    .unwrap();
+    sess.run("take.undo", &json!({"take": "t", "rev": 4}))
+        .unwrap();
+
+    let edits_open = sess.run("take.edits", &json!({"take": "t"})).unwrap();
+    let eo = edits_open["entries"].as_array().unwrap();
+    assert!(edits_open.to_string().contains("777.25"));
+    assert!(edits_open.to_string().contains(sent_step));
+    assert!(edits_open.to_string().contains("2023-12-20"));
+    assert_eq!(
+        eo[3]["text"],
+        "Harmony, chord block c1, starts at: 2023-11-15 to 2023-12-20."
+    );
+    assert!(eo[4]["text"].as_str().unwrap().starts_with("Undo: "));
+    // `after` filter works.
+    let after3 = sess
+        .run("take.edits", &json!({"take": "t", "after": 3}))
+        .unwrap();
+    assert_eq!(after3["entries"].as_array().unwrap().len(), 2);
 }

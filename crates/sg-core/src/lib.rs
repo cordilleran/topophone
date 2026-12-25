@@ -5,6 +5,7 @@ pub mod cftime;
 pub mod chart;
 pub mod daily_series;
 pub mod error;
+pub mod fields;
 pub mod import;
 pub mod patch;
 pub mod plan;

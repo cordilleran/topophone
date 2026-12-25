@@ -32,6 +32,8 @@ All Python runs with `python3 -I`. The data scripts need a geospatial environmen
 | `covariates_to_source.py` | Snow pillows, observation wells, ERA5-Land snow depth (modelled) and MODIS productivity to `sg-source-json/1`, over any window; reads every value back against the values read from its raw files. |
 | `midway_fetch.py` | Fetches the raw files for the Midway pack from public services: the Kettle near Ferry (USGS), Boundary Creek (WSC HYDAT and real time), well OW444, ERA5-Land and ERA5 at Midway, and the CanDCS-U6 monthly projections (GeoMet-Climate WCS). |
 | `midway_to_source.py` | Seven Midway sources (`sg-source-json/2`): river, creek, well, modelled weather, projections, streamflow normals and day length; reads every file back and checks it. The Midway starter pack does not ship these: its three files were converted earlier, outside this repository, and are kept as its take was composed on them (`DATA-LICENSES.md`). |
+| `saltspring_fetch.py` | Fetches the raw files for the Salt Spring pack from the publishers: ECCC climate-monthly, the DFO shore station archives, PSMSL, well OW373 (BC PGOWN), ERA5 and ERA5-Land (Open-Meteo), and the NOAA and NASA index files. They go into a folder you name; they are not in the repository. |
+| `saltspring_to_source.py` | The ten files in `data/saltspring/`, from that folder; `--check` rebuilds them and compares. The publishers revise their records, so a new fetch can differ from the raw files the shipped data was made from. |
 | `make_godbout_take.py` | The Godbout count take: the song's hit counts read by take settings alone. |
 | `make_awkward_tables.py`, `make_import_tables.py` | Invented tables written badly on purpose, with the truth each cell must equal, for the table reader and the import. |
 | `prepare_map_data.py`, `build_map.sh`, `fit_basemap.py` | The Snow Course basemap (RustGIS), cropped to the map extent. |
@@ -55,15 +57,23 @@ All Python runs with `python3 -I`. The data scripts need a geospatial environmen
 | `check_godbout_hits.py` | The Godbout take's hits against the song's own rules. |
 | `axe_studio.py` | The accessibility check (axe-core, WCAG 2.2 A and AA) in every UI state. |
 | `wd.py` | The WebDriver harness the page tests share: a page server and geckodriver on free ports, and the calls. |
-| `test_voices.py` | The voices as played (`web/voices.js`): every note in exactly one lane per track, counts equal the score's for each pack's starter take, empty lanes say why, values hidden keep timing only. |
+| `test_voices.py` | The voices as played (`web/voices.js`): every note in exactly one lane per track, counts equal the score's for each pack's starter take, empty lanes say why. |
 | `test_own.py`, `test_own.js` | Your own data in the studio: a private pack, ids, licences and drafts kept apart. Invented values. |
 | `test_cost.py` | The page cost on an invented long take: the draw loop sleeps when stopped, only the shown pane is drawn, an edit to a track reads no field again, no level measure after an edit, a drag commits on release, one note path a lane. In the full tier. |
 | `test_sound.js` | The in-page half of `test_sound.py`. |
+| `test_inspector.py`, `test_inspector.js` | The Inspector and EDA's sortable Table: every leaf of every shipped take is one row showing its value; one edit a schema row through its own control, refusals, focus, search; the Table's counts and sorts. `--planted` puts in three faults at run time and fails unless each is caught. In the full tier. |
+| `test_edits_panel.py` | The Edits panel: the list against `take.edits`, Save, Open and Replay in a fresh browser to the same bytes, refusals, an edit on the 48-year take under 300 ms. `--planted` saves a log with one entry dropped. In the full tier. |
+| `page_shared.py`, `page_tap.js` | What those tests and `test_replay.py` share: the edit families, opening a pack or take, and a page server that adds `/__tap.js` (engine calls, saved files and the clipboard, recorded in the page) beside `web/` without changing it. |
 | `test_sound.py` | What engine B renders and schedules, against the score. |
 | `test_studio.py`, `test_workbench_page.py` | The pages in headless Firefox, against the CLI. |
 | `test_phone.py` | The studio at phone sizes, in a frame in desktop Firefox: widths, panels, lanes. Not a real phone. |
 | `test_link.py`, `test_roll.py` | The live link end to end; a roll opened from disk. |
+| `test_pace.py` | The player when steps move in time: a pace, a shorter step, Undo and Before, with a loop near the end of the take, with none, paused, and before Play. In the full tier. |
+| `test_often.py` | How often and the pattern row: the steps each choice sounds, and that a note keeps its length from any rhythm to any other. In the full tier. |
+| `test_figure.py` | The Figure card: an arpeggio, a strum, a struck chord and an ostinato, each against the notes that sound; the strum's order and time between strings; the data setting how many notes sound; the way back; the Salt Spring takes that ship with one. `--planted` breaks a strum's order. In the full tier. |
+| `test_noise.py`, `test_noise.js` | The field noise: gaps, joins and loudness measured in the audio, the page's lane and controls, and the refusal in the offline render. Needs `sg`. In the full tier. |
 | `test_replay.py` | The edit log: edits made through the studio's controls on every pack, replayed in a fresh page and with `sg replay` to the same bytes; a 48-year take times the log for its cap. |
+| `walk_inspector.py` | A random walk through the Inspector and the Edits panel, checked against the engine after each step (Playwright). Run by hand. |
 | `mcp_clock_probe.py` | Times an external clock driving RustGIS's map over MCP. |
 
 ## Engine A (the offline render)

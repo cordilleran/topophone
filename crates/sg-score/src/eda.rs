@@ -2,14 +2,14 @@
 //! whole record, distributions over the whole record, and the series and before/after views over
 //! the plan's window. Each is compiled here to Vega-Lite from structs (no expression built from
 //! data, finite domains, at most `MAX_MARKS` marks) with a two-tier text alternative and a table
-//! capped at `MAX_TABLE_ROWS`. In blind mode the value views carry no Vega-Lite and no table.
+//! capped at `MAX_TABLE_ROWS`.
 use crate::chart::{Compiled, MAX_MARKS, Table, TextAlt, compile};
 use crate::pieces;
 use serde_json::{Value, json};
 use sg_core::Error;
 use sg_core::cftime::{Calendar, CivilDate, days_in_month};
 use sg_core::chart::{ChartKind, ChartSpec, DataRef, SCHEMA as CHART_SCHEMA};
-use sg_core::score::{Disclosure, Score};
+use sg_core::score::Score;
 use sg_timeseries::{median, quantiles};
 
 pub const MAX_TABLE_ROWS: usize = 400;
@@ -134,7 +134,7 @@ fn y_scale(values: &[Vec<Option<f64>>]) -> (Value, &'static str) {
 }
 
 /// Coverage by water year: the intake profile, coverage first.
-pub fn coverage(r: &Record, start_month: u8, mode: Disclosure) -> Result<View, Error> {
+pub fn coverage(r: &Record, start_month: u8) -> Result<View, Error> {
     let years: Vec<i32> = r.dates.iter().map(|d| wy(d, start_month)).collect();
     let (y0, y1) = match (years.iter().min(), years.iter().max()) {
         (Some(a), Some(b)) => (*a, *b),
@@ -194,7 +194,7 @@ pub fn coverage(r: &Record, start_month: u8, mode: Disclosure) -> Result<View, E
         relative: false,
         y_scale: None,
     };
-    let mut c = compile(&spec, &grid, mode)?;
+    let mut c = compile(&spec, &grid)?;
     let cov = grid.coverage();
     c.table = table(
         format!(
@@ -220,7 +220,7 @@ pub fn coverage(r: &Record, start_month: u8, mode: Disclosure) -> Result<View, E
 }
 
 /// Status runs per site over the whole record: measured, each flag, and blank where nothing was
-/// measured. Structure, so it stays in blind mode.
+/// measured.
 fn day(d: &CivilDate) -> (i32, u8, u8) {
     (d.year, d.month, d.day)
 }
@@ -384,7 +384,7 @@ pub fn gaps(r: &Record) -> Result<View, Error> {
 /// The spread of each site's values over the whole record: every point when there are 200 or
 /// fewer, else the 101-quantile curve (a duration curve for a river). Flagged values count, and
 /// the words say how many.
-pub fn distribution(r: &Record, mode: Disclosure) -> Result<View, Error> {
+pub fn distribution(r: &Record) -> Result<View, Error> {
     let title = format!("How each {}'s {} values spread", r.noun, r.variable);
     let probs: Vec<f64> = (0..=100).map(|k| k as f64 / 100.0).collect();
     let mut rows = Vec::new();
@@ -481,17 +481,10 @@ pub fn distribution(r: &Record, mode: Disclosure) -> Result<View, Error> {
         .map(|t| t[2].parse::<usize>().unwrap_or(0))
         .sum();
     let structure = format!(
-        "{title}. {form}{}. {} {}, {total} values, {flagged} of them flagged; flagged values count. Missing steps are left out, never filled.",
-        // The axis kind says how the values spread: open only.
-        if mode == Disclosure::Blind {
-            String::new()
-        } else {
-            format!(", on a {scale_name} axis")
-        },
+        "{title}. {form}, on a {scale_name} axis. {} {}, {total} values, {flagged} of them flagged; flagged values count. Missing steps are left out, never filled.",
         r.names.len(),
         plural(&r.noun, r.names.len())
     );
-    let blind = mode == Disclosure::Blind;
     let marks = rows.len();
     Ok(View {
         id: "distribution",
@@ -499,40 +492,32 @@ pub fn distribution(r: &Record, mode: Disclosure) -> Result<View, Error> {
         data: "source",
         linked: false,
         compiled: Compiled {
-            vega_lite: if blind { Value::Null } else { vl },
+            vega_lite: vl,
             text: TextAlt {
                 structure,
-                values: if blind {
-                    String::new()
-                } else {
-                    format!(
-                        "{}.",
-                        words.into_iter().take(5).collect::<Vec<_>>().join("; ")
-                    )
-                },
+                values: format!(
+                    "{}.",
+                    words.into_iter().take(5).collect::<Vec<_>>().join("; ")
+                ),
             },
             marks,
-            table: if blind {
-                None
-            } else {
-                table(
-                    format!(
-                        "{} values per {}: count, flagged, and the quartiles ({}).",
-                        r.variable, r.noun, r.units
-                    ),
-                    vec![
-                        crate::describe::cap_first(&r.noun),
-                        "n".into(),
-                        "flagged".into(),
-                        "min".into(),
-                        "25%".into(),
-                        "median".into(),
-                        "75%".into(),
-                        "max".into(),
-                    ],
-                    trows,
-                )
-            },
+            table: table(
+                format!(
+                    "{} values per {}: count, flagged, and the quartiles ({}).",
+                    r.variable, r.noun, r.units
+                ),
+                vec![
+                    crate::describe::cap_first(&r.noun),
+                    "n".into(),
+                    "flagged".into(),
+                    "min".into(),
+                    "25%".into(),
+                    "median".into(),
+                    "75%".into(),
+                    "max".into(),
+                ],
+                trows,
+            ),
         },
     })
 }
@@ -603,7 +588,7 @@ fn extremes(names: &[String], cols: &[String], values: &[Vec<Option<f64>>]) -> S
 }
 
 /// The plan's window, one small line chart per voice; gaps break the line.
-pub fn series(score: &Score, mode: Disclosure) -> Result<View, Error> {
+pub fn series(score: &Score) -> Result<View, Error> {
     let names: Vec<String> = score.voices[score.bar_range()]
         .iter()
         .map(|v| v.name.clone())
@@ -640,16 +625,10 @@ pub fn series(score: &Score, mode: Disclosure) -> Result<View, Error> {
     }
     let gaps: usize = values.iter().flatten().filter(|v| v.is_none()).count();
     let structure = format!(
-        "{title}. One small line chart per {}, {} steps{}; a break in a line is a gap ({gaps} steps with no value). The bright line is where the sound is.",
+        "{title}. One small line chart per {}, {} steps, on a shared {scale_name} axis; a break in a line is a gap ({gaps} steps with no value). The bright line is where the sound is.",
         score.voice_noun,
-        cols.len(),
-        if mode == Disclosure::Blind {
-            String::new()
-        } else {
-            format!(", on a shared {scale_name} axis")
-        }
+        cols.len()
     );
-    let blind = mode == Disclosure::Blind;
     let mut tcols = vec!["Step".to_string()];
     tcols.extend(names.iter().cloned());
     let trows = cols
@@ -671,31 +650,23 @@ pub fn series(score: &Score, mode: Disclosure) -> Result<View, Error> {
         data: "score",
         linked: true,
         compiled: Compiled {
-            vega_lite: if blind { Value::Null } else { vl },
+            vega_lite: vl,
             text: TextAlt {
                 structure,
-                values: if blind {
-                    String::new()
-                } else {
-                    extremes(&names, &cols, &values)
-                },
+                values: extremes(&names, &cols, &values),
             },
             marks,
-            table: if blind {
-                None
-            } else {
-                table(
-                    format!("{}; a dash is a step with no value.", score.value_words),
-                    tcols,
-                    trows,
-                )
-            },
+            table: table(
+                format!("{}; a dash is a step with no value.", score.value_words),
+                tcols,
+                trows,
+            ),
         },
     })
 }
 
 /// Raw values beside what the piece's shaping made of them, over the plan's window.
-pub fn pair(score: &Score, mode: Disclosure) -> Result<Option<View>, Error> {
+pub fn pair(score: &Score) -> Result<Option<View>, Error> {
     let Some(p) = pieces::pair(score) else {
         return Ok(None);
     };
@@ -750,25 +721,14 @@ pub fn pair(score: &Score, mode: Disclosure) -> Result<Option<View>, Error> {
         v
     };
     vl["hconcat"] = json!([strip(left, "Before"), strip(right, "After")]);
-    let blind = mode == Disclosure::Blind;
-    let ax = |k: &str| {
-        if blind {
-            String::new()
-        } else {
-            format!(" ({k} axis)")
-        }
-    };
     let structure = format!(
-        "{title}. Left: {}{}. Right: {}{}. One row per {}, {} steps; a break is a gap. {}",
+        "{title}. Left: {} ({s1} axis). Right: {} ({s2} axis). One row per {}, {} steps; a break is a gap. {}",
         p.before.words,
-        ax(s1),
         p.after.words,
-        ax(s2),
         score.voice_noun,
         cols.len(),
         p.note
     );
-    let blind = mode == Disclosure::Blind;
     let mut tcols = vec!["Step".to_string()];
     for n in &names {
         tcols.push(format!("{n}, before"));
@@ -792,28 +752,20 @@ pub fn pair(score: &Score, mode: Disclosure) -> Result<Option<View>, Error> {
         data: "score",
         linked: true,
         compiled: Compiled {
-            vega_lite: if blind { Value::Null } else { vl },
+            vega_lite: vl,
             text: TextAlt {
                 structure,
-                values: if blind {
-                    String::new()
-                } else {
-                    extremes(&names, &cols, &p.after.values)
-                },
+                values: extremes(&names, &cols, &p.after.values),
             },
             marks: m1 + m2,
-            table: if blind {
-                None
-            } else {
-                table(
-                    format!(
-                        "Before ({}) and after ({}); a dash is a step with no value.",
-                        p.before.words, p.after.words
-                    ),
-                    tcols,
-                    trows,
-                )
-            },
+            table: table(
+                format!(
+                    "Before ({}) and after ({}); a dash is a step with no value.",
+                    p.before.words, p.after.words
+                ),
+                tcols,
+                trows,
+            ),
         },
     }))
 }

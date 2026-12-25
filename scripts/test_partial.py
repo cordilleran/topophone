@@ -39,7 +39,7 @@ class H(http.server.SimpleHTTPRequestHandler):
         pass
 
 
-cat = json.loads((A.web / "data/catalogue.json").read_text())
+cat = json.loads((A.web / "data/catalogue.json").read_text(encoding="utf-8"))
 packs = [e for e in cat["entries"] if any(p.get("kind") == "take/1" for p in e.get("plans", []))]
 light = [e for e in packs if not any((s or {}).get("format") == "netcdf" for s in [e.get("source"), *e.get("also", [])])]
 files_of = lambda e: {s["url"] for s in [e.get("source"), *e.get("also", [])] if s and s.get("url")}
@@ -84,6 +84,7 @@ def need(ok, what):
         out["failures"].append(what)
 
 
+sid = None
 try:
     for _ in range(100):
         try:
@@ -113,8 +114,12 @@ try:
     need(not r["ok"] and "at most 16 files" in (r["log"] or ""), f"2: 17 files refused in words: {r}")
     r = call("POST", f"/session/{sid}/execute/async", {"script": OPEN_MANY, "args": [16, 700_000]})
     need(not r["ok"] and "20000000 values in all the files" in (r["log"] or ""), f"2: over 20 million values in all refused in words: {r}")
-    call("DELETE", f"/session/{sid}")
 finally:
+    if sid:
+        try:
+            call("DELETE", f"/session/{sid}")
+        except OSError:
+            pass  # the driver is already gone
     gd.terminate(); srv.shutdown()
 print(json.dumps(out, indent=1))
 sys.exit(1 if out["failures"] or not out["checks"] else 0)

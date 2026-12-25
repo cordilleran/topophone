@@ -220,29 +220,22 @@ const done = arguments[arguments.length - 1];
     need(S.units(dp) === "m" && /less/.test(S.way(dp)), `units and direction travel: ${S.units(dp)} ${S.way(dp)}`);
     // Read first (0.4.5 R1): texts in a value column and no direction said. The two answers the
     // file cannot settle (the comma, the date order) are all Accept needs; the texts are kept as
-    // gaps and counted, and the field says "not said". With values hidden no cell's text shows.
+    // gaps and counted, and the field says "not said".
     I.show();
     const iceCsv = "when;Ice\n01/02/2021;1,250\n02/02/2021;frozen\n03/02/2021;2,500\n04/02/2021;frozen\n05/02/2021;\n06/02/2021;3,750\n07/02/2021;frozen\n";
     await I.add("invented_ice.csv", iceCsv);
-    S.blind(true); I.set(() => {});
-    const dlg = document.querySelector("#import"), seen = dlg.textContent + [...dlg.querySelectorAll("*")].flatMap((x) => [...x.attributes].map((a) => a.value)).join(" ");
-    need(!/frozen|01\/02\/2021|1,250|3,750/.test(seen) && dlg.querySelectorAll(".imp-grid thead select").length === 2 && !dlg.querySelector(".imp-grid tbody"), "with values hidden the grid shows headers, roles and counts, and no cell's text");
+    const dlg = document.querySelector("#import");
+    need(dlg.querySelectorAll(".imp-grid thead select").length === 2, "the grid has a role menu for each column");
     need(/Column Ice, .*read as .*6 texts.*1 empty/.test(dlg.querySelector(".imp-grid thead th:nth-child(2)")?.textContent), `the header says its role and counts: ${dlg.querySelector(".imp-grid thead th:nth-child(2)")?.textContent}`);
-    S.blind(false); I.set(() => {});
     const n5 = I.need().join(" | ");
     need(/decimal mark/.test(n5) && /day or month/.test(n5), `the comma and the date order are open: ${n5}`);
     const dm = document.querySelector("#imp-decimal"); dm.value = "point"; dm.dispatchEvent(new Event("change"));
     I.set((t) => { t.form = "day-first"; });
     need(I.state().at(-1).cols[1].otherGap && document.querySelector("#imp-other-1")?.checked, "other texts are gaps by default in the page");
-    // The checkbox keeps the focus when the pane redraws. With values hidden and other texts not
-    // gaps, Accept asks to show the values (the engine's refusal would quote the hidden texts).
+    // The checkbox keeps the focus when the pane redraws.
     { const og = document.querySelector("#imp-other-1"); og.focus(); og.click(); }
     need(document.activeElement?.id === "imp-other-1" && !I.state().at(-1).cols[1].otherGap, `the checkbox keeps the focus: ${document.activeElement?.id}`);
-    S.blind(true); I.set(() => {});
-    need(I.need().some((x) => /show values \(H\) to name each text in Ice/.test(x)), `with values hidden, unnamed texts ask for the values: ${I.need().join(" | ")}`);
-    await I.accept();
-    need(document.querySelector("#import").open && !/frozen/.test(I.msg()) && /show values/.test(I.msg()), `and Accept quotes no hidden text: ${I.msg()}`);
-    S.blind(false); I.set((t) => { t.cols[1].otherGap = true; });
+    I.set((t) => { t.cols[1].otherGap = true; });
     need(I.need().length === 0 && I.state().at(-1).cols[1].role === "value" && I.state().at(-1).cols[1].way === "", `two answers, and nothing else is open: ${I.need().join(" | ")}`);
     await I.accept();
     const icef = S.fields().find((f) => /invented_ice\.Ice$/.test(f));
@@ -288,17 +281,13 @@ const done = arguments[arguments.length - 1];
       need(await S.openOwn([{ name: "kept.sgpack.json", text: JSON.stringify(pd) }]), `the pack opens again: ${S.log()[0]}`);
       // R3a (0.4.5): About and recode. A recode of direction and units keeps the id, changes the
       // hash, keeps the values and the open take; a take saved before is refused in words until it
-      // is saved again. The card says what it changes before it applies, shows the recipe, and with
-      // values hidden no text of the table. A recode the engine refuses leaves the old source.
+      // is saved again. The card says what it changes before it applies, shows the recipe.
+      // A recode the engine refuses leaves the old source.
       {
         const icf = S.fields().find((f) => /\.Ice$/.test(f)), before = S.exportSources(), saved = { ...S.plan(), sources: before }, tr0 = S.plan().tracks.length;
         S.sourcesTab(); await wait(300); S.srcSelect(sid); await wait(200);
         const card = document.querySelector("#recode"), recipe = card?.querySelector("#rc-recipe")?.textContent || "";
         need(card && /This changes what the source says of itself\. Takes saved on it are stamped again when you save\./.test(card.textContent) && JSON.parse(recipe || "{}").values?.[0]?.name === "Ice" && document.querySelector("#rc-way-0") && document.querySelector("#rc-units-0"), `the card says what a recode changes, with the recipe: ${card?.textContent.slice(0, 300)}`);
-        S.blind(true); S.srcSelect(sid); await wait(200);
-        const hid = document.querySelector("#recode"), hidText = hid ? hid.textContent + [...hid.querySelectorAll("*")].flatMap((x) => [...x.attributes].map((a) => a.value)).join(" ") : "";
-        need(hid && !hid.querySelector("#rc-recipe") && !/frozen|1,250|3,750|01\/02\/2021/.test(hidText), "with values hidden the card shows no text of the table");
-        S.blind(false); S.srcSelect(sid); await wait(200);
         const wy = document.querySelector("#rc-way-0"), un = document.querySelector("#rc-units-0");
         wy.value = "down"; un.value = "cm";
         document.querySelector("#rc-apply").click();
@@ -326,12 +315,6 @@ const done = arguments[arguments.length - 1];
     await I.add("invented_dates.csv", "when;v\n03/04/2020;1,500\n05/06/2020;2,250\n");
     const need2 = I.need().join(" | ");
     need(/decimal mark/.test(need2) && /day or month/.test(need2), `the comma and the date order are asked: ${need2}`);
-    // Values hidden: the pane shows no rows.
-    S.blind(true);
-    I.set(() => {});
-    need(!I.state()[0].read.head && !/03\/04\/2020/.test(document.querySelector("#imp-body").textContent), "with values hidden the rows do not show");
-    S.blind(false);
-    I.set(() => {});
     // "The comma separates thousands": 1,500 is read as 1500 and the table imports (it was refused).
     const dsel = document.querySelector("#imp-decimal"); dsel.value = "point"; dsel.dispatchEvent(new Event("change"));
     I.set((t) => { t.form = "day-first"; t.cols[1].way = "up"; });
@@ -407,11 +390,10 @@ const done = arguments[arguments.length - 1];
   need(rs.length === 2 && rs.map((x) => x.units).join() === "m,mm" && rs.every((x) => x.values > 50), `the roll's charts: ${JSON.stringify(rs)}`);
 
   need(!/larger|bearing/.test(h2), `rain has no direction: ${h2}`);
-  // A made field says how it was made; its share only while values are shown.
+  // A made field says how it was made.
   need(await S.openOwn([file({ id: "made", levelAttrs: { made: "r1", method: "invented component 1 of weekly anomalies", fit: "38% of the variance", sign: "positive with the area mean" } })]), "a file with a made field opens");
   const mf = S.fields().find((f) => /level$/.test(f));
   need(/made: invented component 1.*38% of the variance.*sign: positive/.test(S.making(mf)), `the making in words: ${S.making(mf)}`);
-  need(!/38%/.test(S.making(mf, false)) && /made: invented/.test(S.making(mf, false)), `no share while values are hidden: ${S.making(mf, false)}`);
   need(S.making(S.fields().find((f) => /rain$/.test(f))) === "", "a measured field has no making");
   // A file the engine refuses leaves the open pack as it was, in words.
   const before = S.state().entry;

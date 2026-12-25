@@ -562,7 +562,7 @@
      "order": "listed",
      "spacing_degrees": 2
     },
-    "ring_slots": 1.5,
+    "ring_slots": 4.5,
     "stagger": 0.25,
     "sub_steps": 1,
     "type": "series",
@@ -596,7 +596,13 @@
     },
     "solo": false
    },
-   "when": null
+   "when": null,
+   "sampler": {
+    "by": {
+     "kind": "every",
+     "every": 1
+    }
+   }
   },
   {
    "cap": null,

@@ -33,6 +33,7 @@ pub fn to_v3(v2: &V2, sources: BTreeMap<String, String>) -> Score {
             gain: None,
             attack: None,
             levels: None,
+            chord: None,
         })
         .collect();
     // Stable: equal times keep voice order (lighting followed voice order, not time).
@@ -106,6 +107,8 @@ pub fn to_v3(v2: &V2, sources: BTreeMap<String, String>) -> Score {
                 env: x.env.iter().map(|e| e.map(f32_dec)).collect(),
                 track: None,
                 midi: None,
+                bright: None,
+                pan: None,
             })
             .collect(),
         sources,

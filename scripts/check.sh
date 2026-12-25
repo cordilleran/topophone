@@ -33,10 +33,16 @@ mapfile -t packs < <(python3 -I -c 'import json; print("\n".join(x["id"] for x i
 run phone python3 -I scripts/test_phone.py "$O/phone" & pids+=($!)
 run own python3 -I scripts/test_own.py "$O/own" & pids+=($!)
 run partial python3 -I scripts/test_partial.py "$O/partial" & pids+=($!)
+run pace python3 -I scripts/test_pace.py "$O/pace" & pids+=($!)
+run often python3 -I scripts/test_often.py "$O/often" & pids+=($!)
 run chords python3 -I scripts/test_chords.py "$O/chords" & pids+=($!)
+run figure python3 -I scripts/test_figure.py "$O/figure" & pids+=($!)
 run cost python3 -I scripts/test_cost.py "$O/cost" & pids+=($!)
+run inspector python3 -I scripts/test_inspector.py "$O/inspector" & pids+=($!)
+run edits python3 -I scripts/test_edits_panel.py "$O/edits" & pids+=($!)
 run voices python3 -I scripts/test_voices.py "$O/voices" & pids+=($!)
 if [ -n "$SG" ]; then run link python3 -I scripts/test_link.py "$O/link" "$SG" & pids+=($!); fi
+if [ -n "$SG" ]; then run noise python3 -I scripts/test_noise.py "$O/noise" "$SG" & pids+=($!); fi
 if [ -n "$SG" ]; then run replay python3 -I scripts/test_replay.py "$O/replay" "$SG" & pids+=($!); fi
 for p in "${pids[@]}"; do wait "$p" || bad=1; done; pids=()
 for g in "${packs[@]}"; do

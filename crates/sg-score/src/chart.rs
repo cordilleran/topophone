@@ -1,12 +1,12 @@
 //! Compiles a house chart (`sg-chart/1`) to Vega-Lite and writes its text alternative.
 //! The Vega-Lite is built from structs and constants: finite domain arrays, no expression built
 //! from data, at most `MAX_MARKS` marks. Text comes in two tiers: structure (what is plotted,
-//! the axes, coverage) and values (at most five numbers), and blind mode gets structure only.
+//! the axes, coverage) and values (at most five numbers).
 use serde::Serialize;
 use serde_json::{Value, json};
 use sg_core::Error;
 use sg_core::chart::{ChartKind, ChartSpec, YScale};
-use sg_core::score::{Disclosure, Score};
+use sg_core::score::Score;
 use sg_timeseries::runs;
 
 pub const MAX_MARKS: usize = 5000;
@@ -71,7 +71,6 @@ impl Grid {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct TextAlt {
     pub structure: String,
-    /// Empty in blind mode.
     pub values: String,
 }
 
@@ -214,7 +213,7 @@ fn cursor_layer(cols: &[String]) -> Value {
     })
 }
 
-pub fn compile(spec: &ChartSpec, g: &Grid, mode: Disclosure) -> Result<Compiled, Error> {
+pub fn compile(spec: &ChartSpec, g: &Grid) -> Result<Compiled, Error> {
     spec.validate()?;
     let (nr, nc) = (g.rows.len(), g.cols.len());
     if nc == 0 || nr == 0 {
@@ -440,20 +439,11 @@ pub fn compile(spec: &ChartSpec, g: &Grid, mode: Disclosure) -> Result<Compiled,
         nc,
         coverage_words(g)
     );
-    // Blind: a value chart carries no values; its words keep the structure. A
-    // coverage bar is structure (counts), so it stays.
-    if mode == Disclosure::Blind && spec.kind != ChartKind::CoverageBar {
-        vl = Value::Null;
-    }
     Ok(Compiled {
         vega_lite: vl,
         text: TextAlt {
             structure,
-            values: if mode == Disclosure::Open {
-                values_words
-            } else {
-                String::new()
-            },
+            values: values_words,
         },
         marks,
         table: None,

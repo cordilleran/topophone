@@ -10,8 +10,12 @@ another site cannot post into the link. A contract between our own surfaces, not
 boundary (as the command policy says of the caller).
 
   python3 -I scripts/bench.py --dir web --port 8841 --bind 127.0.0.1 --bind <tailnet ip>
-Endpoints: GET /link/state, POST /link/base, POST /link/hidden, POST /link/append, GET /link/log?after=N&wait=S."""
-import argparse, ipaddress, json, threading, time
+The epoch names one share: random at the start, so a restarted bench is not taken for the old
+one, and up one on each share or end. An op or undo carries the epoch it was made for, and is
+refused with another or none. A stop needs none. A base may carry a token of the page's own, so
+the page can end a share whose answer it never got.
+Endpoints: GET /link/state, POST /link/base, POST /link/end, POST /link/append, GET /link/log?after=N&wait=S[&epoch=E]."""
+import argparse, collections, ipaddress, json, secrets, threading, time
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
@@ -28,20 +32,22 @@ class Link:
         self.cv = threading.Condition()
         self.base = None
         self.entries = []
-        self.hidden = False  # the page's Values hidden: an agent is off while it is on
-        self.epoch = 0  # bumps on a new base, so a side knows to start again
+        self.token = None
+        self.dropped = collections.deque(maxlen=64)  # tokens of shares ended, in case the base is late
+        self.epoch = secrets.randbelow(2**48)  # moves on a new base or an end, so a side knows
 
     def state(self):
         with self.cv:
-            return {"schema": SCHEMA, "epoch": self.epoch, "base": self.base, "hidden": self.hidden, "n": len(self.entries)}
+            return {"schema": SCHEMA, "epoch": self.epoch, "base": self.base, "n": len(self.entries)}
 
     def set_base(self, b):
+        """Shares a take, unless its page has already ended it by its token."""
         if not isinstance(b.get("take"), str) or not isinstance(b.get("plan"), dict):
             raise ValueError("base needs take (a name) and plan (the take document)")
-        if not isinstance(b.get("hidden"), bool):
-            raise ValueError("a base says whether values are hidden: true or false")
         with self.cv:
-            self.hidden = b["hidden"]
+            if b.get("token") in self.dropped:
+                raise ValueError("this share was ended before it arrived")
+            self.token = b.get("token")
             self.epoch += 1
             self.base = {"take": b["take"], "plan": b["plan"], "entry": b.get("entry"),
                          "by": b.get("by", "person"), "at": time.strftime("%Y-%m-%dT%H:%M:%S")}
@@ -49,21 +55,28 @@ class Link:
             self.cv.notify_all()
             return {"epoch": self.epoch}
 
-    def set_hidden(self, b):
-        if not isinstance(b.get("hidden"), bool):
-            raise ValueError("hidden is true or false")
+    def end(self, b):
+        """Forgets the shared take, if the caller's epoch or token is still the current one."""
         with self.cv:
-            self.hidden = b["hidden"]
-            return {"hidden": self.hidden}
+            token = b.get("token")
+            if isinstance(token, str):
+                self.dropped.append(token)
+            ended = self.base is not None and (b.get("epoch") == self.epoch or (isinstance(token, str) and token == self.token))
+            if ended:
+                self.base = None
+                self.entries = []
+                self.epoch += 1
+                self.cv.notify_all()
+            return {"ended": ended, "epoch": self.epoch}
 
     def append(self, e):
         if e.get("kind") not in KINDS or e.get("by") not in BY:
             raise ValueError("an entry has kind op, undo or stop, and by person or agent")
         with self.cv:
             if self.base is None:
-                raise ValueError("no take is shared yet: the page sets the base first")
-            if self.hidden and e["by"] == "agent" and e["kind"] != "stop":
-                raise ValueError("values are hidden in the page: the agent is off until they are shown again")
+                raise ValueError("no take is shared now, so nothing here can be edited or stopped")
+            if e["kind"] != "stop" and e.get("epoch") != self.epoch:
+                raise ValueError("this edit was made for a share that has ended or been replaced: it is not applied")
             if len(self.entries) >= MAX_ENTRIES:
                 raise ValueError("the link is full; share the take again")
             if e["kind"] != "stop" and e.get("take") != self.base["take"]:
@@ -75,12 +88,14 @@ class Link:
             self.cv.notify_all()
             return {"seq": keep["seq"], "epoch": self.epoch}
 
-    def log(self, after, wait):
+    def log(self, after, wait, epoch=None):
+        """Waits for an entry past `after`, or for the epoch to leave the caller's."""
         end = time.monotonic() + max(0.0, min(wait, 25.0))
         with self.cv:
-            while len(self.entries) <= after and time.monotonic() < end:
+            asked = self.epoch if epoch is None else epoch
+            while self.epoch == asked and len(self.entries) <= after and time.monotonic() < end:
                 self.cv.wait(end - time.monotonic())
-            return {"epoch": self.epoch, "hidden": self.hidden, "entries": self.entries[after:]}
+            return {"epoch": self.epoch, "entries": self.entries[after:] if self.epoch == asked else []}
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -129,9 +144,10 @@ class Handler(SimpleHTTPRequestHandler):
             try:
                 after = max(0, int(q.get("after", ["0"])[0]))
                 wait = float(q.get("wait", ["0"])[0])
+                epoch = int(q["epoch"][0]) if "epoch" in q else None
             except ValueError:
-                return self._json(400, {"error": "after is a whole number, wait seconds"})
-            return self._json(200, self.link.log(after, wait))
+                return self._json(400, {"error": "after and epoch are whole numbers, wait seconds"})
+            return self._json(200, self.link.log(after, wait, epoch))
         if u.path.startswith("/link/"):
             return self._json(404, {"error": "no such link endpoint"})
         return super().do_GET()
@@ -155,8 +171,8 @@ class Handler(SimpleHTTPRequestHandler):
                 raise ValueError("a JSON object")
             if u.path == "/link/base":
                 return self._json(200, self.link.set_base(body))
-            if u.path == "/link/hidden":
-                return self._json(200, self.link.set_hidden(body))
+            if u.path == "/link/end":
+                return self._json(200, self.link.end(body))
             if u.path == "/link/append":
                 return self._json(200, self.link.append(body))
         except ValueError as e:

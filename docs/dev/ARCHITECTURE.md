@@ -30,11 +30,16 @@ flowchart LR
 4. **One Session for every surface.** The CLI, the page and an agent over MCP call the same commands. Rust fixes the caller, so no argument can raise what a caller may do.
 5. **The same output on every target.** Serialized maps are ordered (`BTreeMap`), and non-finite numbers are refused. Results of transcendental functions are rounded before they leave the engine, because native and wasm maths libraries can differ in the last bit. The page tests compare the page's score with the CLI's on every pack.
 6. **The page names no piece.** The page code holds no pack, source, variable or shaper names. The catalogue and the take carry them, so a new pack needs no page code.
-7. **Values hidden is kept by the engine for words, charts and field reads.** In the code it is the disclosure mode `blind`.
-   - **What it hides.** `take.fields` refuses, charts carry no values, and the words carry only labels, counts and coverage.
-   - **An agent is off.** The Session answers the `Mcp` caller only for `commands`, and refuses the rest with one fixed message. Both pages tell the bench (`POST /link/hidden`). `sg mcp --bench` reads the setting before and after each call, so a reply made just before is not sent. It refuses a bench that does not report the setting. `sg mcp` without `--bench` follows no page.
-   - **What it does not hide.** The page needs the values to play, so `score.build`, `plan.get`, `take.log` and `project.save` answer the page and the command line as before.
+7. **A take is on the bench only while it is shared.** The bench orders the edits of the person and the agent, and each side applies an edit when it comes back.
+   - **One share, one epoch.** The epoch starts at a random number, so a restarted bench is not taken for the old one, and it moves on every share and end. An edit made for another epoch, or with none, is refused.
+   - **Ending it.** **Stop sharing**, or opening another source, clears the bench's copy (`POST /link/end`, by the epoch, or by the page's own token when the answer to its share was lost). If the bench does not answer, the page asks again until it does. A page that is closed or reloaded does not, so the bench then keeps the take until the next share or its own restart.
+   - **A stop always wins.** The page goes on reading the bench while a take reloads or sounds load, and a stop cancels the restart.
+   - **Who can read it.** While a take is shared, any program that can reach the bench can read it. The bench binds only the addresses given.
 8. **Data is input, not instructions.** Takes, sources and credits are parsed and validated. Every take type refuses unknown fields.
+9. **One table says what every part of a take is.** `sg-core/src/fields.rs` holds a row for each field: its name, kind, widest range, choices, whether an agent may change it, and its origin: open (fixed by the format), a person's setting, chosen from the data, derived from its values, or text.
+   - **What reads it.** `take.schema` gives the table. `take.edits` gives the edit log in sentences.
+   - **What the range means.** It is the widest the engine takes. A field beside it can narrow it, and the engine still checks every edit.
+   - **Kept true by tests.** The tests walk every take in `data/` and made takes that use every part, and try each range at both edges, each choice and each agent refusal against the engine itself.
 
 ## Crates
 

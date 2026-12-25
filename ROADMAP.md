@@ -2,8 +2,9 @@
 
 This is intent only. One person builds Topophone in spare time, and the order changes as the work teaches him. Each release takes the next version number when it ships.
 
-## Now: 0.5 (preview), the Water Year Rings
+## Now: 0.5.1 (preview), the console
 
+- **The console (0.5.1):** every edit to a take as a line you can save, open and replay (the Edits panel); the Inspector, every field of a take in reach; noise that any field can drive; the Figure card (arpeggios, ostinatos, strummed and struck chords); and the scripts that rebuild the Salt Spring pack.
 - **The Water Year Rings (0.5):** the Rings chart (a year as a circle, one ring per site); Trace, which shows each note's path from the data value to the sound; chords the data chooses (a chord loop picked by a river's or lake's phase); an edit log under the page that the engine exports and `sg replay` plays back to the same bytes; and the Salt Spring pack, an island's climate and sea over fifty-four years. Songs: Water Year Rings, Granby and Okanagan, and The Island Year.
 - **Arrangement (0.4):** faders that read data (day length, season) or are drawn, over the length of a take; a pace that can leave the calendar, with the departure shown and said; an opening and an ending, marked as made; loops saved as cards, with a queued next loop; a bass apart from the chord; Data only, the take without its made parts; voices under the roll's chart; takes of up to 8,192 steps.
 - **Weave any source into any take (0.4.1):** the Sources tab reads a source at the open take's own steps, by day, by month, week or year with a statistic you pick, or by water year for a take that steps by spring year.
@@ -18,7 +19,6 @@ This is intent only. One person builds Topophone in spare time, and the order ch
 
 Each release from here carries one or two songs and the one capability they need.
 
-- **0.5.1, the console.** Every edit as a line you can copy, change and run again: the page's panel for the edit log. A texture (a band of noise) that any field can drive, added from the page; the Salt Spring pack's build scripts in the repository.
 - **0.6, many years in one take.** One step cap, and Spiral and Stripes charts. Songs: The Wheel and The thinning line.
 - **0.7, cycles and events at a distance.** A cycle length for each track, swing, and events that sound farther away. Songs: Flow Regimes and Superior Ice.
 - **0.8, records of unequal length on one clock.** A computed source (the sun's altitude by latitude and hour) and a said rule for gaps. Songs: Climate Pair and Meridian Chorus.

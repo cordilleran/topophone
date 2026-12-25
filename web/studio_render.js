@@ -1,7 +1,7 @@
 // The studio: rendering the take's panels, and the styling dock. Split from studio.js.
 import { keepPack, MAX_TAKES, packDoc } from "./pack.js";
 import { el, sv } from "./studio_ui.js";
-import { $, blind, cmd, layerById, layerColor, madeWith, medianRow, pathOf, S, say, stepWords, timed, toast, view } from "./studio_state.js";
+import { $, cmd, layerById, layerColor, madeWith, medianRow, pathOf, S, say, stepWords, timed, toast, view } from "./studio_state.js";
 import { addLayer, duplicateLayer, edit, removeLayer, setLayer, uniqueId } from "./studio_edits.js";
 import { DHEAD, renderDock, renderDrones, renderDrums } from "./studio_pane.js";
 import { REG, renderChords, renderHarmony } from "./studio_harmony.js";
@@ -10,22 +10,28 @@ import { renderEda, renderHud, renderRuler, renderTracks, renderTransport } from
 import { renderMap, renderMapPanel, setupMap } from "./studio_map.js";
 import { clockOf, renderComposer, renderSourcesTab, srcById, yearSpan } from "./studio_sources.js";
 import { deletePack, KEEP, NOT_KEPT, packTakes, renderPackMenu } from "./studio_keep.js";
+import { syncEdits } from "./studio_editlog.js";
+import { renderInspector } from "./studio_inspector.js";
 // ---- Rendering ---------------------------------------------------------------------------
 export function renderAll() {
   if (!S.DOC) return;
-  $("rev").textContent = `rev ${cmd("take.log", { take: S.TAKE }).rev}`;
+  const rev = cmd("take.log", { take: S.TAKE, after: 1e9 }).rev;
+  $("rev").textContent = `rev ${rev}`;
+  syncEdits(rev);
   if (!layerById(S.selLayer)) S.selLayer = S.DOC.layers?.[0]?.id ?? null;
   const compiled = new Set((S.SCORE.tracks || []).map((t) => t.id));
   if (!compiled.has(S.selTrack)) S.selTrack = S.DOC.tracks.find((t) => compiled.has(t.id))?.id ?? null;
   for (const [name, f] of [["transport", renderTransport], ["steps", renderSteps], ["catalogue", renderCatalogue], ["layers", renderLayers], ["dock", drawDock], ["ruler", renderRuler], ["chords", renderChords], ["tracks", renderTracks], ["hud", () => renderHud(true)]]) timed(name, f);
   // Only the pane that shows is drawn; showPane draws one when it is shown.
-  // A pane not shown keeps no numbers while values are hidden (its DOM is still read by tools).
-  if (S.PANE !== "eda" && blind() && S.DOC && S.SCORE) renderEda();
   if (S.PANE === "eda") timed("eda", renderEda); else if (S.PANE === "drums") timed("drums", renderDrums); else if (S.PANE === "drones") timed("drones", renderDrones);
   if (!$("panel-map").hidden) timed("map", () => { if (!S.MAP) setupMap(); renderMapPanel(); });
   if (!$("panel-composer").hidden) timed("composer", renderComposer);
   if (!$("panel-sources").hidden) timed("sources", renderSourcesTab);
-  restoreFocus();
+  if (!$("panel-inspector").hidden) timed("inspector", renderInspector);
+  else restoreFocus();
+}
+export function syncInspector() {
+  if (!$("panel-inspector").hidden) timed("inspector", renderInspector);
 }
 // Re-rendering replaces the controls; put keyboard focus back on the same one.
 export const keyOf = (n) => (n?.id?.startsWith?.("dg-") ? `#${n.id}` : n?.getAttribute?.("aria-label") || (n?.id ? `#${n.id}` : null));
@@ -44,7 +50,7 @@ export function restoreFocus(force) {
   const scope = force ? null : S.focusScope;
   const n = same.find((x) => scope && scopeOf(x) === scope) || same[0];
   // The control is back where it was drawn, so focus must not scroll: a scroll here moved the dock
-  // away from the card being worked in (12-15, GW: "the area jumps").
+  // away from the card being worked in ("the area jumps").
   n?.focus(force ? undefined : { preventScroll: true });
 }
 // The variables of the pack's own sources that the open take does not read yet, each with the
@@ -58,7 +64,7 @@ function moreOf(r) {
   const tname = Object.keys(d.variables).find((k) => d.variables[k].dims?.length === 1), n = r.arrays[tname]?.length, unit = String(d.variables[tname]?.units || "");
   const list = mine.find((x) => Array.isArray(x.fields)), like = mine.find((x) => x.year != null && x.variable) || (ck.year != null && ck.variable && !mine.length && /^days since/.test(unit) ? ck : null);
   // A source of the pack the take does not read yet, in a take stepped by day, week, month or
-  // year: its variables come in on a shaper of their own at the take's steps (GW 12-20: the Salt
+  // year: its variables come in on a shaper of their own at the take's steps (the Salt
   // Spring take could not weave in its tides, sea or ERA5 files).
   const fresh = !mine.length && !list && !like && bucketed() ? S.DOC.shapers[0] : null;
   if (!n || (!list && !like && !fresh)) return [];
@@ -130,8 +136,7 @@ function moreBox(r) {
   return el("div", { className: "morebox" }, b, list);
 }
 // Steps of an opened pack's take: by day, week, month or year, and a window. The engine says
-// which steps the sources allow and what a sum then needs; the page only asks. Structure only, so
-// it stays while values are hidden.
+// which steps the sources allow and what a sum then needs; the page only asks.
 const bucketed = () => S.DOC.shapers.length > 0 && S.DOC.shapers.every((x) => x.bucket && x.from && x.to);
 export function renderSteps() {
   renderPackMenu();
@@ -176,11 +181,10 @@ export function setSteps(by, from, to) {
   } catch (e) { toast(`Not changed: ${e.message}`, 8000); renderSteps(); return false; }
 }
 function renderCatalogue() {
-  if (blind()) { $("catalogue").replaceChildren(el("p", { className: "mute small", textContent: "Fields are hidden while values are hidden." })); return; }
   $("catalogue").replaceChildren(...catalogueBoxes());
 }
 // The catalogue's groups, each field with its add buttons. With a source id, only that source's
-// groups: the Sources tab's weave pane shows them beside an opened file (GW 12-20, on a phone,
+// groups: the Sources tab's weave pane shows them beside an opened file (on a phone,
 // could not find "the field list in the Studio tab"; the phone calls that panel Data).
 export function catalogueBoxes(only) {
   const layerIds = new Set((S.DOC.layers || []).map((l) => l.id));
@@ -238,7 +242,7 @@ function renderLayers() {
       const svg = sv("svg", { class: "spark", viewBox: "0 0 260 28", preserveAspectRatio: "none", role: "img", "aria-label": `${l.name || l.id} after ${stepWords(l)}` });
       svg.append(sv("path", { d: pathOf(medianRow(view(l.id)), 260, 28), fill: "none", stroke: color, "stroke-width": "1.5", "vector-effect": "non-scaling-stroke" }));
       box.append(svg);
-    } catch (_) { /* a hidden field in blind mode */ }
+    } catch (_) { /* no view: no spark */ }
     if (sel) {
       const dup = el("button", { type: "button", textContent: "Duplicate", title: "Copy the layer, with its tracks, to try another transform beside it" });
       dup.addEventListener("click", () => duplicateLayer(l));

@@ -185,7 +185,7 @@ try:
                 need(js(sid, "return document.getElementById('mapsvg').getBoundingClientRect().width > 300 && document.getElementById('panel-studio').getBoundingClientRect().height === 0"), f"{key}: the Map tab shows the map and hides the studio")
                 shot(sid, f"{key}_map")
                 # 0.5 R4: the Rings view. One ring a layer or field; under 600 px at most 8 drawn and
-                # the rest in the table; keys move the hand; values hidden empties the numbers only;
+                # the rest in the table; keys move the hand;
                 # a frame under 2 ms and a rebuild under 30 ms.
                 if js(sid, f"return {S}.state().playing"):
                     js(sid, f"{S}.play()"); time.sleep(0.3)  # paused, so the keys' steps hold
@@ -201,11 +201,6 @@ try:
                 need(js(sid, f"return {S}.score().bars.at(-1).label") in js(sid, "return document.getElementById('ringnow').textContent"), f"{key}: End puts the hand on the last step")
                 rb = js(sid, f"return {S}.ringBench(120)"); r["rings"] = rb
                 need(rb["frame_mean"] < 8 and rb["rebuild_mean"] < 120, f"{key}: a Rings frame under 8 ms and a rebuild under 120 ms, packs run side by side; the 2 ms and 30 ms targets are measured alone ({rb})")
-                js(sid, "document.getElementById('hide').click()"); time.sleep(0.4)
-                js(sid, "document.getElementById('ringcv').focus()"); keys(sid, "\ue011"); time.sleep(0.2)
-                cells = [c for row in js(sid, f"return {S}.rings().rows") for c in row[1:]]
-                need(all(c in ("·", "gap", "as played") for c in cells), f"{key}: values hidden empties the Rings table ({cells[:4]})")
-                js(sid, "document.getElementById('hide').click()"); time.sleep(0.4)
                 shot(sid, f"{key}_rings")
                 js(sid, "[...document.querySelectorAll('#mapview button')].find((b) => b.textContent === 'Map').click()"); time.sleep(0.3)
                 js(sid, f"{S}.tab('composer')")
@@ -305,8 +300,10 @@ try:
                             one = js(sid, f"return JSON.stringify({notes_of})")
                             js(sid, "[...document.querySelectorAll('.rhythm button')].find((b) => b.textContent === 'Draw again').click()")
                             need(js(sid, f"return JSON.stringify({notes_of})") != one, f"{key}: Draw again draws again")
-                    press(" rhythm", "Every step")
-                    need(js(sid, f"return JSON.stringify({notes_of})") == before, f"{key}: Every step brings the notes back as they were")
+                    # With measures, a track's own notes are laid over each measure, and the choice says so.
+                    own_r = "Each measure" if (js(sid, f"return {S}.measure()?.steps ?? 1") or 1) > 1 else "Every step"
+                    press(" rhythm", own_r)
+                    need(js(sid, f"return JSON.stringify({notes_of})") == before, f"{key}: {own_r} brings the notes back as they were")
                 # A drone takes a rhythm too: it opens and shuts, and its parts still fill the take.
                 dt = js(sid, f"return {S}.plan().tracks.find((t) => t.emitter.type === 'hold' && {S}.score().tracks.some((x) => x.id === t.id && x.events > 0))?.id")
                 if dt:
@@ -342,8 +339,8 @@ try:
                     need(n1 == n0 + 1 and v1 == v0 + 1 and blank[0] not in rest and len(rest) == len(blank) - 1, f"{key}: {blank[0]} is one edit, and leaves the list ({n0} {n1}, {v0} {v1})")
                     js(sid, f"{S}.undo()")
                 need(js(sid, f"return {S}.scoreEquals()"), f"{key}: after all edits, page score = engine score")
-                # By keyboard alone: Space plays, L loops, arrows seek a bar, G opens the Guide, H hides
-                # the numbers, and a layer's switch takes Space.
+                # By keyboard alone: Space plays, L loops, arrows seek a bar, G opens the Guide,
+                # and a layer's switch takes Space.
                 js(sid, f"if ({S}.state().playing) {S}.play()")
                 blur(sid); keys(sid, " "); time.sleep(0.6)
                 k1 = js(sid, f"return {S}.state()")
@@ -358,9 +355,6 @@ try:
                     blur(sid); keys(sid, "g")
                     need(js(sid, f"return {S}.guide().open"), f"{key}: G opens the Guide")
                     js(sid, "document.querySelector('#guide .gclose').click()")
-                blur(sid); keys(sid, "h")
-                need(js(sid, "return document.getElementById('hide').checked"), f"{key}: H hides the numbers")
-                blur(sid); keys(sid, "h")
                 cb = js(sid, "const c = document.querySelector('#layers input[type=checkbox]'); c.focus(); return c.checked")
                 keys(sid, " ")
                 need(js(sid, "return document.querySelector('#layers input[type=checkbox]').checked") != cb, f"{key}: Space on a layer switch toggles it")
@@ -397,17 +391,12 @@ try:
                     need(bm2 and bm2[1] - bm2[0] == 7 and (bm2[0] - bd["harmony"]["root_midi"] - 3) % 12 == 0, f"{key}: the bed follows the root, fifth kept ({bm2})")
                     js(sid, f"{S}.bed('')")
                     need(len(js(sid, f"return {S}.state().tracks")) == n_tr, f"{key}: drone bed off")
-                # Blind mode: no value line, number or field stays on the page; edits and play go on.
-                v_open = js(sid, f"return {S}.values()")
-                need(js(sid, f"return {S}.blind(true)"), f"{key}: blind on")
-                vb = js(sid, f"return {S}.values()")
-                need(all(x == 0 for x in vb.values()), f"{key}: blind hides every value ({vb}; open {v_open})")
+                # A transform applies; the page's score is the engine's; the lines show after Undo.
                 js(sid, f"{S}.select('{L}')"); js(sid, f"{S}.preset('Rank')")
-                need(js(sid, f"return {S}.state().layers.find((l) => l.id === '{L}').preset === 'Rank'"), f"{key}: a transform still applies in blind mode ({js(sid, f'return {S}.diag.errors')[-1:]})")
-                need(js(sid, f"return {S}.scoreEquals()"), f"{key}: blind score = engine score")
+                need(js(sid, f"return {S}.state().layers.find((l) => l.id === '{L}').preset === 'Rank'"), f"{key}: a transform applies ({js(sid, f'return {S}.diag.errors')[-1:]})")
+                need(js(sid, f"return {S}.scoreEquals()"), f"{key}: page score = engine score after the transform")
                 js(sid, f"{S}.undo()")
-                js(sid, f"{S}.blind(false)")
-                need(js(sid, f"return {S}.values()")["sparks"] > 0, f"{key}: open again shows the lines")
+                need(js(sid, f"return {S}.values()")["sparks"] > 0, f"{key}: the layers show their lines")
                 # The pack's tutorial: open the Guide, walk every step, take each Try it (Undo after).
                 tut = e.get("tutorial")
                 if tut:
@@ -441,10 +430,6 @@ try:
                 notes = js(sid, f"return JSON.stringify({S}.score().notes)")
                 js(sid, f"{S}.importPlan(arguments[0]).then(arguments[1], (e) => arguments[1](String(e)))", [plan], asynch=True)
                 need(js(sid, f"return JSON.stringify({S}.score().notes)") == notes and js(sid, f"return {S}.state().take") == "opened_test", f"{key}: a saved take opens as the same score")
-                js(sid, "document.getElementById('hide').click()")
-                err = js(sid, f"{S}.roll().then(() => arguments[0]('made'), (e) => arguments[0](String(e.message)))", asynch=True, timeout=120)
-                need("show them first" in err, f"{key}: no roll while values are hidden ({err})")
-                js(sid, "document.getElementById('hide').click()")
                 fn = js(sid, f"return {S}.fileName('2026-01-09T12:00:00')")
                 need(fn.startswith(f"260109-{e['id'].lower().replace('_', '-')}-") and "-track" in fn and "s-steps" in fn and __import__("re").fullmatch(r"[a-z0-9.-]+", fn), f"{key}: a saved take's file name says what it is ({fn})")
                 # The WAV (DPR 1): the level the page plays, over every 8 s, with its credits; the button can stop it.
@@ -599,9 +584,7 @@ try:
                 call("POST", f"/session/{sid}/url", {"url": f"http://127.0.0.1:{PORT}/studio.html?pack={pk}"})
                 if not need(wait(sid, f"{S} && {S}.ready && document.querySelectorAll('.track').length > 0", 120), f"{pk}: opened for the 11-29 checks"):
                     continue
-                js(sid, "document.getElementById('hide').focus()"); keys(sid, "h"); time.sleep(0.3)
-                need(js(sid, "return document.getElementById('hide').checked"), f"{pk}: H works with focus on the Hide box")
-                keys(sid, "h"); time.sleep(0.3); blur(sid)
+                blur(sid)
                 vis = js(sid, f"return {S}.state().tracks")
                 if len(vis) > 1:
                     need(js(sid, f"return {S}.move('{vis[-1]}', -1)") and js(sid, f"return {S}.state().tracks")[-2] == vis[-1], f"{pk}: a track moves up")
@@ -1005,12 +988,6 @@ try:
                         bi = js(sid, f"return {S}.score().tracks.findIndex((t) => t.id === '{ft}')")
                         bs = js(sid, f"const s = {S}.score(); return [...s.notes, ...s.drone].filter((n) => n.track === {bi}).map((n) => n.bright).filter((x) => x != null)")
                         need(bs and all(0 <= x <= 1 for x in bs) and len(set(round(x, 6) for x in bs)) > 1, f"{pk}: the track's notes or drones carry a brightness that moves ({bs[:5]})")
-                    js(sid, "document.getElementById('hide').click()"); time.sleep(0.3)
-                    # A choice that waits says why on its mark (its name for a screen reader and its
-                    # tooltip), and pressed, in the Log, so every refusal is found in one place.
-                    why = js(sid, "const b = [...document.querySelectorAll('#sound .waits')].find((x) => /cannot follow a field/.test(x.title + ' ' + x.getAttribute('aria-description'))); if (!b) return null; b.click(); return document.getElementById('toast').textContent")
-                    need(why and "cannot follow a field" in why, f"{pk}: values hidden, the fade card says why it cannot follow a field")
-                    js(sid, "document.getElementById('hide').click()"); time.sleep(0.3)
                     # The pace: drawn, slower at its second point; the take grows and the words say where.
                     d0 = js(sid, f"return {S}.score().duration")
                     js(sid, f"{S}.dock('transform')"); time.sleep(0.3)
@@ -1021,8 +998,7 @@ try:
                     need(d1 > d0 and js(sid, f"return {S}.scoreEquals()") and any("times as long a step (slower)" in w for w in words), f"{pk}: a drawn pace lengthens the take and says where ({d0} -> {d1}, {words[:3]})")
                     need(js(sid, "return !!document.querySelector('#ds-transform svg.paceline line.calendar')"), f"{pk}: the pace line has the calendar's pace as a reference")
                     # The whole mix (0.4.5): a card at the foot of Transform holding the filter. Drawn, the
-                    # score carries the line and its points read the corner; following a field with
-                    # values hidden, the card says only how often it changes, with no hertz and no field list.
+                    # score carries the line and its points read the corner; then it follows a field.
                     need(js(sid, "const c = document.querySelector('#ds-transform [data-fold=fader-mix]'); return !!c && c.querySelector('h3').textContent === 'Whole mix' && c.querySelector('h4').textContent === 'Filter' && c.querySelector('.hint').textContent.startsWith('A low-pass on everything you hear')"), f"{pk}: Transform has a Whole mix card holding the filter")
                     need(js(sid, f"return {S}.pick('Whole mix filter from', 'Drawn')"), f"{pk}: the whole-mix filter can be drawn"); time.sleep(0.4)
                     js(sid, "const r = document.querySelector('#ds-transform [aria-label=\"Whole mix filter points\"] [aria-label=\"Point 1 value\"]'); r.value = '0.3'; r.dispatchEvent(new Event('input')); r.dispatchEvent(new Event('change'));"); time.sleep(0.5)
@@ -1033,14 +1009,9 @@ try:
                     mchips = js(sid, "return [...document.querySelector('#ds-transform [aria-label=\"Whole mix filter from\"]').querySelectorAll('button')].map((b) => b.querySelector('.cap').textContent)")
                     mf = next((c for c in mchips if c not in ("Off", "Drawn")), None)
                     if mf:
-                        js(sid, f"{S}.pick('Whole mix filter from', {json.dumps(mf)})"); time.sleep(0.4)
-                        js(sid, "document.getElementById('hide').click()"); time.sleep(0.4)
-                        hid = js(sid, "const c = document.querySelector('#ds-transform [data-fold=fader-mix]'); return { text: c.textContent, chips: [...c.querySelector('[aria-label=\"Whole mix filter from\"]').querySelectorAll('button')].length }")
-                        need("where is hidden while values are hidden" in hid["text"] and "Hz" not in hid["text"] and hid["chips"] <= 3, f"{pk}: values hidden, a filter that follows a field shows no hertz and no field list ({hid})")
-                        js(sid, "document.getElementById('hide').click()"); time.sleep(0.4)
+                        need(js(sid, f"return {S}.pick('Whole mix filter from', {json.dumps(mf)})"), f"{pk}: the whole-mix filter can follow a field"); time.sleep(0.4)
                     # The space (0.4.5 P1): a second fader in the Whole mix card, with a third mode that
-                    # follows how busy the take is. The score carries its line; with values hidden the
-                    # card says only how often it changes: no step label and no share of the data.
+                    # follows how busy the take is. The score carries its line.
                     sp = js(sid, "const c = document.querySelector('#ds-transform [data-fold=fader-mix]'); const h = [...c.querySelectorAll('h4')].map((x) => x.textContent); const g = c.querySelector('[aria-label=\"Whole mix space from\"]'); return { h, caps: g ? [...g.querySelectorAll('button')].map((b) => b.querySelector('.cap').textContent) : [], hint: [...c.querySelectorAll('.hint')].map((x) => x.textContent) }")
                     need(sp["h"] == ["Filter", "Space"] and "Follows how busy the take is" in sp["caps"] and "More room when little is playing." in sp["hint"], f"{pk}: the Whole mix card holds a Space fader with a mode that follows how busy the take is ({sp})")
                     need(js(sid, f"return {S}.pick('Whole mix space from', 'Follows how busy the take is')"), f"{pk}: the space can follow how busy the take is"); time.sleep(0.5)
@@ -1051,11 +1022,6 @@ try:
                     dr = js(sid, "const c = document.querySelector('#ds-transform [data-fold=fader-mix]'); return c ? [...c.querySelectorAll('input[type=range]')].map((r) => `${r.getAttribute('aria-label')}=${r.value}`).filter((x) => / space /.test(x)) : []")
                     need(any(x.endswith("space lowest=0") for x in dr) and any(x.endswith("space highest=1") for x in dr) and js(sid, f"return {S}.scoreEquals()"), f"{pk}: a density with no range shows its default, 0 to 1 ({dr})")
                     js(sid, f"{S}.undo()"); time.sleep(0.4)
-                    js(sid, "document.getElementById('hide').click()"); time.sleep(0.4)
-                    labs = js(sid, f"return {S}.score().bars.map((b) => b.label)")
-                    spw = js(sid, "return [...document.querySelector('#ds-transform [data-fold=fader-mix]').querySelectorAll('p.mute')].map((p) => p.textContent).find((t) => t.startsWith('The space')) || ''")
-                    need("where is hidden while values are hidden" in spw and f"changes {max(0, len(sx['line']) - 1)} time{'' if len(sx['line']) == 2 else 's'}" in spw and not any(l in spw for l in labs) and "%" not in spw, f"{pk}: values hidden, the space from density says only how often it changes ({spw})")
-                    js(sid, "document.getElementById('hide').click()"); time.sleep(0.4)
                     js(sid, f"{S}.undo()"); time.sleep(0.4)
                     need(not (js(sid, f"return {S}.plan().mix") or {}).get("space"), f"{pk}: Undo takes the space out")
                     # An opening and an ending, made; the data starts 4 s later, the last chord rings.
@@ -1095,7 +1061,7 @@ try:
                 need(all(x["held"] == x["playing"] for x in hd), f"{pk}: after Before and Data only the transport reads the take ({hd})")
                 js(sid, f"{S}.undo()"); js(sid, f"{S}.undo()")
                 # titled axes with units and round ticks; a keyboard readout;
-                # Log relabels without an edit, or says why not; blind mode shows no value.
+                # Log relabels without an edit, or says why not.
                 ser7 = next((t for t in js(sid, f"return {S}.state().tracks") if js(sid, f"return {S}.track('{t}').emitter.type") in ("series", "hold")), None)
                 if ser7:
                     js(sid, f"{S}.selectTrack('{ser7}')"); js(sid, "document.getElementById('pt-eda').click()"); time.sleep(0.3)  # the Guide may have left another pane open
@@ -1115,10 +1081,6 @@ try:
                     else:
                         need(js(sid, "const b = document.querySelector('.popover .waits'); if (!b || !/above zero/.test(b.title + ' ' + b.getAttribute('aria-description'))) return false; b.click(); return /above zero/.test(document.getElementById('toast').textContent)"), f"{pk}: Log off says why")
                     keys(sid, "\ue00c"); time.sleep(0.2)
-                    js(sid, "document.getElementById('hide').click()"); time.sleep(0.5)
-                    leaks = js(sid, "return [...document.querySelectorAll('#eda text, #eda dd, #eda td')].map((t) => t.textContent).filter((x) => /[0-9]\\.[0-9]/.test(x)).slice(0, 3)")
-                    need(not leaks, f"{pk}: blind mode shows no value in the EDA ({leaks})")
-                    js(sid, "document.getElementById('hide').click()"); time.sleep(0.4)
                 # D208: a track on a layer with steps shows the field it is of, as measured: a stats
                 # line, a readout, a Measured view and Table columns, with no edit.
                 lt = js(sid, f"const p = {S}.plan(), L = new Map((p.layers || []).filter((l) => l.loaded !== false && (l.steps || []).length).map((l) => [l.id, l.of])); const t = p.tracks.find((t) => L.has(t.layer)); return t ? [t.id, L.get(t.layer)] : null")
@@ -1134,18 +1096,10 @@ try:
                     js(sid, "document.getElementById('edatable').click()"); time.sleep(0.3)
                     need(js(sid, "return [...document.querySelectorAll('.popover .edatab thead th')].some((t) => /measured/.test(t.textContent))"), f"{pk}: the Table has measured columns")
                     keys(sid, "\ue00c"); time.sleep(0.2)
-                    # D211: Trace follows the playhead's step to the note heard, with no edit;
-                    # values hidden empties it.
+                    # D211: Trace follows the playhead's step to the note heard, with no edit.
                     js(sid, "[...document.querySelectorAll('#edavalues button')].find((b) => b.textContent === 'Trace').click()"); time.sleep(0.4)
                     tx = js(sid, "return document.getElementById('edatrace').innerText")
                     need("Measured" in tx and "Heard" in tx and js(sid, "return document.getElementById('edafigs').hidden") and js(sid, f"return {S}.state().rev") == rv, f"{pk}: Trace walks the step to the note heard, with no edit ({tx[:80]!r})")
-                    js(sid, "document.getElementById('hide').click()"); time.sleep(0.5)
-                    tx = js(sid, "return document.getElementById('edatrace').innerText + document.getElementById('edastats').innerText")
-                    need("hidden" in tx and not re.search(r"[0-9]\.[0-9]", tx), f"{pk}: values hidden empties Trace ({tx[:80]!r})")
-                    # D210: the lanes' marks are one height while values are hidden.
-                    hs = js(sid, "return ['.notemark', '.dronemark'].map((c) => [...document.querySelectorAll(c)].map((p) => [...p.getAttribute('d').matchAll(/v(-?[0-9.]+)/g)].map((m) => m[1])).flat().filter((x, i, a) => a.indexOf(x) === i).slice(0, 5))")
-                    need(all(len(h) <= 1 for h in hs), f"{pk}: values hidden draws every lane mark one height ({hs})")
-                    js(sid, "document.getElementById('hide').click()"); time.sleep(0.4)
                     js(sid, "Object.keys(localStorage).filter((k) => k.startsWith('sg.studio.eda.')).forEach((k) => localStorage.removeItem(k))"); js(sid, f"{S}.selectTrack('{lt[0]}')")
                 else:
                     not_applicable(f"{pk}: no track on a layer with steps (measured values)")
@@ -1293,7 +1247,10 @@ try:
                     need(js(sid, f"return {S}.state().loop") == lpA, f"{pk}: stopped, the card's span loops again")
                     js(sid, "document.querySelectorAll('#loopcards .lcard button')[1].click()"); time.sleep(0.4)
                     need((js(sid, f"return {S}.plan().loops") or []) == [] and not js(sid, "return document.querySelector('#loopcards .lcard')"), f"{pk}: a card is removed")
-                    js(sid, f"{S}.undo()"); js(sid, f"{S}.undo()"); time.sleep(0.3)
+                    # The last card's removal is undone too (it empties the take's list), and the loop stays.
+                    js(sid, f"{S}.undo()"); time.sleep(0.3)
+                    need((js(sid, f"return {S}.plan().loops") or []) == lc and js(sid, f"return {S}.state().loop") == lpA, f"{pk}: Undo brings the removed card back ({js(sid, f'return {S}.plan().loops')}, loop {js(sid, f'return {S}.state().loop')})")
+                    js(sid, "document.querySelectorAll('#loopcards .lcard button')[1].click()"); time.sleep(0.4)
                     # Scenes: a track muted on its strip, saved as a scene over the loop's span, then
                     # unmuted: it is silent in the span only (page = engine), the band and the card say
                     # so, a second scene cannot overlap it, a rename is kept; Undo restores the take.
@@ -1391,8 +1348,7 @@ try:
                     js(sid, f"{S}.undo()"); time.sleep(0.3)
                     need(not js(sid, f"return ({S}.score().hits || []).length"), f"{pk}: Undo removes the drum track")
                 # Length 8 is one edit that cuts every row to 8 cells; Accent on a step
-                # layer at 4 levels gives at most 4 loudnesses; Shuffle moves which plain hits sound;
-                # with Values hidden the lane draws no hit.
+                # layer at 4 levels gives at most 4 loudnesses; Shuffle moves which plain hits sound.
                 if js(sid, "return !!document.querySelector('#drumspane button.primary')"):
                     js(sid, "document.querySelector('#drumspane button.primary').click()"); time.sleep(0.5); ne = 1
                     did = js(sid, f"return {S}.plan().tracks.find((t) => t.emitter.type === 'drums').id")
@@ -1422,9 +1378,6 @@ try:
                     js(sid, "[...document.querySelectorAll('#sound button')].find((b) => b.textContent === 'Shuffle').click()"); time.sleep(0.4); ne += 1
                     t2 = js(sid, f"return JSON.stringify({S}.score().hits.filter((h) => h.track === {ci_}).map((h) => h.t))")
                     need(t1 != t2 and js(sid, f"return {S}.track('{did}').emitter.seed") == 1, f"{pk}: Shuffle draws other hits")
-                    js(sid, "document.getElementById('hide').click()"); time.sleep(0.5)
-                    need(js(sid, "return document.querySelectorAll('.lane .hitmark').length") == 0, f"{pk}: Values hidden takes the hit marks off the lane")
-                    js(sid, "document.getElementById('hide').click()"); time.sleep(0.5)
                     for _ in range(ne): js(sid, f"{S}.undo()")
                     need(not js(sid, f"return ({S}.score().hits || []).length"), f"{pk}: Undo takes the drum edits back ({ne})")
                 # Harmony holds no bed control; the Drones pane's bed writes the same
@@ -1547,7 +1500,7 @@ try:
                         not_applicable(f"{pk}: the catalogue's other variables (the take reads every variable of its sources)")
                 print(f"{pk}: sources woven {woven}", file=sys.stderr)
                 # A statistic over a window of days (bucket.around), on a clock by spring year: the
-                # chips set the window, the words say it (choices only, even with values hidden), and
+                # chips set the window, the words say it (choices only), and
                 # each year's value equals pandas on the source file.
                 if ck.get("kind") == "snow_course":
                     winsrc = next((x for x in idx["sources"] if any(w.get("name") == "Around a day" for w in x["weave"])), None)
@@ -1561,10 +1514,6 @@ try:
                         need(want_why in why, f"{pk}: the window's words ({why})")
                         pressed = js(sid, "return [...document.querySelectorAll('#srcweave [role=group]')].map((g) => g.getAttribute('aria-label') + ':' + [...g.querySelectorAll('button[aria-pressed=true]')].map((b) => b.textContent).join())")
                         need(all(x in pressed for x in ("Read as:Around a day", "Month:Apr", "Day:1", "Give or take:14 days", "At least:Half the days")), f"{pk}: the window's chips are pressed buttons in labelled groups ({pressed})")
-                        js(sid, f"{S}.blind(true)"); js(sid, f"{S}.srcSelect('{winsrc['id']}', '{v}')"); time.sleep(0.4)
-                        bwhy = js(sid, "return [...document.querySelectorAll('#srcweave .why')].map((p) => p.textContent).join('|')")
-                        need(want_why in bwhy, f"{pk}: with values hidden the window's words are the same choices ({bwhy})")
-                        js(sid, f"{S}.blind(false)"); js(sid, f"{S}.srcSelect('{winsrc['id']}', '{v}')"); time.sleep(0.4)
                         before = len(js(sid, f"return {S}.state().tracks"))
                         need(js(sid, f"return {S}.weaveClick({json.dumps('Add ' + v + ' as a layer')})"), f"{pk}: window Add is enabled"); time.sleep(1.5)
                         sh = js(sid, f"return {S}.plan().shapers").pop()

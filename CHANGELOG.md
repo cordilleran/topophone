@@ -4,6 +4,58 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-24
+
+The console: every edit to a take in a panel you can save and replay, and every field of a take in one place to find and change. Also noise from any field, and arpeggios, ostinatos and strummed chords. Takes are still `sg-take/4`; 0.5.1 adds the optional `sampler.figure` and the kernel `field_noise`, which 0.5.0 refuses. **If you use 0.5.0, update:** a change of pace there can leave a loop playing silence, and two of the Salt Spring pack's tide gauges are the wrong stations.
+
+**Listened to:** by the author: noise from a field, in the studio and on a car stereo (a new noise track now starts quieter, and that start has not been heard), and the arpeggio and ostinato takes. Not listened to: the strummed take, struck chords, and the storm months added to the folk takes.
+
+### Added
+
+- **Figure**, a card beside Rhythm in Sound, for a track of notes: a shape that repeats over the data's own pitch and follows the chords. A layer can set how many of its notes sound, so a dry month thins it. Trace names it as made.
+  - **Arpeggio**: up, down, up and down, or broken, over one or two octaves.
+  - **Ostinato**: a short shape drawn on a grid; one of another length than its rhythm drifts against it.
+  - **Strum** and **Struck**: the whole chord at every hit, one string after another or all at once. Three, four or six notes, fifths, or your own; a strum goes down, up, or down and up with the beat, with a set time between strings.
+  - In the take it is the optional `sampler.figure`. A take without one is unchanged, takes stay `sg-take/4`, and 0.5.0 refuses a take that has one. Agents may not write it yet.
+- Three takes in the Salt Spring pack that use it: **The Island Year (arpeggio)**, **(ostinato)** and **(strummed)**. `scripts/make_figure_takes.py` makes them.
+- **Inspector**, a new tab: every field of the open take in tables, found by name or path, and changed in place. Each cell has the control its field needs, one change is one edit and one Undo, and a refused value says why beside its cell. It changes the fields a take has; it does not add or remove any.
+- **Edits** (T), at the foot of the page: every edit to the open take in words, newest first, with who made it, whether it was undone and the ops behind it. **Save edit log** keeps the log as a file; **Open edit log** says what a file holds, and nothing runs until **Replay**, which runs every entry or none.
+- **EDA's Table** says how many values and gaps each column has, their range and median, and sorts by any column, with gaps last. Sorting never changes the take.
+- **A table of a take's fields** (`take.schema`): each field's name, kind, range, choices, whether an agent may change it and where its value comes from (fixed by the format, a person's setting, chosen from the data, derived from it, or text). `take.edits` gives the edit log in sentences. Both read only; the Inspector and the Edits panel are built on them.
+- **Noise from any field.** "Plays as" gains **Noise**, beside Notes and Drone, and now heads the Instrument card on every track that plays a field: a band of noise whose loudness follows the field. Brightness and place (left to right) can each be fixed or follow a field of their own. A step where any of them has no value is silent. In the take it is the kernel `field_noise`; takes stay `sg-take/4`, and 0.5.0 refuses a take that uses it. The command-line WAV render refuses it too.
+- **How often** in the Rhythm card, for a take with measures: strike a track once a measure, at each step, or at the measure's divisions between, in one press. A note keeps its length, and the card says how many of the track's values are heard. A track struck once a measure had always read its data only at the measure's first step, and the card called that "Every step"; it now says **Each measure**.
+- `scripts/saltspring_fetch.py` and `scripts/saltspring_to_source.py`: the Salt Spring pack's ten source files can be rebuilt from the publishers' files, and `--check` compares them with `data/saltspring/`. Some descriptions in those files (the tides chord, evapotranspiration, minimum days, short windows and part periods) and two entries in the source links are corrected; no value changes but the two tide gauges under Fixed.
+
+### Changed
+
+- Salt Spring's **The Island Year (folk)** and **The Island Year, rising**: the frame drum sounds in every storm month (41), not only in a storm that opens a season (9).
+- The Salt Spring **Tides and Currents** take: the bowed cymbal sounds in every storm month (73), not only in storms of January and July (14).
+- terrio, which reads netCDF and Zarr for the command line and the data utility, moves from v0.10.0 to v0.14.2, and `serde_json` to 1.0.157. This removes 39 crates from each lock file, among them the `zip` 8.6.0 and `ruzstd` 0.8.3 that carried open advisories. Every score the command line writes is the same to the byte.
+- `serde`, which reads and writes the JSON files, moves from 1.0.229 (withdrawn by its author) to 1.0.230. Every score is the same to the byte.
+- A take with both measures and a chord loop reads its sources once when its score is asked for, not twice (a repeat `score.build` of the Granby Rings take with `sg`: 3.7 ms to 2.4 ms). The score is the same.
+
+### Fixed
+
+- **Two Salt Spring tide gauges were the wrong stations.** In `saltspring_tides.json`, Fulford Harbour held the record of Cananéia, Brazil (PSMSL 726), and Patricia Bay that of Se-Lakha, Russia (1200). They are now PSMSL 688 (1973 to 1992) and 1152 (1976 to 2025). A take that names either site by its old number needs the new one. No shipped take used them. The build script now stops at a gauge that does not move with Victoria Harbour.
+- **A change of pace while the take plays** keeps the place and the loop on their own steps. They were kept in seconds, so a loop near the end of a take that a new pace made shorter went on past its end, in silence. The same holds for a new step length or play window, Undo, **Before** and **Data only**.
+- A note keeps its length when the pattern row changes its rhythm too, not only How often.
+- **Stop sharing** says what the bench answered when it refuses. The page had said that the bench did not answer and that it would keep asking.
+- An agent is refused a voice's own turn and where its hits are read on a track with a spread rhythm, as was meant. The check looked for them in the wrong place.
+- Undo works after an edit that puts a setting back to its default, such as Follow then Strike, taking out a track's last region, or removing its rest rule. It was refused, and every edit before it was stuck behind it; the edit log could not be saved either.
+- A track of notes with an octave set, on the track or in a region, can be switched to a drone. The switch was refused.
+- A chord loop on a field of several sites adds its median or mean once: picking the field again uses the one the take has, and **Remove the loop**, or moving the loop to another field, takes it out again when nothing else reads it. Undo brings it back.
+- Keyboard focus stays on the Map and Rings switch when the view changes; the Guide opens the Drums or Drones pane by its step's place and no longer by its words; Trace numbers its stages without a gap on a track with no layer steps; the EDA table of one unnamed series heads its columns "played" and "measured"; the Rings chart's focus ring is the studio's focus colour; `scripts/check_pack.py` no longer reports an array that is not by time as stopping early.
+- A chord loop's field is read only where the chord changes, so a loop can have played steps in its range and still not play. The Chords card called such a loop empty; it now says why it is silent and what may bring it in, and says so as soon as a split leaves one.
+- Sharing a take with an agent: a bench that was restarted is no longer taken for the old one, which could leave the page and the agent on different takes; a stop that comes while the take reloads, or while sounds first load, is kept; a double press of Share makes one share; and switching takes or sources while a share is on its way no longer overwrites the take switched to.
+- **Stop sharing**, or opening another source, clears the take from the bench. It had stayed there, where an agent could still read and edit it. If the bench does not answer, the page keeps asking until it lets go. Closing the page does not clear it.
+- **Stop sharing** works whichever version is on screen; it was greyed out on a version that is not a take. The take as loaded (**Hear it as loaded**) can no longer be shared, which could leave the page and the agent on different takes.
+- In the workbench: a second press of Space while sounds load no longer cancels the first; a reload that fails puts the button back to Play and does not start the sound later; Play pressed during a reload plays the new score; and a map or chart still on its way is not drawn over a source opened since.
+- The page says when the bench stops answering and when it is back, and when it is not known whether an edit landed. A stalled connection had been silent.
+
+### Removed
+
+- **Values hidden** (H in the studio, **Mark by ear** in the workbench), with the command `session.disclosure` and the bench's `/link/hidden`. It had to be kept by every surface, and it was a setting rather than a lock. Working by ear without the numbers may come back in another form. To pause an agent, stop sharing. Update the bench, the page and `sg` together: an older `sg mcp` will not join this bench.
+
 ## [0.5.0] - 2026-12-21
 
 The Water Year Rings: a year drawn as rings, chords that the data picks, Trace from a measured value to its note, an edit log the engine replays to the same bytes, and a new starter pack, Salt Spring Island, fifty-four years of an island's climate and sea. Takes are still `sg-take/4`; 0.5 adds the optional `loop_span`, `loop_on` and `harmony.loop`, which 0.4.5 refuses. The page's panel for the edit log is 0.5.1.

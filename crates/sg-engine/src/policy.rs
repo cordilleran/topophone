@@ -20,7 +20,7 @@ pub fn effect_allowed(c: Caller, e: Effect) -> bool {
     match (c, e) {
         (Cli | Web, _) => true,
         (Mcp, ReadProject | ReadSource | Export) => true,
-        (Mcp, MutateProject | Session) => false,
+        (Mcp, MutateProject) => false,
     }
 }
 

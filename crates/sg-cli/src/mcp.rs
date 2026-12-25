@@ -6,8 +6,7 @@
 //! and both sides hold the same take. No network but the bench, and only http on loopback or
 //! the tailnet. Newline-delimited JSON-RPC 2.0 (the MCP stdio transport).
 use serde_json::{Value, json};
-use sg_core::score::Disclosure;
-use sg_engine::{Caller, PAUSED, Session};
+use sg_engine::{Caller, Session};
 use std::io::{BufRead, Read, Write};
 use std::net::TcpStream;
 use std::time::Duration;
@@ -74,20 +73,6 @@ fn parse_url(u: &str) -> Result<(String, u16), String> {
     Ok((h.to_string(), p.parse().map_err(|_| "bad port")?))
 }
 
-/// The page's Values hidden, as the bench last heard it. A bench that does not say is refused,
-/// so an agent never runs open by default.
-fn hide(s: &mut Session, reply: &Value) -> Result<(), String> {
-    let on = reply["hidden"]
-        .as_bool()
-        .ok_or("bench: it does not say whether values are hidden; update it")?;
-    s.set_disclosure(if on {
-        Disclosure::Blind
-    } else {
-        Disclosure::Open
-    });
-    Ok(())
-}
-
 /// Joins the link as the CLI (before the agent is served): the shared take is set from the
 /// base, and every entry so far is replayed.
 fn join(s: &mut Session, b: &mut Bench) -> Result<(), String> {
@@ -102,8 +87,9 @@ fn join(s: &mut Session, b: &mut Bench) -> Result<(), String> {
     s.run("plan.set", &json!({"name": take, "plan": plan}))
         .map_err(|e| format!("the shared take: {e}"))?;
     b.take = Some(take.to_string());
-    hide(s, &st)?;
-    b.epoch = st["epoch"].as_u64().unwrap_or(0);
+    b.epoch = st["epoch"]
+        .as_u64()
+        .ok_or("bench: state without an epoch")?;
     b.after = 0;
     Ok(())
 }
@@ -119,13 +105,14 @@ fn pull(
     let v = http(
         b,
         "GET",
-        &format!("/link/log?after={}&wait={wait}", b.after),
+        &format!("/link/log?after={}&wait={wait}&epoch={}", b.after, b.epoch),
         None,
     )?;
     if v["epoch"].as_u64() != Some(b.epoch) {
-        return Err("bench: the page shared a new take; restart sg mcp to join it".into());
+        return Err(
+            "bench: the share ended or a new take was shared; restart sg mcp to join it".into(),
+        );
     }
-    hide(s, &v)?;
     let mut mine = None;
     for e in v["entries"].as_array().map(Vec::as_slice).unwrap_or(&[]) {
         let seq = e["seq"].as_u64().unwrap_or(0);
@@ -150,6 +137,7 @@ fn pull(
 /// Sends an entry, then pulls until it comes back applied (in the bench's order).
 fn relay(s: &mut Session, b: &mut Bench, mut entry: Value) -> Result<Value, String> {
     entry["by"] = json!("agent");
+    entry["epoch"] = json!(b.epoch);
     let r = http(b, "POST", "/link/append", Some(&entry))?;
     let seq = r["seq"].as_u64().ok_or("bench: no seq")?;
     for _ in 0..8 {
@@ -175,33 +163,16 @@ fn tools() -> Value {
     ])
 }
 
-/// One tool call. The page's setting is read before and after it, so a reply made while values
-/// were shown is not sent once they are hidden. `stop_all` and `commands` always work: neither
-/// reads the data.
+/// One tool call, after catching up with the bench. `stop_all` and `commands` read no take, so a
+/// bench that fails here does not stop them (stop is the panic button).
 fn call(s: &mut Session, b: &mut Option<Bench>, name: &str, args: &Value) -> Result<Value, String> {
-    let open = matches!(name, "stop_all" | "commands");
-    // Catching up with the bench first; for stop_all and commands a failure there must not stop
-    // them (stop is the panic button).
     if let Some(bb) = b.as_mut() {
         let caught_up = pull(s, bb, 0.0, None);
-        if !open {
+        if !matches!(name, "stop_all" | "commands") {
             caught_up?;
         }
     }
-    if s.paused() && !open {
-        return Err(PAUSED.into());
-    }
-    let r = run_tool(s, b, name, args);
-    if open {
-        return r;
-    }
-    if let Some(bb) = b.as_mut() {
-        pull(s, bb, 0.0, None)?;
-    }
-    if s.paused() {
-        return Err(PAUSED.into());
-    }
-    r
+    run_tool(s, b, name, args)
 }
 
 fn run_tool(
@@ -243,7 +214,16 @@ fn run_tool(
             }
         }
         "stop_all" => match b.as_mut() {
-            Some(bb) => relay(s, bb, json!({"kind": "stop"})),
+            // Not pulled back: a stop counts whichever share it lands in.
+            Some(bb) => {
+                let r = http(
+                    bb,
+                    "POST",
+                    "/link/append",
+                    Some(&json!({"kind": "stop", "by": "agent"})),
+                )?;
+                Ok(json!({"stopped": true, "seq": r["seq"]}))
+            }
             None => Ok(json!({"stopped": false, "why": "no live link: nothing is playing here"})),
         },
         _ => Err(format!("no tool {name}")),

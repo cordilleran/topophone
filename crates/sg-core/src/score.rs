@@ -62,6 +62,10 @@ pub struct Note {
     /// note's start, one point per step it is held. Absent: the note keeps `vel`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub levels: Option<Vec<(f64, f64)>>,
+    /// The chord this note belongs to, numbered within its track: jitter moves it and a cap keeps
+    /// it as one. The compiler's own, not in the score.
+    #[serde(skip)]
+    pub chord: Option<usize>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -96,6 +100,12 @@ pub struct Texture {
     /// The held note when the track's voice is pitched; absent for the noise band.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub midi: Option<u8>,
+    /// Band centre 0..1 (250 Hz to 6,000 Hz); absent keeps the default band.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bright: Option<f64>,
+    /// Place -1..1 (left to right); absent stays centred.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pan: Option<f64>,
 }
 
 /// One drum hit: `amp` is linear (accent, the accent mark and the row's level), `decay` in
@@ -211,16 +221,6 @@ impl Score {
         let i = self.bars.partition_point(|b| b.t <= t);
         Some(i.saturating_sub(1))
     }
-}
-
-/// Whether words may carry the data's numbers. Blind marking (a listener marks lean years by
-/// ear) gets structure only: labels, counts and coverage, never values or summaries.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Disclosure {
-    #[default]
-    Open,
-    Blind,
 }
 
 /// An f32 as the f64 with the same shortest decimal (450.1f32 becomes 450.1, not

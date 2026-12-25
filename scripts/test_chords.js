@@ -126,24 +126,10 @@ const done = arguments[arguments.length - 1];
     need(S.scoreEquals(), `C1 ${k} shares builds cleanly`);
   }
 
-  // C5 on equal shares + Values hidden (blind) mode must reveal no numbers.
+  // C5 on equal shares.
   const wantEqualWho = `The data picks which loop plays (${fSmooth}, by equal shares); the loops' chords are yours.`;
   need(whoText() === wantEqualWho, `C5 equal-share line: ${whoText()}`);
   need(laneTitle() === wantEqualWho && laneTag() === "data + yours", `C5 equal-share lane: ${laneTitle()} | ${laneTag()}`);
-  S.blind(true);
-  await sleep(150);
-  const blindWho = whoText(), blindTitle = laneTitle();
-  const blindCardText = document.querySelector('#harmony [data-fold="chords"]')?.textContent || "";
-  need(blindWho === wantEqualWho && blindTitle === wantEqualWho, `C5 blind keeps who-chose: ${blindWho}`);
-  need(!/\d/.test(blindWho) && !/\d/.test(blindTitle), `C5 blind reveals no numbers in who-chose: ${blindWho}`);
-  need(!document.querySelector('#harmony [aria-label="Loop split"]') && !document.querySelector('#harmony [aria-label="Loop follows"]'),
-    "blind hides data-driven split/field controls");
-  need(!/below \d|\d and over/.test(blindCardText), `blind hides range numbers: ${blindCardText.slice(0, 200)}`);
-  // The Rings readout's chord words name no loop under Values hidden.
-  const hiddenWords = [...Array(S.score().bars.length).keys()].map((i) => S.chordWords(i)).filter(Boolean);
-  need(hiddenWords.length && hiddenWords.every((w) => w === "chords by data"), `blind chord words name no loop: ${[...new Set(hiddenWords)].join(" | ")}`);
-  S.blind(false);
-  await sleep(150);
 
   // Planted-fault (4): "By usual" refused on a plain field with a reason, button listed and not disabled.
   const usualBtn = [...document.querySelectorAll('#harmony [aria-label="Loop split"] button')].find((b) => b.querySelector(".cap")?.textContent === "By usual");
@@ -177,6 +163,28 @@ const done = arguments[arguments.length - 1];
   await sleep(150);
   const emptyWarn = document.querySelector("#harmony .loopempty")?.textContent || "";
   need(/q3.*empty/i.test(emptyWarn), `PF1c editor names empty loop q3: ${emptyWarn}`);
+
+  // PF1e: the field is read only where the chord changes. A loop whose steps all fall between two changes has
+  // played steps in its range and still never plays: the editor says so, and does not call it empty.
+  {
+    const v = S.fieldValues(fSmooth).rows[0].values, lp = { field: fSmooth, edges: [v[3], v[6]], loops: [{ id: "q1", degrees: [0] }, { id: "q2", degrees: [4] }, { id: "q3", degrees: [5] }], measures: 8 };
+    need(v.slice(3, 6).every((x) => x >= v[3] && x < v[6]) && S.op([{ op: "replace", path: "/harmony/loop", value: lp }], "plant silent q2"), "PF1e plant a loop between two chord changes");
+    await sleep(150);
+    const w = () => document.querySelector("#harmony .loopempty")?.textContent || "";
+    need(/^Loop q2 does not play: .*every 8 steps/.test(w()) && !/empty|no played step/.test(w()), `PF1e says why q2 is silent: ${w()}`);
+    need(S.op([{ op: "replace", path: "/harmony/loop/measures", value: 1 }], "a chord a step"), "PF1e shorter chords");
+    await sleep(150);
+    need(w() === "", `PF1e with a chord a step, q2 plays and nothing is said: ${w()}`);
+    // A split that leaves loops silent is taken, and said at once.
+    const b = S.score().bars, play = S.plan().clock.play ?? null;
+    need(S.op([{ op: "replace", path: "/harmony/loop/measures", value: 8 }, { op: "clock" in S.plan() && "play" in S.plan().clock ? "replace" : "add", path: "/clock/play", value: [b[0].label, b[11].label] }], "twelve steps"), "PF1e a window of 12 steps");
+    await sleep(150);
+    need(S.pick("Loop split", "5 shares"), "PF1e click 5 shares");
+    await sleep(150);
+    need(S.plan().harmony.loop.loops.length === 5 && /do not play: .*every 8 steps/.test(S.log()[0]), `PF1e the split is taken and its silent loops named: ${S.log()[0]}`);
+    need(S.op([{ op: "replace", path: "/clock/play", value: play }], "the whole take"), "PF1e the whole take again");
+    await sleep(150);
+  }
 
   // C2: "By usual" works on % of usual field ([85, 115], ids below/usual/above).
   need(S.pick("Loop follows", fPct), `pick ${fPct}`);
@@ -313,6 +321,57 @@ const done = arguments[arguments.length - 1];
   need(!S.plan().harmony.loop && (S.plan().derive || []).length === 0,
     `C3 second undo removes BOTH loop and reduce derive in one step: loop=${JSON.stringify(S.plan().harmony.loop)} derive=${JSON.stringify(S.plan().derive)}`);
 
+  // Remove the loop takes the reduce derive the loop made with it, in the one edit; Undo brings
+  // both back. A derive something else reads stays.
+  const reduces = () => (S.plan().derive || []).filter((d) => d.op === "reduce" && d.of === fMulti);
+  openChordsCard();
+  await sleep(100);
+  need(clickText("#harmony button", "Loop chords by a field"), "loop again on the multi-site take");
+  await sleep(150);
+  const revRm = S.state().rev;
+  need(clickText("#harmony button", "Remove the loop"), "Remove the loop");
+  await sleep(150);
+  need(S.state().rev === revRm + 1 && !S.plan().harmony.loop && reduces().length === 0,
+    `Remove the loop leaves no reduce derive behind: ${JSON.stringify(S.plan().derive)}`);
+  S.undo();
+  await sleep(150);
+  need(S.plan().harmony.loop?.field === reduces()[0]?.id && reduces().length === 1, `undo of Remove restores loop and derive: ${JSON.stringify(S.plan().derive)}`);
+  need(S.op([{ op: "add", path: "/derive/-", value: { op: "baseline", id: "m_read", of: reduces()[0].id, stat: "median" } }], "read the reduce derive"), "read the reduce derive");
+  await sleep(150);
+  openChordsCard();
+  await sleep(100);
+  need(clickText("#harmony button", "Remove the loop"), "Remove the loop, derive read elsewhere");
+  await sleep(150);
+  need(!S.plan().harmony.loop && reduces().length === 1, `a reduce derive read elsewhere stays: ${JSON.stringify(S.plan().derive)}`);
+  openChordsCard();
+  await sleep(100);
+  need(clickText("#harmony button", "Loop chords by a field"), "loop again with the derive kept");
+  await sleep(150);
+  need(reduces().length === 1 && S.plan().harmony.loop?.field === reduces()[0].id, `the kept derive is used again, not added: ${JSON.stringify(S.plan().derive)}`);
+
+  // The site chip of the field the loop already follows changes nothing, so a split into shares stays.
+  const chip = `${fMulti} (3 sites)`;
+  need(S.pick("Loop split", "3 shares"), "3 shares on the kept derive");
+  await sleep(150);
+  const shares = JSON.stringify(S.plan());
+  need(S.pick("Loop follows", chip), `pick ${chip}, which the loop follows`);
+  await sleep(150);
+  need(S.plan().harmony.loop.loops.length === 3 && JSON.stringify(S.plan()) === shares, `picking the field again keeps the split: ${JSON.stringify(S.plan().harmony.loop)}`);
+  // From another field, the site chip takes the derive the take has.
+  const by = (field) => ({ op: "replace", path: "/harmony/loop", value: { field, edges: [1], loops: [{ id: "low", degrees: [0] }, { id: "high", degrees: [4] }], measures: 1 } });
+  need(S.op([by("m_read")], "loop by the baseline"), "loop by another field");
+  await sleep(150);
+  need(S.pick("Loop follows", chip), `pick ${chip} from another field`);
+  await sleep(150);
+  need(reduces().length === 1 && S.plan().harmony.loop.field === reduces()[0].id, `the site chip reuses the take's derive: ${JSON.stringify(S.plan().derive)}`);
+  // A statistic this card does not add is the take's own: the loop leaves and it stays.
+  need(S.op([{ op: "add", path: "/derive/-", value: { op: "reduce", id: "own_max", of: fMulti, stat: "max" } }, by("own_max")], "loop by a maximum"), "loop by the take's own maximum");
+  await sleep(150);
+  openChordsCard();
+  need(clickText("#harmony button", "Remove the loop"), "Remove the loop by a maximum");
+  await sleep(150);
+  need(!S.plan().harmony.loop && S.plan().derive.some((d) => d.id === "own_max"), `a maximum written in the take stays: ${JSON.stringify(S.plan().derive)}`);
+
   // C3 + C2 together: a combined pack with a single-site field and a multi-site field; start loop on
   // single-site, then click the "(3 sites)" chip in Loop follows (ONE edit), and verify a ratio derive
   // reduced across sites supports "By usual" ([0.85, 1.15]).
@@ -331,6 +390,25 @@ const done = arguments[arguments.length - 1];
   const redPick = (S.plan().derive || []).find((d) => d.op === "reduce" && d.of === fM && d.stat === "median");
   need(S.state().rev === revPick + 1 && Boolean(redPick) && S.plan().harmony.loop?.field === redPick?.id,
     `C3 clicking "(3 sites)" chip reduces and points loop in ONE edit (rev ${revPick} -> ${S.state().rev})`);
+  // Picking another field and back adds no second derive, and moving off drops the unread one.
+  const revBlock = S.state().rev;
+  openChordsCard();
+  await sleep(100);
+  need(S.pick("Loop follows", fS), "off the (3 sites) field");
+  await sleep(150);
+  need(!(S.plan().derive || []).some((d) => d.op === "reduce"), `moving off a (3 sites) field drops its derive: ${JSON.stringify(S.plan().derive)}`);
+  openChordsCard();
+  await sleep(100);
+  need(S.pick("Loop follows", `${fM} (3 sites)`), "back to the (3 sites) field");
+  await sleep(150);
+  need((S.plan().derive || []).filter((d) => d.op === "reduce").length === 1, `one derive after clicking back: ${JSON.stringify(S.plan().derive)}`);
+  openChordsCard();
+  await sleep(100);
+  need(S.pick("Loop follows", `${fM} (3 sites)`), "the (3 sites) chip clicked while the loop follows its median");
+  await sleep(150);
+  need((S.plan().derive || []).filter((d) => d.op === "reduce").length === 1, `a click on the field already followed adds no derive: ${JSON.stringify(S.plan().derive)}`);
+  for (let k = S.state().rev - revBlock; k > 0; k--) { S.undo(); await sleep(150); }
+  need(S.plan().harmony.loop?.field === redPick?.id, "undo returns to the first pick of (3 sites)");
   S.undo();
   await sleep(150);
   need(S.plan().harmony.loop?.field === fS && !(S.plan().derive || []).some((d) => d.id === redPick.id),

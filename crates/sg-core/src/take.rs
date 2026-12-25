@@ -66,21 +66,68 @@ pub struct KernelSpec {
     pub params: &'static [(&'static str, &'static str)],
 }
 
-pub const KERNELS: &[KernelSpec] = &[KernelSpec {
-    name: "pillow_texture",
-    doc: "the Snow Course pillow: one envelope per step from a daily curve (until an envelope can nest inside a coarser step)",
-    params: &[
-        (
-            "curve",
-            "the curve to read (a shaper's, such as snow.pillow)",
-        ),
-        ("points", "envelope points per step, 2 to 1024 (default 48)"),
-        (
-            "degree",
-            "a scale degree, 0 to 48: the held note when the track's voice is pitched, not noise",
-        ),
-    ],
-}];
+pub const KERNELS: &[KernelSpec] = &[
+    KernelSpec {
+        name: "pillow_texture",
+        doc: "the Snow Course pillow: one envelope per step from a daily curve (until an envelope can nest inside a coarser step)",
+        params: &[
+            (
+                "curve",
+                "the curve to read (a shaper's, such as snow.pillow)",
+            ),
+            ("points", "envelope points per step, 2 to 1024 (default 48)"),
+            (
+                "degree",
+                "a scale degree, 0 to 48: the held note when the track's voice is pitched, not noise",
+            ),
+        ],
+    },
+    KernelSpec {
+        name: "field_noise",
+        doc: "a band of noise driven by step fields: loudness, brightness and place",
+        params: &[
+            ("level", "loudness, 0 to 1 (fixed or bound to a step field)"),
+            (
+                "bright",
+                "band centre, 0 to 1 (250 Hz to 6,000 Hz, fixed or bound)",
+            ),
+            ("pan", "place left to right, -1 to 1 (fixed or bound)"),
+        ],
+    },
+];
+
+/// Typed parameters of the `field_noise` kernel.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FieldNoiseParams {
+    pub level: Num,
+    pub bright: Option<Num>,
+    pub pan: Option<Num>,
+}
+
+/// Reads `field_noise` kernel params, naming each field's path on error.
+pub fn field_noise_params(
+    path: &str,
+    params: &serde_json::Value,
+) -> Result<FieldNoiseParams, Error> {
+    let Some(m) = params.as_object() else {
+        return Err(bad(format!("{path}.level"), "level is required"));
+    };
+    let Some(lv) = m.get("level").filter(|v| !v.is_null()) else {
+        return Err(bad(format!("{path}.level"), "level is required"));
+    };
+    let level: Num = crate::error::body(&format!("{path}.level"), lv)?;
+    let bright = m
+        .get("bright")
+        .filter(|v| !v.is_null())
+        .map(|v| crate::error::body(&format!("{path}.bright"), v))
+        .transpose()?;
+    let pan = m
+        .get("pan")
+        .filter(|v| !v.is_null())
+        .map(|v| crate::error::body(&format!("{path}.pan"), v))
+        .transpose()?;
+    Ok(FieldNoiseParams { level, bright, pan })
+}
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -1643,6 +1690,57 @@ pub struct Sampler {
     /// moment, ending at a gap, where the track's `when` fails, or at a region's edge).
     #[serde(default, skip_serializing_if = "Between::is_rest")]
     pub between: Between,
+    /// A shape the hits walk through, added to the data's own pitch. `series` tracks only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub figure: Option<Figure>,
+}
+
+/// An arpeggio or an ostinato: hit i plays `notes[i mod len]` scale steps above the pitch the
+/// data gives, so the shape is made and its place is the data's. It moves on at every hit, a
+/// silent one too, so a gap never shifts it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Figure {
+    pub notes: Vec<u8>,
+    /// Start again at each measure. Off, a shape of another length than the rhythm drifts.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub restart: bool,
+    /// How many of the notes sound, from the first; the others rest. All of them when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sounding: Option<Count>,
+    /// Every hit plays all the notes, as a chord: strummed or struck. One note a hit when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chord: Option<Chorded>,
+}
+
+/// A chord at each hit: `gap_seconds` from one string to the next (0: struck, all at once), in
+/// the order of the stroke. The whole strum is held to half the hit's cell, so no string lands
+/// far from its data. Each note's level is over the square root of the shape's length, so a
+/// chord is about as loud as the one note it stands for.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Chorded {
+    #[serde(default, skip_serializing_if = "is_zero_f64")]
+    pub gap_seconds: f64,
+    #[serde(default, skip_serializing_if = "Stroke::is_down")]
+    pub stroke: Stroke,
+}
+
+/// Down: lowest string first. Up: highest first. Both: the hand keeps time over the rhythm's
+/// cells, down on the first and up on the next, whether or not it strikes.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Stroke {
+    #[default]
+    Down,
+    Up,
+    Both,
+}
+
+impl Stroke {
+    fn is_down(&self) -> bool {
+        *self == Stroke::Down
+    }
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -2874,6 +2972,24 @@ impl Take {
                     ));
                 }
                 check_sampler(&format!("{p}.sampler.by"), &s.by)?;
+                if let Some(f) = &s.figure {
+                    let q = format!("{p}.sampler.figure");
+                    if !matches!(t.emitter, Emitter::Series(_)) {
+                        return Err(bad(q, "only a series track plays a figure"));
+                    }
+                    if !(1..=32).contains(&f.notes.len()) || f.notes.iter().any(|n| *n > 28) {
+                        return Err(bad(
+                            format!("{q}.notes"),
+                            "1 to 32 notes, each 0 to 28 scale steps up",
+                        ));
+                    }
+                    if let Some(k) = &f.sounding {
+                        check_count(&format!("{q}.sounding"), k, f.notes.len() as u32)?;
+                    }
+                    if let Some(c) = &f.chord {
+                        check_range(&format!("{q}.chord.gap_seconds"), c.gap_seconds, 0.0, 0.15)?;
+                    }
+                }
             }
             if let Some(j) = &t.jitter {
                 check_jitter(&format!("{p}.jitter"), t, j)?;
@@ -2971,11 +3087,15 @@ impl Take {
                     "a kernel track takes no fade or brightness",
                 ));
             }
-            if matches!(t.emitter, Emitter::Kernel(_)) && t.strip.level != 1.0 {
-                return Err(bad(
-                    format!("{p}.strip.level"),
-                    "a kernel track plays at level 1",
-                ));
+            if let Emitter::Kernel(k) = &t.emitter {
+                if k.kernel == "field_noise" {
+                    check_range(&format!("{p}.strip.level"), t.strip.level, 0.0, 2.0)?;
+                } else if t.strip.level != 1.0 {
+                    return Err(bad(
+                        format!("{p}.strip.level"),
+                        "a kernel track plays at level 1",
+                    ));
+                }
             }
             if let Some(w) = &t.when {
                 check_pred(&format!("{p}.when"), w)?;
@@ -3155,6 +3275,16 @@ impl Take {
                                 format!("{e}.params"),
                                 "an object of named parameters",
                             ));
+                        }
+                    }
+                    if k.kernel == "field_noise" {
+                        let fp = field_noise_params(&format!("{e}.params"), &k.params)?;
+                        check_num(&format!("{e}.params.level"), &fp.level, 0.0, 1.0)?;
+                        if let Some(b) = &fp.bright {
+                            check_num(&format!("{e}.params.bright"), b, 0.0, 1.0)?;
+                        }
+                        if let Some(pn) = &fp.pan {
+                            check_num(&format!("{e}.params.pan"), pn, -1.0, 1.0)?;
                         }
                     }
                 }

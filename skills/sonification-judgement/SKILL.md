@@ -56,7 +56,6 @@ Reducing many series to a few voices (principal components, groups, a zone mean)
 
 - **Write for a listener who cannot see the page.** A science-loving screen-reader user at general-interest level is the test. Give words for every picture and a keyboard route to every control, and never write "as you can see".
 - **No signpost phrases** ("In plain terms", "Simply put") in narration or explainer boxes. Say the thing.
-- **Values hidden is a mode, not a bug.** When values are hidden, the words carry structure and no value; a made field's method may show, its share may not.
 - **Licence and credit travel with every variable** into the words, the roll and the exported audio.
 
 ## 7. Checking what you cannot hear

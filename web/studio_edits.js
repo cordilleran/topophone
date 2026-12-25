@@ -2,11 +2,12 @@
 import { scoreKinds } from "./engine_b.js";
 import { stale } from "./background.js";
 import { MAX as DRAFTS_MAX, keep } from "./draft.js";
-import { $, blind, cmd, diag, freeSlot, layerById, madeWith, MODES, noteName, nowT, PRESETS, S, say, slotOf, T, toast } from "./studio_state.js";
-import { renderAll, restoreFocus } from "./studio_render.js";
+import { $, cmd, diag, freeSlot, layerById, madeWith, MODES, noteName, nowT, PRESETS, S, say, slotOf, T, toast } from "./studio_state.js";
+import { renderAll, restoreFocus, syncInspector } from "./studio_render.js";
 import { domainFor } from "./studio_sound.js";
 import { makePlayer } from "./studio_playback.js";
-import { applyLoop } from "./studio_tracks.js";
+import { applyLoop, playScore, sameStep } from "./studio_tracks.js";
+import { syncEdits } from "./studio_editlog.js";
 // ---- Edits -------------------------------------------------------------------------------
 // What the lanes and the readouts look up, built once a rebuild: notes by track, a track's first
 // note and its hits at a step, and a step by its label.
@@ -16,10 +17,12 @@ function index() {
   for (const n of S.SCORE.notes) { add(S.NOTES_OF, n.track, n); const k = `${n.track}/${n.bar}`; if (!S.FIRST_NOTE.has(k)) S.FIRST_NOTE.set(k, n); }
   for (const h of S.SCORE.hits || []) add(S.HITS_AT, `${h.track}/${h.bar}`, h);
 }
+let BARS_WAS = null; // the steps before the last rebuild
 export function rebuild() {
   const t = performance.now();
   S.DOC = cmd("plan.get", { name: S.TAKE });
   const built = cmd("score.build", { plan: S.TAKE });
+  BARS_WAS = S.SCORE?.bars;
   S.SCORE = built.score;
   S.LOOP = built.loop || null; // the chord loop's [loop, degree played] at each played step
   S.MEASURE = built.measure ? { steps: built.measure.steps, off: built.measure.first_step % built.measure.steps, g0: Math.floor(built.measure.first_step / built.measure.steps) } : null;
@@ -32,12 +35,12 @@ export function rebuild() {
   S.loopA = Math.min(S.loopA, last); S.loopB = Math.min(Math.max(S.loopB, S.loopA), last);
   loopFromTake();
   // The fields (take.fields) are read again only when what makes them changes: the shapers, the
-  // clock, the take's derive and layers, its sources, the take or pack, or values hidden. An edit
+  // clock, the take's derive and layers, its sources, the take or pack. An edit
   // to a track, its sound or the harmony keeps them (each view is a whole-table pass in the engine).
-  const key = JSON.stringify([S.entryGen, S.TAKE, blind(), S.DOC.shapers, S.DOC.clock, S.DOC.derive, S.DOC.layers, S.DOC.sources]);
+  const key = JSON.stringify([S.entryGen, S.TAKE, S.DOC.shapers, S.DOC.clock, S.DOC.derive, S.DOC.layers, S.DOC.sources]);
   if (key !== S.VIEWS_KEY) {
     S.VIEWS = new Map(); S.VIEWS_KEY = key;
-    try { S.FIELD_LIST = cmd("take.fields", { take: S.TAKE }).fields; } catch (_) { S.FIELD_LIST = []; /* blind mode */ }
+    try { S.FIELD_LIST = cmd("take.fields", { take: S.TAKE }).fields; } catch (_) { S.FIELD_LIST = []; /* none to offer */ }
   }
   S.DESC = new Map();
   S.MADE = null;
@@ -49,6 +52,7 @@ export function rebuild() {
 // are outside the bars played (a play window) leaves the page's own. True when the loop moved.
 export function loopFromTake() {
   const ls = S.DOC?.loop_span, ia = ls && S.BAR_AT.get(ls[0]), iz = ls && S.BAR_AT.get(ls[1]), on = !!S.DOC?.loop_on;
+  if (!ls) S.loopOn = false; // a take that keeps no loop has it off
   if (ia == null || iz == null || iz <= ia) return false;
   const moved = S.loopA !== ia || S.loopB !== iz || S.loopOn !== on;
   S.loopA = ia; S.loopB = iz; S.loopOn = on;
@@ -64,7 +68,7 @@ export function keepLoop() {
   if (on !== S.loopOn) ops.push(S.loopOn ? { op: "add", path: "/loop_on", value: true } : { op: "remove", path: "/loop_on" });
   if (!ops.length) return;
   try {
-    const rev = cmd("take.log", { take: S.TAKE }).rev;
+    const rev = cmd("take.log", { take: S.TAKE, after: 1e9 }).rev;
     cmd("take.op", { take: S.TAKE, rev, ops });
     // Named by what changed: the span, on or off, or both (moving the handles with the loop off is not "loop off").
     const moved = Boolean(was) && ops.some((o) => o.path === "/loop_span"), turned = on !== S.loopOn; // a first span is not a move
@@ -72,18 +76,20 @@ export function keepLoop() {
     clearRedo();
     S.DOC = cmd("plan.get", { name: S.TAKE }); draftSoon();
     $("rev").textContent = `rev ${rev + 1}`;
+    syncEdits(rev + 1);
+    syncInspector();
   } catch (e) { diag.errors.push(`loop: ${e.message}`); }
 }
 // No level measure here: the take's level is measured on Play and on export (studio_level.js).
 function liveSwap(ms) {
-  if (!S.PLAYER) return;
+  if (!S.PLAYER) { if (BARS_WAS?.length && S.SCORE.bars.length) S.idleT = sameStep(BARS_WAS, S.SCORE.bars, S.idleT); return; }
   if (S.BEFORE) { S.BEFORE = false; } // an edit ends Before: you hear the change
   if (S.PLAIN) { S.PLAIN = false; } // and Data only
   // A take with no pitched voices has no voiceOf key: read it guarded (it threw before).
   const k0 = S.GRAPH && Object.keys(S.GRAPH.voiceOf)[0];
-  if (S.GRAPH && S.SCORE.voices.length !== (k0 ? S.GRAPH.voiceOf[k0].length : 0)) { const was = S.PLAYER.playing, at = nowT(); makePlayer(); if (was) { S.PLAYER.start(at); S.starts++; } return; }
+  if (S.GRAPH && S.SCORE.voices.length !== (k0 ? S.GRAPH.voiceOf[k0].length : 0)) { const was = S.PLAYER.playing, at = sameStep(S.PLAYER.score.bars, S.SCORE.bars, nowT()); S.idleT = at; makePlayer(); if (was) { S.PLAYER.start(at); S.starts++; } return; }
   const t = performance.now();
-  S.PLAYER.swap(S.SCORE);
+  playScore(S.SCORE);
   diag.swaps.push({ build_ms: Math.round(ms), swap_ms: Math.round(performance.now() - t), playing: S.PLAYER.playing });
 }
 // Each edit's words by the take and rev it made, so Undo can say what it undid; and the undone
@@ -94,21 +100,23 @@ const WORDS = new Map(), REDO = [];
 const wkey = (rev) => `${S.entryGen}:${S.TAKE}#${rev}`;
 export function clearRedo() { REDO.length = 0; }
 export function edit(ops, words, redoing = false) {
+  S.lastEditError = null;
   try {
-    const rev = cmd("take.log", { take: S.TAKE }).rev;
+    const rev = cmd("take.log", { take: S.TAKE, after: 1e9 }).rev;
     cmd("take.op", { take: S.TAKE, rev, ops });
     WORDS.set(wkey(rev + 1), words);
     if (!redoing) REDO.length = 0;
     const was = [S.loopA, S.loopB, S.loopOn];
     const ms = rebuild(); draftSoon(); stale(true);
-    if (redoing) loopAfter(was); // a redone loop or window edit reaches the player, as Undo's does
     liveSwap(ms);
+    if (redoing || ops.some((o) => /^\/loop_(span|on)(\/|$)/.test(o.path))) loopAfter(was); // a redone or direct loop edit reaches the player, as Undo's does
     renderAll();
     const said = redoing ? `Redone: ${words}` : words;
     toast(S.PLAYER?.playing ? `${said}: rebuilt in ${Math.round(ms)} ms and swapped in; still playing.` : `${said}.`);
     return true;
   } catch (e) {
-    diag.errors.push(String(e.message));
+    S.lastEditError = String(e.message);
+    diag.errors.push(S.lastEditError);
     toast(`Not changed: ${e.message}`, 6000);
     renderAll();
     return false;
@@ -156,19 +164,17 @@ export function takeLabel() { const o = [...$("take").options].find((x) => x.val
 function draftSoon() { clearTimeout(S.DRAFT.timer); S.DRAFT.timer = setTimeout(saveDraft, 400); }
 export function undo() {
   try {
-    const rev = cmd("take.log", { take: S.TAKE }).rev;
+    const rev = cmd("take.log", { take: S.TAKE, after: 1e9 }).rev;
     const { undid } = cmd("take.undo", { take: S.TAKE, rev });
     const rec = cmd("take.log", { take: S.TAKE, after: undid - 1 }).log.find((r) => r.rev === undid);
     const words = WORDS.get(wkey(undid));
     if (rec) REDO.push({ gen: S.entryGen, take: S.TAKE, ops: rec.ops, words: words || "the edit" });
     const was = [S.loopA, S.loopB, S.loopOn];
     const ms = rebuild();
-    loopAfter(was);
-    draftSoon(); stale(true); liveSwap(ms); renderAll(); toast(words ? `Undone: ${words}.` : "Undone: the last edit.");
+    draftSoon(); stale(true); liveSwap(ms); loopAfter(was); renderAll(); toast(words ? `Undone: ${words}.` : "Undone: the last edit.");
   } catch (e) { toast(`Nothing undone: ${e.message}`); }
 }
 function loopAfter(was) {
-  if (!S.DOC.loop_span) S.loopOn = false; // a take that keeps no loop has it off
   if (was[0] !== S.loopA || was[1] !== S.loopB || was[2] !== S.loopOn) applyLoop();
 }
 // An edit made outside edit() (an agent's relayed edit, a replayed log): Redo empties, and the take
@@ -179,7 +185,7 @@ export function outsideEdit(f) {
   const r = f(); clearRedo();
   try {
     const was = [S.loopA, S.loopB, S.loopOn];
-    const ms = rebuild(); loopAfter(was); draftSoon(); stale(true); liveSwap(ms);
+    const ms = rebuild(); draftSoon(); stale(true); liveSwap(ms); loopAfter(was);
   } catch (e) { diag.errors.push(`after an outside edit: ${e.message}`); toast(`Changed, but the page did not rebuild: ${e.message}`, 6000); }
   renderAll();
   return r;
@@ -191,7 +197,10 @@ export function redo() {
   if (!r) { toast("Nothing to redo."); return; }
   edit(r.ops, r.words, true);
 }
-export const trackField = (tr) => tr.layer || tr.emitter.gate || tr.emitter.field;
+export const trackField = (tr) => tr.layer || tr.emitter.gate || tr.emitter.field
+  || (tr.emitter.type === "kernel" && tr.emitter.kernel === "field_noise"
+    ? tr.emitter.params?.level?.bind?.field || tr.emitter.params?.bright?.bind?.field || tr.emitter.params?.pan?.bind?.field
+    : undefined);
 export const uniqueId = (raw) => {
   const taken = new Set([...(S.DOC.layers || []).map((l) => l.id), ...S.DOC.tracks.map((t) => t.id), ...S.FIELD_LIST.map((f) => f.name), ...S.DOC.shapers.map((x) => x.id), ...(S.DOC.derive || []).map((d) => d.id)]);
   const base = raw.replace(/[^A-Za-z0-9_-]/g, "_").replace(/__+/g, "_").replace(/_+$/, "").slice(0, 48) || "layer";
@@ -206,21 +215,24 @@ function renamed(x, from, to) {
 }
 
 // A field is laid down as notes (a voice per site, or one centred voice for a field with one
-// value per step) or as a drone (a held tone whose loudness follows the field).
-// A new track's voice and emitter reading field `id` (a 0 to 1 layer): notes or a drone.
+// value per step), a drone (a held tone whose loudness follows the field), or noise.
 export function soundFor(as, id) {
   const dom = domainFor(id), bind = (range) => ({ bind: { field: id, domain: dom, range, flip: false, round: false } });
-  return as === "notes"
-    ? { kind: Object.keys(S.RENDER.shared.kinds).find((k) => k !== "drone" && k !== "texture"),
-        emitter: { type: "series", gate: id, register: { order: "listed", spacing_degrees: 2 }, degree: { bind: { field: id, domain: dom, range: [0, 10], flip: false, round: true } }, velocity: bind([0.25, 0.75]), count: { fixed: 1 }, sub_steps: 1, stagger: 0.25, ring_slots: 1.5, variants: [] } }
-    : { kind: "drone", emitter: { type: "hold", field: id, midi: Math.max(24, S.DOC.harmony.root_midi - 12), level: bind([0.05, 0.3]), variants: [] } };
+  if (as === "notes") {
+    return { kind: Object.keys(S.RENDER.shared.kinds).find((k) => k !== "drone" && k !== "texture"),
+      emitter: { type: "series", gate: id, register: { order: "listed", spacing_degrees: 2 }, degree: { bind: { field: id, domain: dom, range: [0, 10], flip: false, round: true } }, velocity: bind([0.25, 0.75]), count: { fixed: 1 }, sub_steps: 1, stagger: 0.25, ring_slots: 1.5, variants: [] } };
+  }
+  if (as === "noise") {
+    return { kind: "texture", emitter: { type: "kernel", kernel: "field_noise", params: { level: bind([0.05, 0.5]) } } };
+  }
+  return { kind: "drone", emitter: { type: "hold", field: id, midi: Math.max(24, S.DOC.harmony.root_midi - 12), level: bind([0.05, 0.3]), variants: [] } };
 }
 export function addLayer(field, as, first = [], voiced = null) {
   const f = voiced == null ? S.FIELD_LIST.find((x) => x.name === field) : { voices: voiced };
-  const notes = as ? as === "notes" : f && f.voices != null;
+  const mode = as || (f && f.voices != null ? "notes" : "drone");
   const id = uniqueId(field);
   const layer = { id, name: field, of: field, steps: [{ op: "fit" }], loaded: true, color: freeSlot() };
-  const track = { id: uniqueId(`${id}_t`), name: field, layer: id, ...soundFor(notes ? "notes" : "drone", id), strip: { level: 1, mute: false, solo: false } };
+  const track = { id: uniqueId(`${id}_t`), name: field, layer: id, ...soundFor(mode, id), strip: { level: 1, mute: false, solo: false } };
   const ops = [...first, S.DOC.layers?.length ? { op: "add", path: "/layers/-", value: layer } : { op: "add", path: "/layers", value: [layer] }];
   ops.push({ op: "add", path: "/tracks/-", value: track });
   if (edit(ops, `${field} added as a layer and laid down`)) { S.selLayer = id; S.selTrack = track.id; renderAll(); }

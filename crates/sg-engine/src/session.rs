@@ -13,7 +13,7 @@ use sg_core::patch::{self, By, Op, OpRecord, TakeLog};
 use sg_core::plan::Plan;
 use sg_core::project::{self, Project};
 use sg_core::render::RenderSpec;
-use sg_core::score::{Disclosure, Score};
+use sg_core::score::Score;
 use sg_core::source::DType;
 use sg_core::source::SourceDescriptor;
 use sg_core::take::Shaper;
@@ -26,9 +26,6 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
-/// What an agent is told while values are hidden.
-pub const PAUSED: &str =
-    "values are hidden in the page: the agent is off until they are shown again";
 pub const UNDO_DEPTH: usize = 50;
 
 #[derive(Debug, Clone, Serialize)]
@@ -46,7 +43,6 @@ pub struct Session {
     undo: Vec<(u64, String, Project)>,
     history: Vec<Record>,
     seq: u64,
-    disclosure: Disclosure,
     /// Built scores by plan name, dropped on any change (scores are derived, never saved).
     cache: RefCell<BTreeMap<String, Rc<Score>>>,
 }
@@ -115,7 +111,11 @@ fn finite_score(s: &Score) -> Result<(), Error> {
         }
     }
     for (i, x) in s.texture.iter().enumerate() {
-        if ![x.t, x.dur].into_iter().all(fin) || x.env.iter().flatten().any(|e| !e.is_finite()) {
+        if ![x.t, x.dur].into_iter().all(fin)
+            || x.env.iter().flatten().any(|e| !e.is_finite())
+            || x.bright.is_some_and(|b| !fin(b))
+            || x.pan.is_some_and(|p| !fin(p))
+        {
             return bad(format!("score.texture[{i}]"));
         }
     }
@@ -224,7 +224,6 @@ impl Session {
             undo: Vec::new(),
             history: Vec::new(),
             seq: 0,
-            disclosure: Disclosure::Open,
             cache: RefCell::new(BTreeMap::new()),
         }
     }
@@ -240,22 +239,6 @@ impl Session {
     pub fn project(&self) -> &Project {
         &self.project
     }
-    pub fn disclosure(&self) -> Disclosure {
-        self.disclosure
-    }
-
-    /// Values hidden, set by the surface that holds the session (the link carries the page's
-    /// setting). Not a command, so no argument of a caller's reaches it.
-    pub fn set_disclosure(&mut self, d: Disclosure) {
-        self.disclosure = d;
-    }
-
-    /// An agent is off while values are hidden: it may list its commands and nothing else, so
-    /// no reply, refusal or edit result carries a value.
-    pub fn paused(&self) -> bool {
-        self.caller == Caller::Mcp && self.disclosure == Disclosure::Blind
-    }
-
     fn gate(&self, id: &str, params: &Value) -> Result<&'static CommandSpec, Error> {
         let spec = registry::find(id)
             .ok_or_else(|| Error::new("unknown_command", id, "no such command"))?;
@@ -265,9 +248,6 @@ impl Session {
                 id,
                 format!("{id} is not open to this caller"),
             ));
-        }
-        if self.paused() && id != "commands" {
-            return Err(Error::new("denied", "values_hidden", PAUSED));
         }
         registry::check_params(spec, params)?;
         Ok(spec)
@@ -585,6 +565,34 @@ impl Session {
         Ok(())
     }
 
+    /// Puts an edited take in place and gives what reverses the edit. A take is held without its
+    /// defaults, so a value set to its default is a key the held take does not have, and the
+    /// patch's own inverse may not apply. It is tried here; if it does not bring back `before`,
+    /// the reversal is made from the two takes.
+    fn put_reversible(
+        &mut self,
+        name: &str,
+        before: &Value,
+        new: Value,
+        inverse: Vec<Op>,
+    ) -> Result<Vec<Op>, Error> {
+        self.put_take(name, new)?;
+        let (now, _) = self.take_doc(name)?;
+        let mut b = now.clone();
+        if patch::apply_held(&mut b, &inverse).is_ok() && b == *before {
+            return Ok(inverse);
+        }
+        let mut back = patch::between(&now, before);
+        if back.is_empty() {
+            // The edit changed nothing that is held: the reversal writes the id over itself.
+            back.push(Op::Replace {
+                path: "/id".into(),
+                value: before["id"].clone(),
+            });
+        }
+        Ok(back)
+    }
+
     fn take_op(&mut self, by: By, name: &str, rev: u64, ops: Vec<Op>) -> Result<Value, Error> {
         let (doc, cur) = self.take_doc(name)?;
         if rev != cur {
@@ -622,7 +630,7 @@ impl Session {
                 "an agent does not yet edit a pace, the whole mix, a fade, brightness, a bass, a region's octave, events within a step, timing (jitter), a voice's own turn or where hits are read",
             ));
         }
-        self.put_take(name, new)?;
+        let inverse = self.put_reversible(name, &doc, new, inverse)?;
         let log = self.project.takes.entry(name.to_string()).or_default();
         log.rev += 1;
         log.log.push(OpRecord {
@@ -653,8 +661,9 @@ impl Session {
             return Err(Error::invalid("take", "nothing to undo"));
         };
         let target = log.log[k].clone();
-        let (new, inverse) = patch::apply(&doc, &target.inverse)?;
-        self.put_take(name, new)?;
+        let mut new = doc.clone();
+        let inverse = patch::apply_held(&mut new, &target.inverse)?;
+        let inverse = self.put_reversible(name, &doc, new, inverse)?;
         let log = self.project.takes.get_mut(name).expect("checked above");
         log.log[k].undone = true;
         log.rev += 1;
@@ -715,7 +724,7 @@ impl Session {
     fn base_take(&self, name: &str) -> Result<Value, Error> {
         let (mut doc, _) = self.take_doc(name)?;
         for r in self.project.takes[name].log.iter().rev() {
-            doc = patch::apply(&doc, &r.inverse)?.0;
+            patch::apply_held(&mut doc, &r.inverse)?;
         }
         let t: sg_core::take::Take = body("take", &doc)?;
         ser(&t)
@@ -1087,20 +1096,6 @@ impl Session {
         ))
     }
 
-    /// Blind: a profile keeps who was measured and when, never the values' range (shared by
-    /// source.profile and chart.profile).
-    fn blind_profile(&self, mut prof: Value) -> Value {
-        if self.disclosure == Disclosure::Blind {
-            for site in prof["sites"].as_array_mut().into_iter().flatten() {
-                if let Some(o) = site.as_object_mut() {
-                    o.remove("min");
-                    o.remove("max");
-                }
-            }
-        }
-        prof
-    }
-
     /// A source variable over its whole record, for the EDA views. Missing: non-finite, the
     /// fill value, or below a declared `valid_min`. Flags: a `<variable>_flag`
     /// variable with CF `flag_values` and `flag_meanings`, when the source has one.
@@ -1392,14 +1387,6 @@ impl Session {
                 None => Err(Error::new("not_found", "", "nothing to undo")),
             },
             "history" => ser(&self.history),
-            "session.disclosure" => {
-                self.disclosure = if s(params, "mode") == "blind" {
-                    Disclosure::Blind
-                } else {
-                    Disclosure::Open
-                };
-                ser(&json!({"mode": self.disclosure}))
-            }
             "source.make" => {
                 let recipe = params.get("recipe").cloned().unwrap_or(Value::Null);
                 let r: crate::made::Recipe = body("recipe", &recipe)?;
@@ -1449,10 +1436,7 @@ impl Session {
                     .collect();
                 Ok(json!({"sources": list}))
             }
-            "source.profile" => {
-                let prof = self.profile_grid(s(params, "id"), s(params, "variable"))?.1;
-                Ok(self.blind_profile(prof))
-            }
+            "source.profile" => Ok(self.profile_grid(s(params, "id"), s(params, "variable"))?.1),
             "plan.set" => {
                 let name = s(params, "name").to_string();
                 let mut doc = pr("plan").clone();
@@ -1520,6 +1504,14 @@ impl Session {
                 Ok(json!({"take": t, "rev": log.rev,
                     "log": log.log.iter().filter(|r| r.rev > after).collect::<Vec<_>>()}))
             }
+            "take.schema" => Ok(sg_core::fields::schema()),
+            "take.edits" => {
+                let t = s(params, "take");
+                let (doc, rev) = self.take_doc(t)?;
+                let after = params.get("after").and_then(Value::as_u64).unwrap_or(0);
+                let log = self.project.takes.get(t).map_or(&[][..], |l| &l.log);
+                Ok(sg_core::fields::edits_reply(t, doc, rev, after, log))
+            }
             "take.export" => self.edit_log(s(params, "take")),
             "plan.lift" => {
                 let (from, to) = (s(params, "name"), s(params, "as").to_string());
@@ -1573,17 +1565,20 @@ impl Session {
                 // of the table's steps come before the first one played.
                 if let Some(Plan::Take(t)) = self.project.plans.get(s(params, "plan")) {
                     let t = t.clone();
-                    if t.clock.measure_steps.is_some() {
+                    // The chord loop's place at each played step (loop, degree played), for the
+                    // chord lane.
+                    let measures = t.clock.measure_steps.is_some();
+                    let lane = t.harmony.chord_loop.is_some();
+                    if measures || lane {
                         let parts = self.take_parts(&t)?;
-                        if let Some((k, first)) = sg_score::take::measure_place(&t, &parts)? {
+                        if measures
+                            && let Some((k, first)) = sg_score::take::measure_place(&t, &parts)?
+                        {
                             out["measure"] = json!({"steps": k, "first_step": first});
                         }
-                    }
-                    // The chord loop's place at each played step (loop, degree played), for the
-                    // chord lane. Not with values hidden: the loops follow the data.
-                    if t.harmony.chord_loop.is_some() && self.disclosure != Disclosure::Blind {
-                        let parts = self.take_parts(&t)?;
-                        out["loop"] = json!(sg_score::take::loop_place(&t, &parts)?);
+                        if lane {
+                            out["loop"] = json!(sg_score::take::loop_place(&t, &parts)?);
+                        }
                     }
                 }
                 Ok(out)
@@ -1591,7 +1586,7 @@ impl Session {
             "score.describe" => {
                 let sc = self.score_cached(s(params, "plan"))?;
                 let i = params["bar"].as_u64().unwrap_or(0) as usize;
-                let words = sg_score::describe::bar(&sc, i, self.disclosure).ok_or_else(|| {
+                let words = sg_score::describe::bar(&sc, i).ok_or_else(|| {
                     Error::new(
                         "out_of_bounds",
                         "bar",
@@ -1600,36 +1595,33 @@ impl Session {
                 })?;
                 // The panel and the listening guide come with the words, so the page
                 // holds no piece's words.
-                let panel = sg_score::describe::panel(&sc, i, self.disclosure);
-                Ok(
-                    json!({"bar": i, "label": sc.bars[i].label, "words": words, "mode": self.disclosure,
+                let panel = sg_score::describe::panel(&sc, i);
+                Ok(json!({"bar": i, "label": sc.bars[i].label, "words": words,
                     "panel": panel, "legend_lines": sg_score::describe::legend(&sc),
-                    "voice_noun": sc.voice_noun, "value_words": sc.value_words, "summary_words": sc.summary_words}),
-                )
+                    "voice_noun": sc.voice_noun, "value_words": sc.value_words, "summary_words": sc.summary_words}))
             }
             "eda.views" => {
                 let (src, var) = (s(params, "source"), s(params, "variable"));
                 let rec = self.record_of(src, var)?;
                 let start = params["year_start_month"].as_u64().unwrap_or(1) as u8;
-                let mode = self.disclosure;
-                let mut views = vec![eda::coverage(&rec, start, mode)?];
+                let mut views = vec![eda::coverage(&rec, start)?];
                 // A status strip needs a standard calendar; without one the coverage chart stands.
                 // Any other refusal (too many runs) is the caller's to see.
                 if rec.standard_calendar {
                     views.push(eda::gaps(&rec)?);
                 }
-                views.push(eda::distribution(&rec, mode)?);
+                views.push(eda::distribution(&rec)?);
                 if let Some(plan) = params.get("plan").and_then(Value::as_str) {
                     let sc = self.score_cached(plan)?;
                     if !sc.sources.contains_key(src) {
                         return Err(Error::invalid("plan", "that plan reads another source"));
                     }
-                    views.push(eda::series(&sc, mode)?);
-                    if let Some(v) = eda::pair(&sc, mode)? {
+                    views.push(eda::series(&sc)?);
+                    if let Some(v) = eda::pair(&sc)? {
                         views.push(v);
                     }
                 }
-                ser(&json!({"source": src, "variable": var, "mode": mode, "views": views}))
+                ser(&json!({"source": src, "variable": var, "views": views}))
             }
             "take.sources" => {
                 let Some(Plan::Take(t)) = self.project.plans.get(s(params, "name")) else {
@@ -1665,54 +1657,46 @@ impl Session {
                 let (cols, questions) = sg_core::table::profile(&t);
                 let mut out = json!({"delimiter": t.delimiter.to_string(), "decimal": t.decimal, "header": t.header, "rows": t.rows.len(),
                     "lines": [t.lines.first(), t.lines.last()], "columns": cols, "notes": t.notes, "questions": questions});
-                // With values hidden: counts, gaps and forms only; no rows, numbers or ranges.
-                if self.disclosure == Disclosure::Blind {
-                    for c in out["columns"].as_array_mut().into_iter().flatten() {
-                        c["lowest"] = Value::Null;
-                        c["highest"] = Value::Null;
-                    }
-                } else {
-                    let cell = |c: &sg_core::table::Cell| match c {
-                        sg_core::table::Cell::Empty => Value::Null,
-                        sg_core::table::Cell::Number(v) => json!(v),
-                        sg_core::table::Cell::Text(x) => json!(x),
-                    };
-                    out["head"] = json!(
-                        t.rows
-                            .iter()
-                            .take(5)
-                            .map(|r| r.iter().map(cell).collect::<Vec<_>>())
-                            .collect::<Vec<_>>()
-                    );
-                    // Each column's numbers in row order, at most NUMBERS_SHOWN of them evenly
-                    // spaced: the strip draws 320 and Hear plays 200, so an 80 MB table never
-                    // crosses into the page whole.
-                    let n = t.rows.len();
-                    let take = n.min(NUMBERS_SHOWN);
-                    let at = |k: usize| {
-                        if take <= 1 {
-                            0
-                        } else {
-                            // In 64 bits: on wasm32, k * (n - 1) overflows past about 2.1 million rows.
-                            (k as u64 * (n as u64 - 1) / (take as u64 - 1)) as usize
-                        }
-                    };
-                    out["numbers"] = json!(
-                        (0..t.header.len())
-                            .map(|j| (0..take)
-                                .map(|k| match t.rows[at(k)][j] {
-                                    sg_core::table::Cell::Number(v) => json!(v),
-                                    _ => Value::Null,
-                                })
-                                .collect::<Vec<_>>())
-                            .collect::<Vec<_>>()
-                    );
-                    out["numbers_every"] = json!(if take > 1 {
-                        (n - 1) as f64 / (take - 1) as f64
+                let cell = |c: &sg_core::table::Cell| match c {
+                    sg_core::table::Cell::Empty => Value::Null,
+                    sg_core::table::Cell::Number(v) => json!(v),
+                    sg_core::table::Cell::Text(x) => json!(x),
+                };
+                out["head"] = json!(
+                    t.rows
+                        .iter()
+                        .take(5)
+                        .map(|r| r.iter().map(cell).collect::<Vec<_>>())
+                        .collect::<Vec<_>>()
+                );
+                // Each column's numbers in row order, at most NUMBERS_SHOWN of them evenly
+                // spaced: the strip draws 320 and Hear plays 200, so an 80 MB table never
+                // crosses into the page whole.
+                let n = t.rows.len();
+                let take = n.min(NUMBERS_SHOWN);
+                let at = |k: usize| {
+                    if take <= 1 {
+                        0
                     } else {
-                        1.0
-                    });
-                }
+                        // In 64 bits: on wasm32, k * (n - 1) overflows past about 2.1 million rows.
+                        (k as u64 * (n as u64 - 1) / (take as u64 - 1)) as usize
+                    }
+                };
+                out["numbers"] = json!(
+                    (0..t.header.len())
+                        .map(|j| (0..take)
+                            .map(|k| match t.rows[at(k)][j] {
+                                sg_core::table::Cell::Number(v) => json!(v),
+                                _ => Value::Null,
+                            })
+                            .collect::<Vec<_>>())
+                        .collect::<Vec<_>>()
+                );
+                out["numbers_every"] = json!(if take > 1 {
+                    (n - 1) as f64 / (take - 1) as f64
+                } else {
+                    1.0
+                });
                 Ok(out)
             }
             "table.source" => {
@@ -1769,13 +1753,6 @@ impl Session {
                 )
             }
             "take.fields" => {
-                if self.disclosure == Disclosure::Blind {
-                    return Err(Error::new(
-                        "denied",
-                        "field",
-                        "the numbers are hidden while marking by ear",
-                    ));
-                }
                 let name = s(params, "take");
                 let Some(Plan::Take(t)) = self.project.plans.get(name) else {
                     return Err(not_found("take", &format!("take {name}")));
@@ -1811,13 +1788,12 @@ impl Session {
                     take: &doc,
                     sources: &self.project.sources,
                 };
-                let shown = self.disclosure != Disclosure::Blind;
                 let fields: Vec<Value> = match params.get("fields").and_then(Value::as_array) {
                     Some(list) => list
                         .iter()
-                        .map(|f| d.all(f.get("field").and_then(Value::as_str).unwrap_or(""), shown))
+                        .map(|f| d.all(f.get("field").and_then(Value::as_str).unwrap_or("")))
                         .collect(),
-                    None => vec![d.all(s(params, "field"), shown)],
+                    None => vec![d.all(s(params, "field"))],
                 };
                 Ok(json!({"take": name, "fields": fields}))
             }
@@ -1852,7 +1828,7 @@ impl Session {
                     _ => {}
                 }
                 // Compile once now, so a chart that cannot be drawn is refused when it is set.
-                compile(&c, &self.grid(&c.data)?, self.disclosure)?;
+                compile(&c, &self.grid(&c.data)?)?;
                 let id = c.id.clone();
                 self.project.charts.insert(id.clone(), c);
                 Ok(json!({"id": id}))
@@ -1891,11 +1867,11 @@ impl Session {
                 ];
                 let mut ids = Vec::new();
                 for c in charts {
-                    compile(&c, &grid, self.disclosure)?;
+                    compile(&c, &grid)?;
                     ids.push(c.id.clone());
                     self.project.charts.insert(c.id.clone(), c);
                 }
-                Ok(json!({"charts": ids, "profile": self.blind_profile(prof)}))
+                Ok(json!({"charts": ids, "profile": prof}))
             }
             "chart.export" => {
                 let cid = s(params, "id");
@@ -1904,7 +1880,7 @@ impl Session {
                     .charts
                     .get(cid)
                     .ok_or_else(|| not_found("id", &format!("chart {cid}")))?;
-                ser(&compile(c, &self.grid(&c.data)?, self.disclosure)?)
+                ser(&compile(c, &self.grid(&c.data)?)?)
             }
             other => {
                 let _ = obj(params);
@@ -1986,8 +1962,9 @@ fn new_parts(doc: &Value) -> Vec<(String, Value)> {
             "/emitter/within",
             "/emitter/rotate_by",
             "/emitter/hits_read",
-            "/sampler/by/spread/rotate_by",
-            "/sampler/by/spread/hits_read",
+            "/sampler/by/rotate_by",
+            "/sampler/by/hits_read",
+            "/sampler/figure",
             "/jitter",
         ] {
             // An empty turn list and reading hits at the measure are the defaults.

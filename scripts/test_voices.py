@@ -1,7 +1,7 @@
 """Voices test: web/voices.js reads a compiled score into one lane per voice, and every note of a take
 sits in exactly one lane. For each starter pack's starter take (the first take of each pack with one):
 the lanes' notes equal the score's notes per track, after the notes a closed fader silences; a muted track and
-a track at fader 0 have an empty lane that says why; values hidden keep the timing and drop the values;
+a track at fader 0 have an empty lane that says why;
 the table has a row a lane. Synthetic scores (invented) check a score with no tracks, the made lane and a solo.
   python3 -I scripts/test_voices.py <outdir> [--packs a,b] [--web <dir>]
 Exits 1 on any failed check. Stdlib only. Firefox, muted."""
@@ -49,10 +49,6 @@ CHECK = """const done = arguments[arguments.length - 1];
   if (total !== sc.notes.length) bad.push(`all lanes hold ${total} notes, the score has ${sc.notes.length}`);
   for (const L of v.lanes) for (const n of L.notes) if (!(n.t >= 0 && n.dur >= 0 && Number.isFinite(n.step) && Number.isFinite(n.level) && (n.pitch == null || Number.isFinite(n.pitch)))) { bad.push(`${L.id}: a note with a bad value`); break; }
   const tb = Voices.table(v); if (tb.rows.length !== v.lanes.length || tb.rows.some((r) => r.length !== tb.head.length)) bad.push("the table is not a row a lane");
-  const h = Voices.build(sc, { hidden: true }), ht = Voices.table(h);
-  if (h.lanes.some((L) => L.notes.some((n) => n.pitch != null || n.level != null))) bad.push("hidden lanes carry a value");
-  if (h.lanes.map((L) => L.count).join() !== v.lanes.map((L) => L.count).join() || h.lanes.some((L, i) => L.notes.some((n, k) => n.t !== v.lanes[i].notes[k].t))) bad.push("hidden lanes lose their timing");
-  if (ht.head.includes("Highest")) bad.push("the hidden table has value columns");
   out.lanes = v.lanes.length; out.notes = sc.notes.length; out.heard = total; out.empty = v.lanes.filter((L) => !L.count).map((L) => `${L.id}: ${L.why}`);
   // A muted track and a track at fader 0 give an empty lane that says so; then put them back.
   const ids = (S.order ? S.order() : []).filter((id) => { const i = tracks.findIndex((t) => t.id === id); return i >= 0 && sc.notes.some((n) => n.track === i); });
@@ -93,8 +89,6 @@ SYN = """const done = arguments[arguments.length - 1];
   const old = Voices.build({ ...sc, tracks: undefined, notes: sc.notes.map((n) => ({ ...n, track: undefined })) }).lanes;
   ok(old.length === 2 && old[0].count === 4 && old[1].kind === "made", `no tracks: a lane per voice (${old.length}, ${old[0]?.count})`);
   ok(Voices.at(v, 0.5)[0].sounding.length === 2 && Voices.at(v, 2.5)[0].sounding.length === 2 && Voices.at(v, 6)[0].sounding.length === 0, "at(t) finds what sounds");
-  const h = Voices.table(Voices.build(sc, { hidden: true }));
-  ok(!JSON.stringify(h).match(/C4|0\\.6/), "the hidden table says no pitch and no level");
   done({ bad });
 })().catch((e) => done({ bad: ["threw: " + e.message] }));"""
 

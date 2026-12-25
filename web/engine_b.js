@@ -438,6 +438,99 @@ export class Graph {
     src.start(when, (((tx.t ?? when) + skip) * 7.3) % 1.5); // where in the noise, by the take's time: the same on every play
     this.track(src, when + dur + 0.02);
   }
+  // A field_noise run: one noise source through one bandpass filter, level, brightness
+  // compensation and pan, gliding at each step change over at most a quarter step and 0.25 s.
+  noiseRun(r, when, skip = 0) {
+    const dur = r.dur - skip;
+    if (dur <= 0.005) return;
+    const c = this.ctx, src = c.createBufferSource();
+    src.buffer = this.noise; src.loop = true;
+    const [lo, hi] = this.K.texture.band_hz;
+    const fRef = Math.sqrt(lo * hi), Q = fRef / (hi - lo), sr = c.sampleRate;
+    const bp = c.createBiquadFilter(); bp.type = "bandpass"; bp.Q.value = Q;
+    const path = r.path, from = r.t + skip;
+    let k = 0;
+    while (k + 1 < path.length && path[k + 1].t <= from) k++;
+    const glide = (j) => Math.min((path[j].stepDur ?? path[j].dur) / 4, 0.25);
+    const move = (param, val, exp = false) => {
+      const g0 = k ? glide(k) : 0, into = g0 > 0 ? (from - path[k].t) / g0 : 1;
+      if (into < 1) {
+        const v0 = val(path[k - 1]), v1 = val(path[k]);
+        param.setValueAtTime(exp ? v0 * (v1 / v0) ** into : v0 + (v1 - v0) * into, when);
+        if (exp) param.exponentialRampToValueAtTime(v1, when + (1 - into) * g0);
+        else param.linearRampToValueAtTime(v1, when + (1 - into) * g0);
+      } else param.setValueAtTime(val(path[k]), when);
+      for (let j = k + 1; j < path.length; j++) {
+        const at = when + (path[j].t - from), gj = glide(j);
+        param.setValueAtTime(val(path[j - 1]), at);
+        if (gj > 0) {
+          if (exp) param.exponentialRampToValueAtTime(val(path[j]), at + gj);
+          else param.linearRampToValueAtTime(val(path[j]), at + gj);
+        } else param.setValueAtTime(val(path[j]), at);
+      }
+    };
+    const lv = c.createGain();
+    move(lv.gain, (x) => x.level * NOISE_GAIN, false);
+    const fade = Math.min(0.03, dur / 2), env = c.createGain();
+    env.gain.setValueAtTime(0, when);
+    env.gain.linearRampToValueAtTime(1, when + fade);
+    env.gain.setValueAtTime(1, when + dur - fade);
+    env.gain.linearRampToValueAtTime(0, when + dur);
+    let head = bp;
+    if (r.bright != null) {
+      move(bp.frequency, (x) => noiseBrightHz(x.bright), true);
+      const comp = c.createGain();
+      move(comp.gain, (x) => noiseBandGain(noiseBrightHz(x.bright), fRef, Q, sr), true);
+      head.connect(comp); head = comp;
+    } else bp.frequency.value = fRef;
+    head.connect(lv).connect(env);
+    head = env;
+    if (path.some((x) => x.pan != null)) {
+      const pan = c.createStereoPanner();
+      move(pan.pan, (x) => Math.max(-1, Math.min(1, x.pan ?? 0)), false);
+      head.connect(pan); head = pan;
+    }
+    src.connect(bp);
+    head.connect(this.hold(src, when, this.texture));
+    src.start(when, (Math.abs(r.t + skip) * 7.3) % 1.5);
+    this.track(src, when + dur + 0.02);
+  }
+}
+
+// The texture voice's gain is set for a faint background, 16 dB under an ocean drum at full level. A track
+// of noise may lead, so it plays 12 dB over that: about as loud as a pad at the same fader.
+export const NOISE_GAIN = 4;
+// Band centre (250 Hz to 6,000 Hz, spaced evenly by ear) and discrete-time bandpass loudness
+// compensation so RMS stays flat across brightness at fixed octave width.
+export const noiseBrightHz = (b) => 250 * 24 ** Math.max(0, Math.min(1, b));
+export function noiseBandGain(fc, fRef, Q, sr) {
+  const power = (f) => {
+    const a = Math.sin((2 * Math.PI * Math.min(f, sr * 0.45)) / sr) / (2 * Q);
+    return a / (1 + a);
+  };
+  return Math.sqrt(power(fRef) / power(fc));
+}
+
+// Joins consecutive single-point texture steps (field_noise) of one track into one run with one
+// noise source. A gap, a mute or a silent step ends the run.
+export function noiseRuns(score) {
+  const runs = [], lastOf = new Map();
+  for (const x of score.texture || []) {
+    if (x.env?.length !== 1) continue;
+    const lv = x.env[0], key = x.track ?? -1;
+    if (!(lv > 0)) { lastOf.delete(key); continue; }
+    const br = x.bright ?? null, pn = x.pan ?? null, last = lastOf.get(key);
+    if (last && (last.bright == null) === (br == null) && Math.abs(last.t + last.dur - x.t) < 1e-6) {
+      last.dur += x.dur;
+      const p = last.path.at(-1);
+      if (Math.abs(p.level - lv) < 1e-9 && (p.bright ?? null) === br && (p.pan ?? null) === pn) p.dur += x.dur;
+      else last.path.push({ t: x.t, dur: x.dur, stepDur: x.dur, level: lv, bright: br, pan: pn });
+    } else {
+      const r = { t: x.t, dur: x.dur, track: x.track, bright: br, path: [{ t: x.t, dur: x.dur, stepDur: x.dur, level: lv, bright: br, pan: pn }] };
+      runs.push(r); lastOf.set(key, r);
+    }
+  }
+  return runs.sort((a, b) => a.t - b.t);
 }
 
 // Joins consecutive drone bars of one track and pitch into a run, whose path carries each change
@@ -485,7 +578,7 @@ export class Player {
     for (const k of ["notes", "drone", "texture", "hits"]) score[k] ||= []; // an empty list is left out of a score
     const odd = score.notes.find((n) => !this.g.voiceOf[n.kind]);
     if (odd) throw new Error(`the render spec has no voice for note kind ${odd.kind}`);
-    this.score = score; this.runs = droneRuns(score); this.tex = score.texture; this.line = mixLine(score); this.space = spaceLine(score); if (this.g.stage) this.g.stage.lp.Q.value = resonanceQ(score.mix?.resonance);
+    this.score = score; this.runs = droneRuns(score); this.texRuns = noiseRuns(score); this.tex = score.texture; this.line = mixLine(score); this.space = spaceLine(score); if (this.g.stage) this.g.stage.lp.Q.value = resonanceQ(score.mix?.resonance);
     this.g.setTextureVoices(score);
   }
   t0Now() {
@@ -505,15 +598,18 @@ export class Player {
   // Starts the held layers already under way at song time `from`, at audio time `this.t0 + from`.
   resume(from) {
     for (const r of this.runs) if (r.t < from && r.t + r.dur > from) this.g.droneRun(r, this.t0 + from, from - r.t); // skip keeps breathing in phase
-    for (const x of this.tex) if (x.t < from && x.t + x.dur > from) this.g.textureBar(x, this.t0 + from, from - x.t);
+    for (const r of this.texRuns) if (r.t < from && r.t + r.dur > from) this.g.noiseRun(r, this.t0 + from, from - r.t);
+    for (const x of this.tex) if (x.env?.length !== 1 && x.t < from && x.t + x.dur > from) this.g.textureBar(x, this.t0 + from, from - x.t);
     this.ri = this.runs.findIndex((r) => r.t >= from); if (this.ri < 0) this.ri = this.runs.length;
+    this.tri = this.texRuns.findIndex((r) => r.t >= from); if (this.tri < 0) this.tri = this.texRuns.length;
   }
   window(a, b) {
     const w = JSON.parse(this.tr.events(a, b));
     for (const i of w.notes) { const e = this.score.notes[i]; if (e) this.g.note(e, this.t0 + e.t); }
     for (const i of w.hits || []) { const h = this.score.hits[i]; if (h) this.g.hit(h, this.t0 + h.t); }
-    for (const i of w.texture) { const x = this.tex[i]; if (x) this.g.textureBar(x, this.t0 + x.t); }
+    for (const i of w.texture) { const x = this.tex[i]; if (x && x.env?.length !== 1) this.g.textureBar(x, this.t0 + x.t); }
     while (this.ri < this.runs.length && this.runs[this.ri].t < b) { const r = this.runs[this.ri++]; this.g.droneRun(r, this.t0 + r.t); }
+    while (this.tri < this.texRuns.length && this.texRuns[this.tri].t < b) { const r = this.texRuns[this.tri++]; this.g.noiseRun(r, this.t0 + r.t); }
     lineTo(this.g.stage?.lp, this.line, this.t0, a, b, this.after); spaceTo(this.g.stage, this.space, this.t0, a, b, this.after); // the whole-mix lines, as the notes
   }
   start(from = this.offset) {
@@ -562,9 +658,19 @@ export class Player {
     this.after = lineGlide(this.g.stage?.lp, this.line, cut, from, lineAt(was, cut - this.t0)); lineTo(this.g.stage?.lp, this.line, this.t0, from, this.h, this.after); spaceGlide(this.g.stage, this.space, cut, from, wasSpace || false, cut - this.t0); spaceTo(this.g.stage, this.space, this.t0, from, this.h, this.after);
     // Texture bars between the cut and the horizon were scheduled from the old score: redo them.
     const w = JSON.parse(this.tr.events(from, this.h));
-    for (const i of w.texture) { const x = this.tex[i]; if (x) this.g.textureBar(x, this.t0 + x.t); }
+    for (const i of w.texture) { const x = this.tex[i]; if (x && x.env?.length !== 1) this.g.textureBar(x, this.t0 + x.t); }
     while (this.ri < this.runs.length && this.runs[this.ri].t < this.h) { const r = this.runs[this.ri++]; this.g.droneRun(r, this.t0 + r.t); }
+    while (this.tri < this.texRuns.length && this.texRuns[this.tri].t < this.h) { const r = this.texRuns[this.tri++]; this.g.noiseRun(r, this.t0 + r.t); }
     return from;
+  }
+  // A score whose steps start at other times (another pace, another window): the place and the loops
+  // are in seconds, so the caller gives them anew for this score. Playing goes on from `at`, with the
+  // short break of a seek.
+  move(score, at, loop, next = null) {
+    const on = this.playing;
+    if (on) this.stop();
+    this.load(score); this.loop = loop; this.heard = loop; this.next = next; this.offset = at;
+    if (on) this.start(at);
   }
   // A queued loop `Q` ({a, b} and anything the caller keeps on it) starts at the first wrap not yet
   // scheduled. Returns loop_queue.js's `pick`: the caller cuts over itself on `set`, and words it.
@@ -593,7 +699,8 @@ export async function renderOffline(score, assets, render, sampleRate = 44100, m
   g.setTextureVoices(score); mixWhole(g.stage, score, sampleRate); // a pitched texture renders as its voice offline too; the whole-mix line
   for (const e of score.notes) g.note(e, e.t);
   for (const r of droneRuns(score)) g.droneRun(r, r.t);
-  for (const x of score.texture) g.textureBar(x, x.t);
+  for (const r of noiseRuns(score)) g.noiseRun(r, r.t);
+  for (const x of score.texture) if (x.env?.length !== 1) g.textureBar(x, x.t);
   for (const h of score.hits || []) g.hit(h, h.t);
   return ctx.startRendering();
 }
@@ -604,7 +711,7 @@ export async function renderOffline(score, assets, render, sampleRate = 44100, m
 // `assets` must be at `sampleRate` (assetsFor). `stop()` true ends it early with null.
 export async function renderDry(score, assets, render, sampleRate, onPart = null, stop = null, part = 8) {
   const len = Math.ceil((score.duration + 4) * sampleRate), out = [new Float32Array(len), new Float32Array(len)];
-  const runs = droneRuns(score), parts = Math.ceil(score.duration / part), tail = assets.ir.duration + 1;
+  const runs = droneRuns(score), nRuns = noiseRuns(score), parts = Math.ceil(score.duration / part), tail = assets.ir.duration + 1;
   const ring = { plucks: null, hits: null };
   const inPart = (t, k) => Math.min(parts - 1, Math.max(0, Math.floor(t / part))) === k;
   for (let k = 0; k <= parts; k++) {
@@ -612,10 +719,10 @@ export async function renderDry(score, assets, render, sampleRate, onPart = null
     const a = k < parts ? k * part : 0;
     // Long events share one last part over the whole take; they are few.
     const mine = (e) => (e.dur > part * 2 ? k === parts : k < parts && inPart(e.t, k));
-    const N = score.notes.filter(mine), D = runs.filter(mine), X = score.texture.filter(mine), H = k < parts ? (score.hits || []).filter((h) => inPart(h.t, k)) : [];
-    if (N.length + D.length + X.length + H.length) {
+    const N = score.notes.filter(mine), D = runs.filter(mine), X = score.texture.filter((x) => x.env?.length !== 1 && mine(x)), NX = nRuns.filter(mine), H = k < parts ? (score.hits || []).filter((h) => inPart(h.t, k)) : [];
+    if (N.length + D.length + X.length + NX.length + H.length) {
       let end = 0;
-      for (const e of [...N, ...D, ...X]) end = Math.max(end, e.t + e.dur);
+      for (const e of [...N, ...D, ...X, ...NX]) end = Math.max(end, e.t + e.dur);
       for (const h of H) end = Math.max(end, h.t + 2);
       const n = Math.min(len - Math.round(a * sampleRate), Math.ceil((end - a + tail) * sampleRate));
       const ctx = new OfflineAudioContext(2, n, sampleRate), g = new Graph(ctx, assets, score.voices.length, render, false);
@@ -624,6 +731,7 @@ export async function renderDry(score, assets, render, sampleRate, onPart = null
       g.setTextureVoices(score); spaceFrom(g.stage, score, a); // the space line from this part's own start
       for (const e of N) g.note(e, e.t - a);
       for (const r of D) g.droneRun(r, r.t - a);
+      for (const r of NX) g.noiseRun(r, r.t - a);
       for (const x of X) g.textureBar(x, x.t - a);
       for (const h of H) g.hit(h, h.t - a);
       const buf = await ctx.startRendering(), at = Math.round(a * sampleRate);
@@ -689,6 +797,7 @@ export function loudLook(score) {
   const add = (t0, t1, v) => { for (let k = Math.max(0, Math.floor(t0 / WIN)); k <= Math.min(n - 1, Math.floor(t1 / WIN)); k++) { const o = Math.min(t1, (k + 1) * WIN) - Math.max(t0, k * WIN); if (o > 0) e[k] += (v * o) / WIN; } };
   for (const x of score.notes) { const a = x.vel * (x.gain ?? 1); add(x.t, x.t + Math.min(Math.max(x.dur, 0.15), 1.5), a * a); }
   for (const r of droneRuns(score)) for (const p of r.path) add(p.t, p.t + p.dur, p.level * p.level);
+  for (const r of noiseRuns(score)) for (const p of r.path) add(p.t, p.t + p.dur, p.level * p.level);
   for (const h of score.hits || []) add(h.t, h.t + 0.15, h.amp * h.amp);
   return Array.from(e, Math.sqrt);
 }

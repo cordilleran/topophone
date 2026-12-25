@@ -126,27 +126,6 @@
       "out": "describe_1992_open.json"
     },
     {
-      "id": "session.disclosure",
-      "params": {
-        "mode": "blind"
-      }
-    },
-    {
-      "id": "score.describe",
-      "params": {
-        "plan": "plan",
-        "bar": 43
-      },
-      "out": "describe_1992_blind.json"
-    },
-    {
-      "id": "chart.export",
-      "params": {
-        "id": "apr1"
-      },
-      "out": "chart_apr1_blind.json"
-    },
-    {
       "id": "plan.set",
       "params": {
         "name": "take_plan",

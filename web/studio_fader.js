@@ -3,7 +3,7 @@
 // for a fade: it opens above one level of its field and shuts below a lower one, ramping in), or
 // is drawn as points, eased between. Drawn parts are made, and Data only leaves them out.
 import { el, picker, sv } from "./studio_ui.js";
-import { barAt, blind, layerById, layerColor, nowT, S, toast, view, waits } from "./studio_state.js";
+import { barAt, layerById, layerColor, nowT, S, toast, view } from "./studio_state.js";
 import { edit } from "./studio_edits.js";
 import { domainFor } from "./studio_sound.js";
 import { cornerWords } from "./mix.js";
@@ -77,7 +77,7 @@ export function faderCard(on, path, cur, who) {
   const card = el("div", { className: "card fader", "data-fold": `fader-${on.key}` }, el("h3", { textContent: on.title }), el("p", { className: "hint", textContent: on.hint }));
   const lc = on.title.toLowerCase(), labels = (S.SCORE?.bars || []).map((b) => b.label);
   const set = (v, words) => edit(on.ops ? on.ops(v) : [v == null ? (cur ? { op: "remove", path } : null) : { op: cur ? "replace" : "add", path, value: v }].filter(Boolean), `${who}: ${words}`);
-  const hidden = blind(), fields = hidden ? [] : stepFields(), mode = cur?.drawn ? "drawn" : cur?.bind ? "bind" : cur?.density ? "density" : "";
+  const fields = stepFields(), mode = cur?.drawn ? "drawn" : cur?.bind ? "bind" : cur?.density ? "density" : "";
   const opts = [{ value: "", label: "Off", hint: on === PACE ? "Every step at the calendar's pace" : on === BRIGHT ? "The track's fixed tone" : on === MIX ? "The mix open: no filter" : on === SPACE ? "The reverb as the render spec sets it" : "No fade: the trim alone" },
     { value: "drawn", label: "Drawn", hint: "Points you place, eased between: made, not data" },
     ...(on.density ? [{ value: "density", label: "Follows how busy the take is", hint: "More room when little is playing: the take's own notes and hits, counted at each step" }] : []),
@@ -91,7 +91,6 @@ export function faderCard(on, path, cur, who) {
     const range = mode === "bind" ? cur.bind.range.map((x) => Math.min(on.hi, Math.max(on.lo, x))) : on.range;
     set({ bind: { field: v, domain: faderDomain(v), range } }, `${lc} follows ${layerById(v)?.name || v}`);
   }, { kind: "chips" }));
-  if (hidden) card.append(waits("Following waits", `While values are hidden, a ${lc} cannot follow a field: its range is read from the values. Show them first (H), or draw it.`));
   const slider = (label, value, lo, hi, step, words, onset) => {
     const r = el("input", { type: "range", min: String(lo), max: String(hi), step: String(step), value: String(value) });
     r.setAttribute("aria-label", `${who} ${lc} ${label.toLowerCase()}`); r.setAttribute("aria-valuetext", words(value));
@@ -133,7 +132,7 @@ export function faderCard(on, path, cur, who) {
       card.append(dr);
     }
   }
-  if (on === PACE) card.append(...paceSignals(cur));
+  if (on === PACE) card.append(...paceSignals());
   if ((on === MIX || on === SPACE) && mode === "bind") card.append(lineSignals(on, "follows a field"));
   return card;
 }
@@ -200,13 +199,11 @@ function paceLine(secs) {
   s.append(sv("polyline", { points: pts.join(" "), fill: "none", stroke: "currentColor", "stroke-width": "2" }));
   return s;
 }
-// The pace card's signals: the line (not while values are hidden for a pace read from a field)
+// The pace card's signals: the line
 // and the words at each change, one line a section.
-export function paceSignals(cur) {
+export function paceSignals() {
   const secs = paceSections(), out = [];
   if (secs.length < 2) return [el("p", { className: !secs.length || secs[0].f === 1 ? "mute small xo" : "mute small", textContent: !secs.length || secs[0].f === 1 ? "Every step at the calendar's pace." : `Every step: ${PACE.words(secs[0].f)}.` })];
-  // A pace read from a field, with values hidden: where it changes would show the field's shape.
-  if (cur?.bind && blind()) return [el("p", { className: "mute small", textContent: `The pace follows a field and changes ${secs.length - 1} times; where is hidden while values are hidden.` })];
   out.push(paceLine(secs));
   const ul = el("ul", { className: "pacewords" }); ul.setAttribute("aria-label", "Where the pace changes");
   for (const q of secs.slice(0, 40)) ul.append(el("li", { textContent: paceWords(q) }));
@@ -216,13 +213,12 @@ export function paceSignals(cur) {
 }
 
 // A filter or space that follows a field or the take's density: how often it changes, and that
-// it holds at a gap. Where it changes would show the data's shape, so with values hidden only the
-// count is said, as the pace: no step and no share.
+// it holds at a gap.
 function lineSignals(on, how) {
   const n = Math.max(0, (S.SCORE?.mix?.[on.key === "mix" ? "filter" : on.key]?.length || 1) - 1), lc = on.title.toLowerCase();
   const more = how === "follows a field" ? " It holds where the field has no value." : "";
   const times = `${n} time${n === 1 ? "" : "s"}`;
-  return el("p", { className: "mute small", textContent: blind() ? `The ${lc} ${how} and changes ${times}; where is hidden while values are hidden.` : `The ${lc} ${how} and changes ${times}.${more}` });
+  return el("p", { className: "mute small", textContent: `The ${lc} ${how} and changes ${times}.${more}` });
 }
 
 // Draw mode: a click on the track's lane puts a fade point at that step, its height the

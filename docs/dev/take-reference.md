@@ -58,6 +58,8 @@ A layer has an `id`, a `name`, the field it is `of`, a list of `steps`, and `loa
 | `sampler` | when a `series` or `hold` track plays, in place of every step; see "Samplers" |
 | `regions` | spans from one step label to another, each with its own mute, level, voice and harmony |
 
+**Field noise.** A `kernel` emitter named `field_noise` (0.5.1) plays a band of noise, one step at a time. Its `params` are `level` (0 to 1, required), `bright` (0 to 1, the band's centre from 250 to 6,000 Hz) and `pan` (-1 to 1), each `{"fixed": x}` or bound to a field. A step where any of them has no value is silent. The strip's `level` runs from 0 to 2; its `pan`, `fade` and `bright`, and a `cap`, are refused, as the kernel has its own. The page plays it; the command-line WAV render refuses it.
+
 Pitched tracks name scale degrees, never MIDI notes. A change of key or mode moves every pitched track at once.
 
 ## Samplers
@@ -67,6 +69,7 @@ A `sampler` has `by` (the moments) and `between` (`rest`, the default, or `hold`
 - **At each moment** each voice plays one note, with the pitch, loudness and brightness of the moment's own step. A step with no value, or where `when` fails, is silent.
 - **Between moments,** `rest` lets a note ring for `ring_slots` cells. `hold` keeps it until the voice's next moment, a gap or a region's edge.
 - **Not read** while a sampler is set: `count`, `sub_steps`, the walk, Carry and Follow.
+- **In a take with `measure_steps`,** a `series` track with no sampler and one note a measure reads its field only at the measure's first step. `every` with `every: 1` reads each step. The studio's **How often** writes this sampler, and scales `ring_slots` so a note keeps its length, as the pattern row does (within the 0.01 to 16 slots a note may have).
 
 | `by.kind` | Moments | Fields |
 |---|---|---|
@@ -75,6 +78,14 @@ A `sampler` has `by` (the moments) and `between` (`rest`, the default, or `hold`
 | `chance` | each step, by a probability drawn from a seeded hash | `chance` (fixed or bound), `seed` |
 | `event` | steps where the gate does something | `on`: `peak`, `trough`, `{"rises": q}`, `{"falls": q}`, `{"jumps": q}` (`q` a share of the voice's values, or of its changes) |
 | `every` | every nth step | `every`, `offset` |
+
+A `series` track's sampler may carry a `figure` (0.5.1): a repeating shape its hits walk through, for an arpeggio or an ostinato, or a chord at every hit. Hit i plays `notes[i mod length]` scale steps (0 to 28) above the pitch the data gives, so the shape is made and its place is the data's.
+
+- `notes`: 1 to 32 scale steps. Rests are the rhythm's, not the figure's.
+- `restart`: start again at each measure. Off (the default), a figure of another length than the rhythm drifts against it.
+- `sounding`: how many of the notes sound, from the first, fixed or in levels of a field; the others rest in their places. Left out, all of them.
+- A hit in a gap is silent and still moves the figure on, so a gap never shifts it.
+- `chord`: every hit plays all the notes at once, in place of one after another. `{}` is struck. `gap_seconds` (0 to 0.15) is the time from one string to the next; the whole strum is held to half its cell (or half a step, if the cell is longer), so every string starts in its own step. `stroke` is `down` (lowest first, the default), `up`, or `both`: down on the first cell and up on the next, whether or not the hand strikes there. The cells of a `grid` count from the first played step, and a `spread`'s from its measures. On an `every`, `chance` or `event` rhythm, `both` alternates hit by hit. `sounding` keeps the first notes listed. Each note's gain is 1 over the square root of the number of notes listed, so a chord is about as loud as one note. Jitter moves a chord as one, and a cap counts it as one.
 
 On a `hold` track a sampler opens and shuts one held sound; the sample does not start again. With `rest` it is open for the moment's cell, at each step's own level. With `hold` it keeps the level of the moment until the next moment, a gap or a region's edge. A bed (no `field`) refuses `event`. In the score (`sg-score/5`) a closed stretch is a drone entry with `shut: true` and level 0.
 
@@ -126,7 +137,7 @@ A made series is a source of its own, kind `made`, made by `source.make` on anot
 
 ### The chord loop
 
-`harmony.loop` (0.5) gives each range of a step field its own loop of chords, as Water Year Rings gives each phase of a river its own: `{field, edges, loops: [{id, degrees}], measures, guard?}`. Loop i plays where i edges are at or below the field's value; the edges rise strictly (at most 15), with one more loop than edges (1 to 16 loops, 1 to 8 degrees each). Chords change on a grid of `measures` measures (1 to 16; a measure is `clock.measure_steps` steps, or one step), counted from the table's first step, never the play window. At each grid line the field is read at that step: the same loop moves to its next chord, another loop starts at its first, and an empty field holds the loop and its place. A range that begins between grid lines waits for the next one. Before the field's first value there is no loop, and the mode plays as it would without one. A voice field is refused, as for `changes`.
+`harmony.loop` (0.5) gives each range of a step field its own loop of chords, as Water Year Rings gives each phase of a river its own: `{field, edges, loops: [{id, degrees}], measures, guard?}`. Loop i plays where i edges are at or below the field's value; the edges rise strictly (at most 15), with one more loop than edges (1 to 16 loops, 1 to 8 degrees each). Chords change on a grid of `measures` measures (1 to 16; a measure is `clock.measure_steps` steps, or one step), counted from the table's first step, never the play window. At each grid line the field is read at that step: the same loop moves to its next chord, another loop starts at its first, and an empty field holds the loop and its place. A range that begins between grid lines waits for the next one, and one that ends before it never plays. Before the field's first value there is no loop, and the mode plays as it would without one. A voice field is refused, as for `changes`.
 
 A chord is degree d of the mode in force at that step (the take's scale, or the mode `changes` picks): its root is the mode's root plus `scale[d]`, and the scale is turned to start there, so the pitch classes stay the mode's and the data's degree 0 is the chord's root. Each degree must lie inside every scale the loop can meet (the take's and each `changes` mode's), and a root above MIDI 127 is refused in words. `guard: true` (off by default, left out) makes the song's swap on a seven-tone scale: a diminished chord (root to fifth six semitones) plays as the chord a third below. The bass is each chord's root, in the octave below when it lies more than six semitones above the mode's root, so a falling loop steps down; with a loop, a mode's `bass_offset` is refused, and a `hold` with `bass` is allowed. `lead`, the opening and ending chords, a region's own harmony and Data only treat the loop's chords as they treat `changes`.
 

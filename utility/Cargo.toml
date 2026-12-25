@@ -24,7 +24,7 @@ sg-score = { path = "../crates/sg-score" }
 sg-engine = { path = "../crates/sg-engine" }
 sg-cli = { path = "../crates/sg-cli" }
 # The same commit the studio pins: netCDF and Zarr, read by hyperslab.
-terrio = { git = "https://github.com/opengeos/terrio", rev = "92be754da2fc941261df120849d45e2bc30d7c18", default-features = false, features = ["netcdf-hdf5", "zarr"] }
+terrio = { git = "https://github.com/opengeos/terrio", rev = "d19557121091abcd17bd0484cce38de8eefe91f2", default-features = false, features = ["netcdf-hdf5", "zarr"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 

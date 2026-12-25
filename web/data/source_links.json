@@ -124,8 +124,8 @@
   ],
   "saltspring_climate": [
    {
-    "name": "Environment and Climate Change Canada, daily climate, Salt Spring Island stations",
-    "url": "https://api.weather.gc.ca/collections/climate-daily",
+    "name": "Environment and Climate Change Canada, monthly climate, Salt Spring Island, Saturna Island and Victoria stations",
+    "url": "https://api.weather.gc.ca/collections/climate-monthly",
     "licence": "Environment and Climate Change Canada Data Services End-use Licence 2.1.1",
     "licence_url": "https://eccc-msc.github.io/open-data/licence/readme_en/"
    }
@@ -148,7 +148,7 @@
   ],
   "saltspring_ocean": [
    {
-    "name": "Fisheries and Oceans Canada, BC Shore Station Oceanographic Program (Race Rocks)",
+    "name": "Fisheries and Oceans Canada, BC Shore Station Oceanographic Program (Active Pass, Entrance Island, Race Rocks)",
     "url": "https://www.dfo-mpo.gc.ca/science/data-donnees/lightstations-phares/index-eng.html",
     "licence": "Open Government Licence – Canada",
     "licence_url": "https://open.canada.ca/en/open-government-licence-canada"
@@ -200,7 +200,7 @@
   ],
   "saltspring_tides_year": [
    {
-    "name": "Tides and Currents' fields, derived for the song from ERA5 via Open-Meteo.com, DFO lightstations, PSMSL Victoria Harbour and the NOAA PDO and ONI",
+    "name": "Tides and Currents' fields, derived for the song from ERA5 via Open-Meteo.com, DFO lightstations, PSMSL Victoria Harbour and the NOAA ONI",
     "url": "https://github.com/cordilleran/topophone",
     "licence": "CC BY 4.0",
     "licence_url": "https://creativecommons.org/licenses/by/4.0/"

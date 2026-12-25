@@ -16,8 +16,6 @@ pub enum Effect {
     ReadSource,
     /// Returns bytes or JSON for the surface to write.
     Export,
-    /// Changes session state that is not the project (disclosure).
-    Session,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
@@ -120,20 +118,6 @@ pub static COMMANDS: &[CommandSpec] = &[
         summary: "The audit trail of changes this session (arrays by hash only).",
         params: &[],
         effects: &[ReadProject],
-        mutates: false,
-    },
-    CommandSpec {
-        id: "session.disclosure",
-        summary: "Open: words carry values. Blind (values hidden): structure only, for marking by ear.",
-        params: &[p(
-            "mode",
-            Kind::Enum {
-                values: &["open", "blind"],
-            },
-            true,
-            "open or blind",
-        )],
-        effects: &[Session],
         mutates: false,
     },
     CommandSpec {
@@ -245,6 +229,23 @@ pub static COMMANDS: &[CommandSpec] = &[
         mutates: false,
     },
     CommandSpec {
+        id: "take.schema",
+        summary: "The table of a take's fields.",
+        params: &[],
+        effects: &[ReadProject],
+        mutates: false,
+    },
+    CommandSpec {
+        id: "take.edits",
+        summary: "A take's edit log as plain sentences and op lines.",
+        params: &[
+            p("take", ID, true, "the take's plan name"),
+            p("after", REV, false, "only entries after this rev"),
+        ],
+        effects: &[ReadProject],
+        mutates: false,
+    },
+    CommandSpec {
         id: "take.export",
         summary: "A take's edit log file (sg-edit-log/1): its name and id, the hash of the take as it was before the first entry, the engine version and every entry whole, for a replay to rebuild the same bytes.",
         params: &[p("take", ID, true, "the take's plan name")],
@@ -327,7 +328,7 @@ pub static COMMANDS: &[CommandSpec] = &[
     },
     CommandSpec {
         id: "take.fields",
-        summary: "One field of a take (a layer, a derived or a source field) over the steps it plays, per voice; with no field, the list of fields. Refused while values are hidden.",
+        summary: "One field of a take (a layer, a derived or a source field) over the steps it plays, per voice; with no field, the list of fields.",
         params: &[
             p("take", ID, true, "the take's plan name"),
             p(
@@ -342,7 +343,7 @@ pub static COMMANDS: &[CommandSpec] = &[
     },
     CommandSpec {
         id: "field.describe",
-        summary: "What a field of a take means: its units, what a larger number means, how it was made and the statistic it holds, from the take's layers, derive steps and shapers and the sources' own descriptors. Allowed while values are hidden (the fit is then left out).",
+        summary: "What a field of a take means: its units, what a larger number means, how it was made and the statistic it holds, from the take's layers, derive steps and shapers and the sources' own descriptors.",
         params: &[
             p("take", ID, true, "the take's plan name"),
             p(
@@ -410,7 +411,7 @@ pub static COMMANDS: &[CommandSpec] = &[
     },
     CommandSpec {
         id: "score.describe",
-        summary: "The words for one bar, honouring the disclosure mode.",
+        summary: "The words for one bar.",
         params: &[
             p("plan", ID, true, "plan name"),
             p(

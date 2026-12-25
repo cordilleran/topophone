@@ -5,7 +5,7 @@
 import initTerrio, { openMultidim, transformPoints } from "./vendor/terrio/terrio.js";
 import initSg, { WasmSession } from "./pkg/sg_web.js";
 import { expressionInterpreter } from "./vendor/vega/vega-interpreter/vega-interpreter.js";
-import { linkPost, probeLink as probe, tellHidden } from "./link.js";
+import { linkPost, probeLink as probe } from "./link.js";
 import { Graph, Player, checkRender, loadAssets, renderOffline, wav16 } from "./engine_b.js";
 
 const $ = (id) => document.getElementById(id);
@@ -19,7 +19,6 @@ const el = (tag, props = {}, ...kids) => { const n = document.createElement(tag)
 // ---- State -------------------------------------------------------------------------------
 let CATALOGUE, ENTRY, SESS, RENDER_SPEC, PLAN, SCORE, SOURCE_HASH, PLAYER, GRAPH, ASSETS, CTX, AUDIO_INIT;
 let idleT = 0, lastBar = -1, solo = null, marks = [], NOTES_BY_T = [], VIEWS = [], MAP = null, entryGen = 0;
-const blind = () => $("hide").checked;
 const nowT = () => (PLAYER ? PLAYER.now() : idleT);
 
 // Every command goes through one call, so an error carries the engine's {code, path, message}.
@@ -119,25 +118,33 @@ function clearCanvas() {
 
 // Opening an entry: everything that awaits (the read, the plan bodies) happens before the
 // session is touched, and a newer open wins. `reader` returns the source.
+let leaving = null; // what an ended share has to say, once the newest open is done or has failed
 async function openEntry(entry, reader) {
   const gen = ++entryGen;
-  LINK = null; // a new entry ends any sharing (its take is gone)
+  if (resume) stopPlayer(); // the reload that owed a restart is over
+  leaving = unshare(LEFT) || leaving; // a new entry ends any sharing (its take is gone)
+  try { await loadEntry(entry, reader, gen); }
+  finally { if (gen === entryGen && leaving) { leaving.then(tell); leaving = null; } }
+}
+const LEFT = "Stopped sharing: another source was chosen.";
+async function loadEntry(entry, reader, gen) {
   window.__sg.ready = false;
   const read = await reader();
   // A fused take reads more than one source: the entry's own, then each it names in "also".
   const also = await Promise.all((entry.also || []).map((src) => readSource({ source: src }, false)));
   const bodies = await Promise.all((entry.plans || []).map(async (p) => (p.url ? (await get(p.url)).json() : p.plan)));
   if (gen !== entryGen) return;
+  leaving = unshare(LEFT) || leaving; // shared while the new one was being read
   stopPlayer();
   GRAPH?.dispose(); GRAPH = null; PLAYER = null;
   SCORE = null; PLAN = null; MAP = null; lastBar = -1; lastCursor = null;
   clearCanvas();
+  viewsGen++; mapGen++; // views and a map still on their way are the last entry's
   IO?.disconnect();
   VIEWS.forEach((v) => v.view?.finalize()); VIEWS = [];
   $("views").replaceChildren();
   SESS?.free();
   SESS = new WasmSession();
-  cmd("session.disclosure", { mode: blind() ? "blind" : "open" });
   ENTRY = entry;
   let t = performance.now();
   const added = stage(read);
@@ -162,41 +169,48 @@ async function openEntry(entry, reader) {
   if (plans.length) await holdPlan(plans[0].name);
   else await setupViews();
   if (gen !== entryGen) return;
-  $("play").disabled = !SCORE; if (!PLAYER?.playing) $("play").textContent = SCORE ? "Play" : "No sound for this source";
+  playLabel();
   window.__sg.ready = true;
 }
 
 let planGen = 0; // a newer holdPlan supersedes one still awaiting
-async function holdPlan(name) {
+let resume = false; // a reload stopped the sound and owes a restart; any stop cancels it
+function pauseForReload() { if (PLAYER?.playing) { resume = true; PLAYER.stop(); } }
+async function holdPlan(name, quiet = false) {
   const gen = entryGen, pg = ++planGen;
-  const wasPlaying = PLAYER?.playing, labelWas = SCORE?.bars[lastBar]?.label;
-  stopPlayer();
+  const labelWas = SCORE?.bars[lastBar]?.label;
+  pauseForReload();
   PLAN = name;
   const t = performance.now();
-  const out = cmd("score.build", { plan: name });
-  SESS.hold(name);
+  let out;
+  try { out = cmd("score.build", { plan: name }); SESS.hold(name); }
+  catch (e) { stopPlayer(); throw e; }
   T(`score_build_${name}`, t);
-  SCORE = out.score;
+  SCORE = out.score; MAP = null;
+  // The player goes with the score at once: Play pressed while the map and charts load plays this one.
+  const keep = Math.max(0, SCORE.bars.findIndex((b) => b.label === labelWas));
+  idleT = SCORE.bars[keep].t; lastBar = keep;
+  if (solo != null && solo >= SCORE.voices.length) solo = null;
+  if (ASSETS) makePlayer();
   diag.cast_check = out.cast_check;
   NOTES_BY_T = SCORE.notes; // sg-score/3 notes are sorted by time
-  if (solo != null && solo >= SCORE.voices.length) solo = null;
   $("solo").replaceChildren(new Option("All", ""), ...SCORE.voices.map((v, k) => new Option(`${k + 1}. ${v.name}`, String(k))));
   $("solo").value = solo == null ? "" : String(solo);
   $("seek").max = String(SCORE.bars.length - 1);
   $("seeklabel").textContent = "Step";
   const d = cmd("score.describe", { plan: name, bar: 0 });
   $("legend").replaceChildren(...d.legend_lines.map((l) => el("li", { textContent: l })));
-  await setupMap();
-  if (gen !== entryGen || pg !== planGen) return;
-  await setupViews();
-  if (gen !== entryGen || pg !== planGen) return;
-  if (ASSETS) makePlayer();
-  const keep = SCORE.bars.findIndex((b) => b.label === labelWas);
-  idleT = keep >= 0 ? SCORE.bars[keep].t : 0;
-  if (PLAYER) PLAYER.offset = idleT;
-  lastBar = -1; showBar(barAt(idleT));
-  if (wasPlaying) { PLAYER.start(idleT); $("play").textContent = "Pause"; }
-  say(`${$("version").selectedOptions[0]?.text ?? name}. ${SCORE.bars.length} steps, from ${SCORE.bars[0].label} to ${SCORE.bars.at(-1).label}.`);
+  const newer = () => gen !== entryGen || pg !== planGen;
+  try {
+    await setupMap();
+    if (newer()) return;
+    await setupViews();
+  } catch (e) { if (!newer()) stopPlayer(); throw e; }
+  if (newer()) return;
+  lastBar = -1; showBar(barAt(nowT()));
+  if (resume) { resume = false; PLAYER.start(PLAYER.offset); }
+  playLabel();
+  if (!quiet) say(`${$("version").selectedOptions[0]?.text ?? name}. ${SCORE.bars.length} steps, from ${SCORE.bars[0].label} to ${SCORE.bars.at(-1).label}.`);
   updateShare();
   renderDesk();
 }
@@ -245,27 +259,32 @@ async function deskEdit(ops, words) {
   const take = deskTake();
   if (!take || AB) return;
   try {
-    if (LINK?.take === take) {
-      await linkPost("link/append", { kind: "op", by: "person", take, rev: LINK.rev, ops });
-      say(`Sent: ${words}.`); // the link applies it, in the bench's order
+    const me = LINK;
+    if (me?.take === take) {
+      await linkPost("link/append", { kind: "op", by: "person", epoch: me.epoch, take, rev: me.rev, ops });
+      if (LINK === me) say(`Sent: ${words}.`); // the link applies it, in the bench's order
       return;
     }
     const rev = cmd("take.log", { take }).rev;
     cmd("take.op", { take, rev, ops });
     await holdPlan(take);
     say(`${words}.`);
-  } catch (e) { say(`Not changed: ${e.message}`); renderDesk(); }
+  } catch (e) { tell(e.unsure ? "The bench did not answer: it is not known whether the change landed." : `Not changed: ${e.message}`); renderDesk(); }
 }
 async function deskUndo() {
   const take = deskTake();
   if (!take || AB) return;
   try {
-    const rev = cmd("take.log", { take }).rev;
-    if (LINK?.take === take) { await linkPost("link/append", { kind: "undo", by: "person", take, rev }); return; }
+    const me = LINK, rev = cmd("take.log", { take }).rev;
+    if (me?.take === take) {
+      await linkPost("link/append", { kind: "undo", by: "person", epoch: me.epoch, take, rev });
+      if (LINK === me) say("Sent: undo.");
+      return;
+    }
     cmd("take.undo", { take, rev });
     await holdPlan(take);
     say("Undone.");
-  } catch (e) { say(`Nothing undone: ${e.message}`); }
+  } catch (e) { tell(e.unsure ? "The bench did not answer: it is not known whether the undo landed." : `Nothing undone: ${e.message}`); }
 }
 async function toggleAB() {
   if (AB) { const take = AB.take; AB = null; await holdPlan(take); say("The take as edited."); return; }
@@ -302,10 +321,10 @@ function tableOf(t) {
   return wrap;
 }
 
-// Rebuilt whole on a plan change and on the blind switch, so no value stays in the DOM.
+// Rebuilt whole on a plan change.
 let IO = null, viewsGen = 0;
 async function setupViews() {
-  // A newer call (a blind switch, a version switch) wins; an older one stops at its next
+  // A newer call (a version switch) wins; an older one stops at its next
   // await and finalizes what it drew.
   const vg = ++viewsGen;
   IO?.disconnect();
@@ -327,17 +346,16 @@ async function setupViews() {
     const cap = el("figcaption", { id: `${id}-cap`, textContent: words(v.compiled) });
     fig.append(h, tag, chart, cap);
     if (v.compiled.table) fig.append(el("details", {}, el("summary", { textContent: "Table" }), tableOf(v.compiled.table)));
-    else if (!v.compiled.vega_lite) fig.append(el("p", { className: "note", textContent: "The numbers are hidden while you mark by ear; the words above keep what was measured and when." }));
     host.append(fig);
     const rec = { id: v.id, linked: v.linked, fig, view: null, visible: false };
     if (v.compiled.vega_lite) {
       try {
         rec.view = await draw(chart, v.compiled.vega_lite);
-        if (vg !== viewsGen) { rec.view.finalize(); VIEWS.forEach((x) => x.view?.finalize()); return; }
+        if (vg !== viewsGen) { rec.view.finalize(); return; } // the newer call finalized the rest
         const svg = chart.querySelector("svg");
         if (svg) { svg.setAttribute("role", "img"); svg.setAttribute("aria-labelledby", `${id}-h ${id}-cap`); }
         if (v.linked) rec.view.addEventListener("click", (_, item) => { const c = item?.datum?.col; if (c != null) seekLabel(String(c)); });
-      } catch (err) { diag[`view_error_${v.id}`] = String(err); chart.textContent = "The chart could not be drawn; the table holds the values."; }
+      } catch (err) { if (vg !== viewsGen) return; diag[`view_error_${v.id}`] = String(err); chart.textContent = "The chart could not be drawn; the table holds the values."; }
     }
     VIEWS.push(rec);
   }
@@ -361,7 +379,9 @@ function moveCursor(label) {
 }
 
 // ---- 4. Map: the source's sites in the catalogue's CRS; a basemap when there is one --------
+let mapGen = 0;
 async function setupMap() {
+  const mg = ++mapGen; // a newer call, or a newer entry, wins
   const m = ENTRY.map || {};
   const crs = m.crs || "EPSG:3857";
   const pts = [...SCORE.voices.map((v) => ({ lon: v.lon, lat: v.lat, label: v.name, voice: true })), ...(m.marks || []).map((x) => ({ ...x, voice: false }))];
@@ -370,6 +390,7 @@ async function setupMap() {
   const img = $("basemap");
   if (m.basemap) {
     const bm = await (await get(m.basemap.meta)).json();
+    if (mg !== mapGen) return;
     ext = [bm.xmin, bm.ymin, bm.xmax, bm.ymax];
     img.src = m.basemap.src1x; img.srcset = `${m.basemap.src1x} 1x, ${m.basemap.src2x} 2x`; img.hidden = false;
     $("map").classList.remove("plain");
@@ -411,7 +432,10 @@ async function setupMap() {
 
 // ---- 5. The step: panel, map, cursor, words ----------------------------------------------
 let sayTimer = null;
-function say(text) { const l = $("live"); clearTimeout(sayTimer); l.textContent = ""; sayTimer = setTimeout(() => (l.textContent = text), 120); }
+let owed = ""; // told, and not yet written
+function say(text) { const l = $("live"), all = owed ? `${owed} ${text}` : text; clearTimeout(sayTimer); l.textContent = ""; sayTimer = setTimeout(() => { l.textContent = all; owed = ""; }, 120); }
+// For what must not be lost: words that come within the same moment join it, and do not replace it.
+function tell(text) { say(text); owed = owed ? `${owed} ${text}` : text; }
 function sayBar(i, why = "") { if (SCORE && i >= 0) say(why + cmd("score.describe", { plan: PLAN, bar: i }).words); }
 const barAt = (t) => Math.max(0, SESS.bar_at(t));
 
@@ -476,14 +500,19 @@ function loop() {
 }
 
 // ---- 6. Sound ----------------------------------------------------------------------------
+function playLabel() {
+  const loading = AUDIO_INIT && !ASSETS;
+  $("play").disabled = !SCORE || !!loading;
+  $("play").textContent = !SCORE ? "No sound for this source" : loading ? "Loading sounds…" : PLAYER?.playing || resume ? "Pause" : "Play";
+}
 function ensureAudio() {
   AUDIO_INIT ??= (async () => {
     $("play").disabled = true; $("play").textContent = "Loading sounds…";
     CTX = new AudioContext({ latencyHint: "interactive" });
     const t = performance.now(); ASSETS = await loadAssets(CTX); T("samples_decode", t);
     makePlayer();
-    $("play").disabled = !SCORE; $("play").textContent = "Play";
-  })().catch((err) => { AUDIO_INIT = null; $("play").disabled = false; $("play").textContent = "Play (sounds failed; try again)"; throw err; });
+    playLabel();
+  })().catch((err) => { AUDIO_INIT = null; playLabel(); if (SCORE) $("play").textContent = "Play (sounds failed; try again)"; throw err; });
   return AUDIO_INIT;
 }
 function makePlayer() {
@@ -495,11 +524,25 @@ function makePlayer() {
   PLAYER.onEnd = () => { $("play").textContent = "Play"; say("End of the piece."); };
   GRAPH.solo(solo);
 }
-function stopPlayer() { if (PLAYER?.playing) { PLAYER.stop(); $("play").textContent = "Play"; } }
+let stops = 0; // counts every stop, so one that comes while sounds load is kept
+function stopPlayer() {
+  stops++;
+  if (!resume && !PLAYER?.playing) return;
+  resume = false;
+  if (PLAYER?.playing) PLAYER.stop();
+  $("play").textContent = "Play";
+}
+let starting = -1; // the count of stops at a press still waiting for the sounds: a second press is the same one
 async function togglePlay() {
   if (!SCORE) return;
-  await ensureAudio();
-  if (CTX.state === "suspended") await CTX.resume();
+  if (resume) return stopPlayer(); // the button still says Pause while the take reloads
+  if (starting === stops) return;
+  const were = starting = stops;
+  try {
+    await ensureAudio();
+    if (CTX.state === "suspended") await CTX.resume();
+  } finally { if (starting === were) starting = -1; }
+  if (were !== stops) return;
   if (PLAYER.playing) { PLAYER.stop(); $("play").textContent = "Play"; }
   else { if (PLAYER.offset >= SCORE.duration - 3) PLAYER.offset = 0; PLAYER.start(); $("play").textContent = "Pause"; }
 }
@@ -525,7 +568,7 @@ function setSolo(v) {
 function mark() {
   if (!SCORE) return;
   const t = nowT(), i = barAt(t), b = SCORE.bars[i];
-  marks.push({ source: diag.source.id, source_hash: SOURCE_HASH, plan: PLAN, bar: i, label: b.label, t: Math.round(t * 100) / 100, mode: blind() ? "blind" : "open", at: new Date().toISOString() });
+  marks.push({ source: diag.source.id, source_hash: SOURCE_HASH, plan: PLAN, bar: i, label: b.label, t: Math.round(t * 100) / 100, at: new Date().toISOString() });
   $("marklist").textContent = marks.map((m) => `${m.label} (${m.plan})`).join(", ");
   say(`Marked ${b.label}.`);
 }
@@ -575,15 +618,6 @@ $("mark").addEventListener("click", mark);
 $("seek").addEventListener("input", (e) => seekBar(Number(e.target.value)));
 $("solo").addEventListener("change", (e) => setSolo(e.target.value === "" ? null : Number(e.target.value)));
 $("version").addEventListener("change", (e) => { AB = null; holdPlan(e.target.value); });
-$("hide").addEventListener("change", async () => {
-  // Blind marking: the engine's mode first, then every mounted view rebuilt from it.
-  tellHidden(blind, say);
-  cmd("session.disclosure", { mode: blind() ? "blind" : "open" });
-  $("modebadge").hidden = !blind();
-  showBar(lastBar < 0 ? 0 : lastBar); // the canvas first, at once; then the views
-  await setupViews();
-  say(blind() ? "Numbers hidden. Mark by ear." : "Numbers shown.");
-});
 $("source").addEventListener("change", async (e) => {
   const entry = CATALOGUE.entries.find((x) => x.id === e.target.value);
   if (!entry) return;
@@ -637,8 +671,7 @@ async function boot() {
     await openEntry(entry, async () => { const r = await readSource(entry, q.get("src") === "zarr"); T("read", t); return r; });
     showTab(TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "eda");
     T("ready_total", t0);
-    $("hide").disabled = false;
-    $("play").disabled = !SCORE; $("play").textContent = "Play";
+    playLabel();
     $("diagout").textContent = JSON.stringify(diag, null, 1);
     requestAnimationFrame(loop);
     probeLink();
@@ -662,41 +695,103 @@ async function probeLink() {
 function updateShare() {
   const b = $("share"), st = $("linkstate");
   b.hidden = !LINK_OK;
-  b.disabled = !PLAN || !isTake(PLAN);
+  b.disabled = !LINK && (!PLAN || !!AB || !isTake(PLAN)); // the take as loaded is only to hear
   b.textContent = LINK ? "Stop sharing" : "Share with an agent";
   st.hidden = !LINK;
   if (LINK) st.textContent = `Shared: ${LINK.take}, rev ${LINK.rev}`;
 }
+// Clears the bench's copy of an ended share; returns what to say of it.
+// `share` is its epoch, or its token when the bench's answer never came.
+async function endShare(share, words) {
+  try { await linkPost("link/end", share); return words; }
+  catch (e) {
+    if (!e.unsure) return `${words} The bench answered: ${e.message}.`; // it will not, so asking again is no use
+    endLater(share); return `${words} The bench did not answer: it may still hold the take. This page keeps asking it to let go.`;
+  }
+}
+async function endLater(share) {
+  for (let s = 2; ; s = Math.min(2 * s, 30)) {
+    await new Promise((r) => setTimeout(r, s * 1000));
+    try { await linkPost("link/end", share); tell("The bench is answering again: it no longer holds the take you stopped sharing."); return; }
+    catch (e) { if (!e.unsure) return; } // it answered, and will not
+  }
+}
+// Ends the share here at once. Null when nothing is shared.
+function unshare(words) {
+  if (!LINK) return null;
+  const { epoch, quit } = LINK;
+  LINK = null; quit.abort(); updateShare();
+  return endShare({ epoch }, words);
+}
+let sharing = false; // one share on its way at a time
 async function toggleShare() {
-  if (LINK) { LINK = null; updateShare(); say("Stopped sharing. The agent's edits no longer reach this page."); return; }
-  const doc = cmd("plan.get", { name: PLAN }); delete doc.kind;
-  const r = await linkPost("link/base", { take: PLAN, entry: ENTRY.id, plan: doc, hidden: blind() });
-  tellHidden(blind, say); // a toggle while the take was on its way
-  cmd("plan.set", { name: PLAN, plan: { ...doc, kind: "take/1" } }); // the log starts again, as the agent's will
-  LINK = { take: PLAN, epoch: r.epoch, after: 0, rev: 0, gen: entryGen };
+  if (sharing || (AB && !LINK)) return;
+  if (LINK) {
+    const words = "Stopped sharing. The agent's edits no longer reach this page.";
+    const ended = unshare(words);
+    say(words);
+    const last = await ended;
+    if (last !== words) tell(last);
+    return;
+  }
+  const take = PLAN, entry = ENTRY, gen = entryGen;
+  const doc = cmd("plan.get", { name: take }), sent = JSON.stringify(doc);
+  delete doc.kind;
+  sharing = true;
+  const token = Array.from(crypto.getRandomValues(new Uint32Array(3)), (x) => x.toString(36)).join("-"); // names this share if its answer is lost
+  try {
+    let r;
+    try { r = await linkPost("link/base", { take, entry: entry.id, plan: doc, token }); }
+    catch (e) {
+      if (!e.unsure) throw e;
+      tell(await endShare({ token }, "Not shared: the bench did not answer in time."));
+      return;
+    }
+    // Another entry, take or edit since: what the bench holds is not this page's, so it is not taken up.
+    if (gen !== entryGen || entry !== ENTRY || take !== PLAN || sent !== JSON.stringify(cmd("plan.get", { name: take }))) {
+      tell(await endShare({ epoch: r.epoch }, "Not shared: the page moved on while the take was on its way."));
+      return;
+    }
+    try { cmd("plan.set", { name: take, plan: { ...doc, kind: "take/1" } }); } // the log starts again, as the agent's will
+    catch (e) { throw new Error(await endShare({ epoch: r.epoch }, e.message)); }
+    LINK = { take, epoch: r.epoch, after: 0, rev: 0, gen, quit: new AbortController() };
+  } finally { sharing = false; }
   updateShare();
-  say(`Sharing ${PLAN} with an agent. Its edits will be heard here.`);
+  say(`Sharing ${take} with an agent. Its edits will be heard here.`);
   pollLink(LINK);
 }
+// A reload runs beside the loop, which keeps reading, so a stop is heard while one is loading.
 async function pollLink(me) {
+  let away = false;
   while (LINK === me && me.gen === entryGen) {
     let j;
-    try { j = await (await fetch(`link/log?after=${me.after}&wait=20`, { cache: "no-store" })).json(); }
-    catch { await new Promise((r) => setTimeout(r, 2000)); continue; }
+    try {
+      // The bench holds a request 20 s; after a silence, ask for an answer at once.
+      const r = await fetch(`link/log?epoch=${me.epoch}&after=${me.after}&wait=${away ? 0 : 20}`, { cache: "no-store", signal: AbortSignal.any([me.quit.signal, AbortSignal.timeout(30000)]) });
+      if (!r.ok) throw new Error(r.status);
+      j = await r.json();
+    } catch {
+      if (LINK !== me) return;
+      if (!away) tell("The bench is not answering.");
+      away = true;
+      await new Promise((r) => setTimeout(r, 2000));
+      continue;
+    }
     if (LINK !== me) return;
-    if (j.epoch !== me.epoch) { LINK = null; updateShare(); say("Another page shared a new take; this one is no longer shared."); return; }
-    let changed = false, words = [];
+    if (j.epoch !== me.epoch) { LINK = null; updateShare(); tell(`${away ? "The bench is answering again. " : ""}The share ended or a new take was shared; this one is no longer shared.`); return; }
+    let changed = false, words = away ? ["The bench is answering again."] : [];
+    away = false;
     for (const e of j.entries) {
       me.after = Math.max(me.after, e.seq);
       if (e.kind === "stop") { stopPlayer(); words.push(`Stopped by the ${e.by === "agent" ? "agent" : "person"}.`); continue; }
       try { const r = JSON.parse(SESS.apply_relayed(JSON.stringify(e))); me.rev = r.rev; changed = true; words.push(`${e.by === "agent" ? "The agent" : "You"} ${e.kind === "undo" ? "undid a change" : "changed the take"}: rev ${r.rev}.`); }
       catch (err) { let why = err.message; try { why = JSON.parse(err.message).message; } catch { /* plain text */ } words.push(`An edit was refused: ${why}`); }
     }
-    if (changed && PLAN === me.take) await holdPlan(PLAN);
-    if (words.length) { updateShare(); renderDesk(); say(words.join(" ")); }
+    if (changed && PLAN === me.take) holdPlan(PLAN, true).catch((e) => tell(`The take could not be reloaded: ${e.message}`));
+    if (words.length) { updateShare(); renderDesk(); tell(words.join(" ")); }
   }
 }
-$("share").addEventListener("click", () => toggleShare().catch((e) => say(`Could not share: ${e.message}`)));
+$("share").addEventListener("click", () => toggleShare().catch((e) => tell(`Could not share: ${e.message}`)));
 
 // ---- 9. Hooks for the headless test ------------------------------------------------------
 function deepEqual(a, b, path = "", diffs = []) {
@@ -709,7 +804,7 @@ function deepEqual(a, b, path = "", diffs = []) {
   return diffs;
 }
 Object.assign(window.__sg, {
-  state: () => ({ entry: ENTRY?.id, plan: PLAN, bar: lastBar, label: SCORE?.bars[lastBar]?.label, mode: blind() ? "blind" : "open", marks: marks.length, voices: SCORE?.voices.length, bar_voices: SCORE?.bar_voices ? SCORE.bar_voices[1] : SCORE?.voices.length, cursor: lastCursor, tab: TABS.find((n) => !$(`panel-${n}`).hidden) }),
+  state: () => ({ entry: ENTRY?.id, plan: PLAN, bar: lastBar, label: SCORE?.bars[lastBar]?.label, marks: marks.length, voices: SCORE?.voices.length, bar_voices: SCORE?.bar_voices ? SCORE.bar_voices[1] : SCORE?.voices.length, cursor: lastCursor, tab: TABS.find((n) => !$(`panel-${n}`).hidden) }),
   marks: () => marks.map((m) => ({ ...m })),
   views: () => VIEWS.map((v) => ({ id: v.id, linked: v.linked, svg: !!v.fig.querySelector(".chart svg"), table: !!v.fig.querySelector("table"), words: v.fig.querySelector("figcaption").textContent })),
   // Every plan's score.build here against the CLI's (web/data/cli/<entry>__<plan>.json).

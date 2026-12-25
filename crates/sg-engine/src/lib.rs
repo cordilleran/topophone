@@ -10,8 +10,12 @@ pub mod session;
 pub mod store;
 
 pub use policy::Caller;
-pub use session::{PAUSED, Session};
+pub use session::Session;
 pub use store::{ArrayData, Arrays};
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_fields;
+#[cfg(test)]
+mod tests_fields_full;

@@ -155,6 +155,7 @@ pub fn build(
                 gain: None,
                 attack: None,
                 levels: None,
+                chord: None,
                 track: None,
                 bright: None,
             });

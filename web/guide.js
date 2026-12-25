@@ -3,7 +3,7 @@
 // it back). Names no pack: the words and the edits are the catalogue's.
 
 // A place is an element id, or a selector for a dock card (found by its fold key).
-const PLACES = { play: "play", layers: "layers", dock: "presets", sound: "sound", laydown: "tracks", loop: "loopset", harmony: "harmony", map: "tab-map", eda: "eda", panes: "panetabs", pace: "takepace",
+const PLACES = { play: "play", layers: "layers", dock: "presets", sound: "sound", laydown: "tracks", loop: "loopset", harmony: "harmony", map: "tab-map", eda: "eda", drums: "panetabs", drones: "panetabs", pace: "takepace",
   articulation: "[data-fold=articulation]", chords: "[data-fold=chords]" };
 const find = (p) => (!p ? null : p.startsWith("[") ? document.querySelector(p) : document.getElementById(p));
 
@@ -40,8 +40,9 @@ export class Guide {
     // The host first opens what the place sits in (a dock tab, a pane, a folded card), so the
     // highlight is never on something hidden.
     // Folds are drawn a frame later, so the reveal and the pointer run again on the next frame.
-    const go = () => { this.ui.reveal?.(s.at, find(PLACES[s.at]), s); this.point(PLACES[s.at]); };
-    go(); requestAnimationFrame(go);
+    const go = () => { this.ui.reveal?.(s.at, find(PLACES[s.at])); this.point(PLACES[s.at]); };
+    // Not after the Guide has closed or moved on, or it would point at a place no step names.
+    go(); requestAnimationFrame(() => { if (this.open && this.t?.steps[this.i] === s) go(); });
     this.ui.say(`Step ${this.i + 1} of ${this.t.steps.length}. ${s.say}`);
     // preventScroll: focusing the Guide's button must not scroll the pointed place away again.
     (keep === "back" && !back.disabled ? back : next).focus({ preventScroll: true });

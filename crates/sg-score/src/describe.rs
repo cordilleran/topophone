@@ -1,12 +1,11 @@
 //! The words for one bar, as the page says them, the CLI prints them and an agent reads them.
-//! In blind mode only the label, the count of voices and their names (structure) are spoken.
-use sg_core::score::{Disclosure, Score};
+use sg_core::score::Score;
 
 fn pct(x: f64) -> String {
     format!("{}%", (x * 100.0).round() as i64)
 }
 
-pub fn bar(score: &Score, i: usize, mode: Disclosure) -> Option<String> {
+pub fn bar(score: &Score, i: usize) -> Option<String> {
     let b = score.bars.get(i)?;
     let nv = score.bar_range().len();
     let noun = &score.voice_noun;
@@ -30,12 +29,6 @@ pub fn bar(score: &Score, i: usize, mode: Disclosure) -> Option<String> {
         .flatten();
     if b.coverage == 0 && pillow.is_none() {
         s.push_str(" A rest: nothing was measured.");
-        return Some(s);
-    }
-    if mode == Disclosure::Blind {
-        if pillow.is_some() {
-            s.push_str(" The pillow has a value.");
-        }
         return Some(s);
     }
     if let Some(m) = b.summary {
@@ -69,14 +62,14 @@ pub fn bar(score: &Score, i: usize, mode: Disclosure) -> Option<String> {
 }
 
 /// One voice's row in the panel. `state` is for styling only (the page never tests a value):
-/// `value`, `zero`, `absent`, or `blind`.
+/// `value`, `zero`, or `absent`.
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct PanelRow {
     pub voice: usize,
     pub name: String,
     pub value_text: String,
     pub share_text: String,
-    /// The share as a number, open mode only (the map sizes a dot by it).
+    /// The share as a number (the map sizes a dot by it).
     pub share: Option<f64>,
     pub state: &'static str,
 }
@@ -127,10 +120,9 @@ fn share(score: &Score, i: usize, k: usize) -> Option<f64> {
     }
 }
 
-pub fn panel(score: &Score, i: usize, mode: Disclosure) -> Option<Panel> {
+pub fn panel(score: &Score, i: usize) -> Option<Panel> {
     let b = score.bars.get(i)?;
     let nv = score.bar_range().len();
-    let blind = mode == Disclosure::Blind;
     let noun = &score.voice_noun;
     let plural = if nv == 1 {
         noun.clone()
@@ -160,7 +152,7 @@ pub fn panel(score: &Score, i: usize, mode: Disclosure) -> Option<Panel> {
     };
     let measured = if snow { "surveyed" } else { "with a value" };
     let mut count_line = format!("{} of {nv} {plural} {measured}", b.coverage);
-    if let (false, Some(m)) = (blind, b.summary) {
+    if let Some(m) = b.summary {
         let for_day = if score.summary_words.ends_with("for the day") {
             " for the day"
         } else {
@@ -173,45 +165,33 @@ pub fn panel(score: &Score, i: usize, mode: Disclosure) -> Option<Panel> {
         .map(|k| {
             let v = b.values.get(k).copied().flatten();
             let sh = share(score, i, k);
-            let state = match (blind, v) {
-                (true, _) => "blind",
-                (_, None) => "absent",
-                (_, Some(0.0)) => "zero",
+            let state = match v {
+                None => "absent",
+                Some(0.0) => "zero",
                 _ => "value",
             };
             PanelRow {
                 voice: k,
                 name: format!("{}. {}", k + 1, score.voices[k].name),
-                value_text: match (blind, v) {
-                    (true, _) => "·".into(),
-                    (_, None) => {
+                value_text: match v {
+                    None => {
                         if snow {
                             "no survey".into()
                         } else {
                             "no value".into()
                         }
                     }
-                    (_, Some(x)) => short_value(x),
+                    Some(x) => short_value(x),
                 },
-                share_text: if blind {
-                    String::new()
-                } else {
-                    sh.map(pct).unwrap_or_default()
-                },
-                share: if blind { None } else { sh },
+                share_text: sh.map(pct).unwrap_or_default(),
+                share: sh,
                 state,
             }
         })
         .collect();
     let mut extra_lines = Vec::new();
-    if snow {
-        match (blind, score.piece["pillow_apr1"][i].as_f64()) {
-            (true, Some(_)) => extra_lines.push("The pillow has a value.".to_string()),
-            (false, Some(p)) => {
-                extra_lines.push(format!("Snow pillow, April 1: {} mm", p.round() as i64))
-            }
-            _ => {}
-        }
+    if snow && let Some(p) = score.piece["pillow_apr1"][i].as_f64() {
+        extra_lines.push(format!("Snow pillow, April 1: {} mm", p.round() as i64));
     }
     Some(Panel {
         heading,

@@ -1,6 +1,6 @@
 """Headless Chromium run of the chord-loop checks (scripts/test_chords.js) in the studio over the
 bench: C1 equal shares (terciles, quartiles, quintiles), C2 split by usual, C3 multi-site reduce
-(median and mean, one edit), C5 who chose (open and values hidden), and the four planted-fault
+(median and mean, one edit), C5 who chose, and the four planted-fault
 checks. Every value is invented. Always passes --mute-audio to Chromium.
   python3 -I scripts/test_chords.py <outdir> [--web <dir>] [--url <studio url>]
 Exits 1 on any failed check. Stdlib only."""
@@ -34,11 +34,7 @@ if not url:
     url = f"http://127.0.0.1:{PORT}/studio.html"
 
 CD = free_port()
-cd = subprocess.Popen(
-    ["chromedriver", f"--port={CD}"],
-    stdout=open(A.outdir / "chromedriver.log", "w"),
-    stderr=subprocess.STDOUT,
-)
+cd = None
 
 
 def call(method, path, body=None):
@@ -55,6 +51,11 @@ def call(method, path, body=None):
 out = {"checks": 0, "failures": ["did not run"]}
 sid = None
 try:
+    cd = subprocess.Popen(
+        ["chromedriver", f"--port={CD}"],
+        stdout=open(A.outdir / "chromedriver.log", "w"),
+        stderr=subprocess.STDOUT,
+    )
     for _ in range(100):
         try:
             urllib.request.urlopen(f"http://127.0.0.1:{CD}/status", timeout=2)
@@ -62,14 +63,15 @@ try:
             break
         except OSError:
             time.sleep(0.2)
-    chrome_bin = shutil.which("chromium-browser") or shutil.which("chromium") or "/usr/bin/chromium-browser"
+    # Named when it is on the path; else chromedriver finds its own browser.
+    chrome_bin = shutil.which("chromium-browser") or shutil.which("chromium")
     caps = {
         "capabilities": {
             "alwaysMatch": {
                 "browserName": "chrome",
                 "goog:chromeOptions": {
-                    "binary": chrome_bin,
-                    "args": ["--headless=new", "--mute-audio", "--disable-gpu", "--no-sandbox"],
+                    **({"binary": chrome_bin} if chrome_bin else {}),
+                    "args": ["--headless=new", "--mute-audio", "--disable-gpu"],
                 },
             }
         }
@@ -92,7 +94,8 @@ finally:
             call("DELETE", f"/session/{sid}")
         except Exception:
             pass
-    cd.terminate()
+    if cd:
+        cd.terminate()
     if srv:
         srv.terminate()
 

@@ -2,7 +2,7 @@
 
 **Turn geographic time series into music you can play, take apart and learn from, in the browser.**
 
-> **Status: 0.5 preview.** It works for its author in Firefox and Edge on a desktop. Formats will change before 1.0. One maintainer, in spare time. See [Known limits](#known-limits).
+> **Status: 0.5.1 preview.** It works for its author in Firefox and Edge on a desktop. Formats will change before 1.0. One maintainer, in spare time. See [Known limits](#known-limits).
 
 [Hear it](https://cordilleran.github.io/topophone/) · [Start](#start) · [Roadmap](ROADMAP.md) · [For developers and agents](AGENTS.md)
 
@@ -30,10 +30,9 @@ So this is a place to see and change every step between a measurement and a note
 
 **Or run it on your machine:**
 
-1. Download `topophone-0.5.0.zip` from [Releases](https://github.com/cordilleran/topophone/releases), unzip it and follow `START.md`: it is already built, and needs Python 3 and a desktop browser. Or build the page and serve it yourself ([docs/dev/BUILDING.md](docs/dev/BUILDING.md)).
+1. Download `topophone-0.5.1.zip` from [Releases](https://github.com/cordilleran/topophone/releases), unzip it and follow `START.md`: it is already built, and needs Python 3 and a desktop browser. Or build the page and serve it yourself ([docs/dev/BUILDING.md](docs/dev/BUILDING.md)).
 2. Pick a pack from the list at the top. Press Space to play.
 3. Press the Guide button and follow the tutorial. Each "Try it" step is one edit, and Undo takes it back.
-4. Turn on **Values hidden** (H) to work by ear: the page shows no number, line or field.
 
 [docs/user/getting-started.md](docs/user/getting-started.md) has the keys and the rest.
 
@@ -42,7 +41,10 @@ So this is a place to see and change every step between a measurement and a note
 - **Takes.** A take is a JSON document that says how data becomes sound: its sources, transforms, tracks (notes, drones, textures, drums) and harmony. Every edit in the studio is an edit to the take, and can be undone.
 - **Chords the data can choose.** Type a progression, or let a field pick which loop of chords plays: one loop for each of its codes, its values split into equal shares, or split at "usual" (below and above normal). A field read at several sites can follow their median. The chord lane says, in a line, which choices are the data's and which are yours.
 - **See where a note comes from.** Trace follows the note at the playhead from the measured value, through each transform and channel, to its pitch and loudness. Each track says in one line what drives it ("pitch: rain; loudness: fixed"). The Rings chart draws a year as a circle, one ring per layer, with the chord loop's field as its own ring.
-- **Edits you can name, undo and replay.** Undo says which edit it took back, and Redo puts it back. Under the page, every edit is kept as a log: the engine exports it, and `sg replay` plays it back onto the same take to the same bytes. The page's panel for the log comes in 0.5.1.
+- **Edits you can name, undo and replay.** Undo says which edit it took back, and Redo puts it back. The Edits panel (**T**) lists every edit to the open take in words, with the ops behind each one, and saves the list as a file. Opened again on the same take, in the page or with `sg replay`, it plays back to the same bytes.
+- **Every field in reach.** The Inspector tab lists every field of the open take, found by name or path and changed in place; a value the engine refuses says why beside its cell.
+- **Noise from a field.** A track can play a band of noise whose loudness, brightness and place follow fields of their own.
+- **Arpeggios, ostinatos and strummed chords.** The Figure card lays a repeating shape over the data's own pitch: an arpeggio, a short pattern you draw, or a whole chord at each hit, strummed or struck. The shape is yours and is marked as made; the data still sets where it sits and how loud it is, and can set how many of its notes sound.
 - **Arrangement.** A track can fade in and out with a field (or a drawn line), open only above a level, and grow brighter as it grows louder; the take's pace can slow over a season. A take can open on its first chord and slow into its last, keep loops as cards, and play Data only: the take without the parts made by hand, so you can hear what the data does alone.
 - **Weave any source in.** The Sources tab lists every source the studio ships. Any of them can be woven into the open take at the take's own steps: a day for a day, a month, week or year as the statistic you pick (mean, sum, lowest, highest, median or last), or a water year for a take that steps by spring year. No reload, no step outside the page.
 - **Voices.** Sampled instruments (harp, strings, winds, mallets, piano, hollowbody electric and acoustic guitars, and more) and twenty-two synth voices made in the browser, from sine and reed to supersaw, acid bass, chip lead, FM bass, choir, kalimba, hoover, chord stab, Reese bass, overdrive guitar and rock organ; two drum kits, one synthesised and one sampled.
@@ -72,8 +74,7 @@ What Topophone adds is place, and the discipline of a map: sources and sites nam
 
 - Tested in Firefox (headless, at two pixel densities), and used by its author in Firefox and Edge on a desktop. The phone layout is tested in headless Firefox at four sizes and used by its author in Firefox on one Android phone, where Listen plays with the screen off. Other browsers, phones and tablets are not tested yet. Drafts stay in the browser that made them (the last eight of each pack).
 - Keyboard paths and screen-reader labels are tested on every pack, and an automated accessibility check runs before each release. Listening sessions with low-vision people and musicians are planned, not done. Beyond those tests, nothing is claimed about accessibility.
-- The command-line WAV render (engine A) needs a sampler that is not in this repository. It also does not yet play drum hits, breathing drones or the synth voices that the page plays.
-- Values hidden is for working by ear. The page shows no value, but the score it plays still holds them. While it is on, an agent joined to the page through the bench (the local server) is off: it can list its commands and stop the sound, nothing else. It does not stop an agent run on its own (`sg mcp` with no `--bench`), or one that can read your files. The bench holds one setting, so with two pages open the last change counts.
+- The command-line WAV render (engine A) needs a sampler that is not in this repository. It also does not yet play drum hits, breathing drones, field-driven noise or the synth voices that the page plays.
 - The snow pack downloads about 17 MB, because it reads netCDF through terrio. The other packs download about 2.5 MB, and about 1 MB more when a take uses the sampled drum kit.
 - Your own data has been tried by its author on a desktop. On a phone, Open your data and Import a table are in the pack menu but not yet polished. A table must be long (one row per time and place); wide tables come later. Categories are shown, not yet played.
 - The release zip has been run on Linux only.

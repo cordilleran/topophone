@@ -117,6 +117,7 @@ export const S = {
   LEVEL_TIMER: 0,
   MEASURE_ASSETS: null, // the samples at the measuring rate, kept between measures
   WAV: null,
+  lastEditError: null,
 };
 export const MAPST = { sel: null }; // the selected map layer; order and style are the take's (map)
 export const BLOCKS = { map: true, chart: true, words: true, transport: true, legend: true, credits: false };
@@ -240,4 +241,3 @@ export const presetOf = (layer) => PRESETS.findIndex((p) => canon(p.steps) === c
 export const stepWords = (layer) => { const i = presetOf(layer); return i >= 0 ? PRESETS[i].name : `${(layer.steps || []).length} steps`; };
 
 export const layerById = (id) => (S.DOC.layers || []).find((l) => l.id === id);
-export const blind = () => $("hide").checked;

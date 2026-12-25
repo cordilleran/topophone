@@ -24,8 +24,10 @@ IDX = json.loads((WEB / "data/sources_index.json").read_text(encoding="utf-8"))
 TAKES = [x["id"] for x in CAT["entries"] if any(p["kind"] == "take/1" for p in x.get("plans", []))]
 PACKS = A.packs.split(",") if A.packs else TAKES
 
-_spec = importlib.util.spec_from_file_location("wd", Path(__file__).with_name("wd.py"))
-wd = importlib.util.module_from_spec(_spec); _spec.loader.exec_module(wd)
+_spec = importlib.util.spec_from_file_location("page_shared", Path(__file__).with_name("page_shared.py"))
+shared = importlib.util.module_from_spec(_spec); _spec.loader.exec_module(shared)
+# The edit families, their order and the invented 48-year source: shared with test_edits_panel.py.
+wd, FAMILIES, ORDER, LONG = shared.wd, shared.FAMILIES, shared.ORDER, shared.LONG
 H = wd.Harness(WEB, OUT, page="studio.html")
 call, js, wait = H.call, H.js, H.wait
 fails, cover, res = [], {}, {}
@@ -38,47 +40,6 @@ def need(ok, what):
 
 
 S = "window.__studio"
-# Each family drives the page's own controls (a dock chip, a button, a hook that calls the same
-# handler) and returns a short note. Whether it made an edit is read from the take's rev, not
-# trusted from the note. `c` holds what earlier families found (a series track, a layer, a field).
-FAMILIES = r"""
-const S = window.__studio, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const tracks = () => S.plan().tracks, who = (id) => { const t = S.track(id); return t.name || t.id; };
-const clickText = (sel, text) => { const b = [...document.querySelectorAll(sel)].find((x) => x.textContent === text && !x.disabled); if (!b) return false; b.click(); return true; };
-const chips = (group) => { const g = [...document.querySelectorAll("[aria-label]")].find((x) => x.getAttribute("aria-label") === group); return g ? [...g.querySelectorAll("button")].filter((b) => !b.disabled).map((b) => (b.querySelector(".cap") || b).textContent) : []; };
-window.__fam = {
-  level: async (c) => S.setLevel(c.t0, 0.7),
-  voice: async (c) => { S.selectTrack(c.ser); S.dock("sound"); await sleep(200); return S.pick(`${who(c.ser)} voice family`, "Struck") || S.pick(`${who(c.ser)} voice family`, "Held"); },
-  field: async (c) => { S.selectTrack(c.ser); S.dock("sound"); await sleep(200); const f = chips(`${who(c.ser)} fade from`).find((x) => !["Drawn", "Off", "None"].includes(x)); return f ? S.pick(`${who(c.ser)} fade from`, f) : "no field chip"; },
-  transform: async (c) => { if (!c.layer) return "no layer"; S.select(c.layer); return S.preset("Rank"); },
-  add_layer: async (c) => { const used = new Set((S.plan().layers || []).map((l) => l.id)); const f = S.fields().find((x) => !used.has(x) && !/_n$|_flag$/.test(x)); return f ? S.add(f, "notes") : "no free field"; },
-  duplicate: async (c) => { if (!c.layer) return "no layer"; const n = (S.plan().layers || []).length; S.duplicate(c.layer); const L = S.plan().layers || []; c.dup = L.length > n ? L[L.length - 1].id : null; return !!c.dup; },
-  remove: async (c) => (c.dup ? S.removeLayer(c.dup) : "nothing duplicated"),
-  move_track: async (c) => { const t = tracks(); return t.length > 1 ? S.move(t[t.length - 1].id, -1) : "one track"; },
-  key: async (c) => S.harmony((S.plan().harmony.root_midi || 50) + 2, null),
-  split_chord: async (c) => { S.loop(true); S.dock("harmony"); await sleep(200); return clickText('[aria-label="Progression starters"] button', "Split at the loop") || clickText('[aria-label="Progression starters"] button', "I IV V I"); },
-  chord_loop: async (c) => { S.dock("harmony"); await sleep(200); if (!clickText("#harmony button", "Loop chords by a field")) return "no step field"; await sleep(300); const i = document.getElementById("loopchords-0"); if (!i) return "no loop editor"; i.value = "I IV V I"; i.dispatchEvent(new Event("change")); await sleep(300); return S.pick("Loop guard", "Guarded"); },
-  region: async (c) => { S.selectTrack(c.ser); S.dock("sound"); S.loop(true); await sleep(200); return clickText("#ds-sound button", "Region from loop"); },
-  drums: async (c) => { document.getElementById("pt-drums")?.click(); await sleep(200); const b = document.querySelector("#drumspane button.primary"); if (b) { b.click(); await sleep(400); } return S.pick("Drums pattern length", "8"); },
-  drone: async (c) => { document.getElementById("pt-drones")?.click(); await sleep(200); return S.pick("Drone bed", "Root + 5th"); },
-  fade: async (c) => { S.selectTrack(c.ser); S.dock("sound"); await sleep(200); return S.pick(`${who(c.ser)} fade from`, "Drawn"); },
-  brightness: async (c) => { S.selectTrack(c.ser); S.dock("sound"); await sleep(200); return clickText("#ds-sound button", "Same as the fade"); },
-  pace: async (c) => { S.dock("transform"); await sleep(200); return S.pick("Take pace from", "Drawn"); },
-  opening: async (c) => { S.dock("transform"); await sleep(200); return S.pick("Take opening", "4 s"); },
-  loop_card: async (c) => { S.tab("studio"); S.loop(true); await sleep(200); return clickText("#loopcards button", "Save as card"); },
-  loop_span: async (c) => { S.tab("studio"); S.loop(true); await sleep(100); const a = document.getElementById("loopa"); a.value = String(Math.max(0, Number(a.value) - 2)); a.dispatchEvent(new Event("change")); await sleep(100); return true; },
-  steps: async (c) => (c.own ? S.steps("week", c.own[0], c.own[1]) : "not opened data"),
-  weave: async (c) => {
-    S.tab("sources"); await sleep(400);
-    for (const s of c.idx) { const v = s.variables.find((q) => !q.variable.endsWith("_flag")); if (!v) continue; S.srcSelect(s.id, v.variable); await sleep(400);
-      const l = S.weave().find((x) => x.startsWith("Add ") || x.startsWith("Fuse ")); if (l && S.weaveClick(l)) { await sleep(1500); c.woven = s.id; S.tab("studio"); return true; } }
-    S.tab("studio"); return "nothing to weave";
-  },
-};
-"""
-ORDER = ["level", "voice", "field", "transform", "add_layer", "duplicate", "remove", "move_track", "key", "split_chord", "chord_loop", "region", "drums", "drone", "fade", "brightness", "pace", "opening", "loop_card", "loop_span", "steps", "weave"]
-
-
 def raw(sid, cmd, p):
     return js(sid, f"return {S}.raw({json.dumps(cmd)}, arguments[0])", [p])
 
@@ -134,23 +95,6 @@ def canon(text):
 
 def bytes_of(sid, take):
     return raw(sid, "plan.get", {"name": take}), raw(sid, "score.build", {"plan": take})
-
-
-LONG = r"""const done = arguments[arguments.length - 1];
-(async () => {
-  const S = window.__studio, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-  window.confirm = () => false; localStorage.setItem("sg.studio.keep", "no");
-  // An invented source: 48 years of days (1977 to 2024) at five sites, a level and a rain.
-  const n = 17532, sites = ["a", "b", "c", "d", "e"].map((id, k) => ({ id, name: `Site ${id}`, lat: 49 + k / 10, lon: -118 }));
-  const arrays = { time: Array.from({ length: n }, (_, i) => i), level: [], rain: [] };
-  for (let s = 0; s < sites.length; s++) for (let i = 0; i < n; i++) { arrays.level.push(i % 13 === 5 ? null : 3 + Math.sin(i / 9 + s)); arrays.rain.push((i * 7 + s) % 5); }
-  const vars = { time: { dims: ["time"], dtype: "f64", units: "days since 1977-01-01", attributes: { calendar: "standard" } },
-    level: { dims: ["site", "time"], dtype: "f64", units: "m", attributes: { long_name: "invented level", statistic: "mean", licence: "Invented Licence 1.0" } },
-    rain: { dims: ["site", "time"], dtype: "f64", units: "mm", attributes: { long_name: "invented rain", statistic: "sum", licence: "Invented Licence 1.0" } } };
-  const text = JSON.stringify({ schema: "sg-source-json/2", descriptor: { id: "long", kind: "sg-source-json", dims: { site: sites.length, time: n }, variables: vars, site_dim: "site", sites }, arrays });
-  if (arguments[0] === "open") { const ok = await S.openOwn([{ name: "long.json", text }]); return done({ ok, text: arguments[1] ? text : null, take: S.state().take, log: S.log()[0] }); }
-  done(null);
-})().catch((e) => done({ error: String(e) }));"""
 
 
 def long_take(sid):
@@ -239,8 +183,9 @@ try:
         st2 = js(sid, f"return {S}.state()")
         need(st2["take"] != take and st2["loop"] == want_loop, f"{pack}: the draft reopens with the loop where it was left and on ({st2['take']}: {st2['loop']} against {want_loop})")
         for s in staged - {x for x in [*(lambda e: [e["source"]["id"], *[a["id"] for a in (e.get("also") or [])]])(next(x for x in CAT["entries"] if x["id"] == pack))]}:
-            js(sid, f"""const done = arguments[arguments.length - 1];
+            staged_ok = js(sid, f"""const done = arguments[arguments.length - 1];
               {S}.stage(arguments[0]).then(() => done(true), (e) => done(String(e)));""", [s], asynch=True)
+            need(staged_ok is True, f"{pack}: the woven source {s} stages on the fresh page ({staged_ok})")
         need(json.loads(raw(sid, "take.export", {"take": take}))["base"] == log["base"], f"{pack}: the fresh page's take has the log's base hash")
         try:
             r = js(sid, f"return {S}.replay(arguments[0])", [json.dumps(log)])
@@ -253,7 +198,7 @@ try:
         except RuntimeError as x:
             need(False, f"{pack}: wasm replay refused: {str(x)[:300]}")
         # Where it differs, the first family whose prefix differs is named.
-        if fails and fails[-1].startswith(f"{pack}: wasm replay"):
+        if any(f.startswith(f"{pack}: wasm replay") for f in fails):
             for fam, rv, p_, s_ in marks:
                 cut = {**log, "log": log["log"][:rv - log["log"][0]["rev"] + 1]}
                 open_pack(sid, pack)

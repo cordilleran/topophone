@@ -199,8 +199,8 @@ impl Describe<'_> {
             .unwrap_or_default()
     }
 
-    /// The whole answer; the fit (a share of variance) only while values are shown.
-    pub fn all(&self, field: &str, shown: bool) -> Value {
+    /// The whole answer.
+    pub fn all(&self, field: &str) -> Value {
         let (method, fit, sign) = self.making(field);
         let words = [
             if method.is_empty() {
@@ -208,7 +208,7 @@ impl Describe<'_> {
             } else {
                 format!("made: {method}")
             },
-            if shown { fit.clone() } else { String::new() },
+            fit.clone(),
             if sign.is_empty() {
                 String::new()
             } else {
@@ -225,7 +225,7 @@ impl Describe<'_> {
             "direction": self.direction(field, 0),
             "making": words,
             "method": method,
-            "fit": if shown { fit } else { String::new() },
+            "fit": fit,
             "sign": sign,
             "statistic": self.statistic(field, 0),
         })
@@ -265,30 +265,25 @@ mod tests {
             take: &take,
             sources: &sources,
         };
-        let a = d.all("s.d", true);
+        let a = d.all("s.d");
         assert_eq!(a["units"], "m");
         assert_eq!(a["direction"], "a larger number is less");
         assert_eq!(a["statistic"], "mean");
-        assert_eq!(d.all("dd", true)["units"], "change, m");
-        assert_eq!(d.all("dd", true)["direction"], "");
-        assert_eq!(d.all("df", true)["units"], "0 to 1");
+        assert_eq!(d.all("dd")["units"], "change, m");
+        assert_eq!(d.all("dd")["direction"], "");
+        assert_eq!(d.all("df")["units"], "0 to 1");
         // A smoothing after a change is still a change.
-        assert_eq!(d.all("ds", true)["units"], "change, m");
-        assert_eq!(d.all("df", true)["direction"], "a larger number is less");
-        assert_eq!(d.all("s.d_n", true)["units"], "count");
-        assert_eq!(d.all("s.d_n", true)["direction"], "");
-        assert_eq!(d.all("r", true)["statistic"], "max");
-        assert_eq!(d.all("q", true)["units"], "share");
+        assert_eq!(d.all("ds")["units"], "change, m");
+        assert_eq!(d.all("df")["direction"], "a larger number is less");
+        assert_eq!(d.all("s.d_n")["units"], "count");
+        assert_eq!(d.all("s.d_n")["direction"], "");
+        assert_eq!(d.all("r")["statistic"], "max");
+        assert_eq!(d.all("q")["units"], "share");
         assert_eq!(
-            d.all("pp", true)["making"],
+            d.all("pp")["making"],
             "made: pca; 62% of variance; sign: wetter is up"
         );
-        // While values are hidden the fit (a number) is left out; the method is not.
-        assert_eq!(
-            d.all("pp", false)["making"],
-            "made: pca; sign: wetter is up"
-        );
-        assert_eq!(d.all("nope", true)["units"], "");
+        assert_eq!(d.all("nope")["units"], "");
         // A variable with no direction is said not to say; labels and counts have none to say.
         let src: SourceDescriptor = serde_json::from_value(json!({
             "id": "imp", "kind": "sg-source-json", "dims": {"time": 3},
@@ -309,15 +304,12 @@ mod tests {
             take: &take,
             sources: &sources,
         };
-        assert_eq!(
-            d.all("s.ice", true)["direction"],
-            "not said which way is up"
-        );
-        assert_eq!(d.all("li", false)["direction"], "not said which way is up");
-        assert_eq!(d.all("lc", true)["direction"], "");
-        assert_eq!(d.all("s.ice_n", true)["direction"], "");
+        assert_eq!(d.all("s.ice")["direction"], "not said which way is up");
+        assert_eq!(d.all("li")["direction"], "not said which way is up");
+        assert_eq!(d.all("lc")["direction"], "");
+        assert_eq!(d.all("s.ice_n")["direction"], "");
         for f in ["s.up", "s.n", "s.q"] {
-            assert_eq!(d.all(f, true)["direction"], "", "{f}");
+            assert_eq!(d.all(f)["direction"], "", "{f}");
         }
     }
 }

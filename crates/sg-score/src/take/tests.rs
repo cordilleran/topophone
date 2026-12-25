@@ -402,6 +402,7 @@ fn cap_keeps_a_gap_equal_to_the_minimum() {
         gain: None,
         attack: None,
         levels: None,
+        chord: None,
         track: Some(0),
         bright: None,
     };
@@ -2340,6 +2341,190 @@ fn chance_follows_its_seed_and_events_follow_the_data() {
             .map(|i| i as f64)
             .collect();
         assert_eq!(got(json!("peak")), top, "voice {v}");
+    }
+}
+
+/// A track with a figure on the invented part: voice b has a gap at step 3.
+fn figured(figure: Value, ms: Option<u32>) -> Result<Score, Error> {
+    let mut n = series(json!({"degree": {"fixed": 1.0}, "ring_slots": 1.0}));
+    n["sampler"] = json!({"by": {"kind": "grid", "steps": "x", "cell": {"per_step": 2}},
+        "figure": figure});
+    let mut t = take(
+        json!([n]),
+        json!([]),
+        json!({"root_midi": 48, "scale": [0, 2, 4, 5, 7, 9, 11]}),
+    );
+    t.clock.measure_steps = ms;
+    t.validate()?;
+    build(&t)
+}
+
+#[test]
+fn a_figure_walks_its_notes_over_the_datas_pitch() {
+    let midi = |s: &Score, v: usize| -> Vec<u8> {
+        s.notes
+            .iter()
+            .filter(|n| n.voice == v)
+            .map(|n| n.midi)
+            .collect()
+    };
+    let plain = figured(json!({"notes": [0]}), None).unwrap();
+    let base = midi(&plain, 0);
+    assert_eq!(base.len(), 16, "two hits a step");
+    // Degree 1 of the key is D; up two and four steps, F and A.
+    let up = |j: usize| [0, 3, 7][j];
+    let s = figured(json!({"notes": [0, 2, 4]}), None).unwrap();
+    let want: Vec<u8> = (0..16).map(|i| base[i] + up(i % 3)).collect();
+    assert_eq!(midi(&s, 0), want, "three notes drift over two hits a step");
+    // A gap silences its hits and never shifts the figure.
+    let scale = [0, 2, 4, 5, 7, 9, 11];
+    let low = (0..12)
+        .find(|d| crate::util::degree_midi(48, &scale, *d) == midi(&plain, 1)[0])
+        .unwrap();
+    let want: Vec<u8> = (0..16)
+        .filter(|i| i / 2 != 3)
+        .map(|i| crate::util::degree_midi(48, &scale, low + [0, 2, 4][i % 3]))
+        .collect();
+    assert_eq!(midi(&s, 1), want);
+    // Restart: from the top at each measure of two steps, four hits.
+    let r = figured(json!({"notes": [0, 2, 4], "restart": true}), Some(2)).unwrap();
+    let want: Vec<u8> = (0..16).map(|i| base[i] + up(i % 4 % 3)).collect();
+    assert_eq!(midi(&r, 0), want);
+    // Two of three sound; the third rests in its place.
+    let k = figured(json!({"notes": [0, 2, 4], "sounding": {"fixed": 2}}), None).unwrap();
+    let want: Vec<u8> = (0..16)
+        .filter(|i| i % 3 < 2)
+        .map(|i| base[i] + up(i % 3))
+        .collect();
+    assert_eq!(midi(&k, 0), want);
+}
+
+#[test]
+fn a_chord_figure_strikes_all_its_notes_at_each_hit() {
+    let of = |s: &Score, v: usize| -> Vec<(f64, u8)> {
+        s.notes
+            .iter()
+            .filter(|n| n.voice == v)
+            .map(|n| (n.t, n.midi))
+            .collect()
+    };
+    let base = of(&figured(json!({"notes": [0]}), None).unwrap(), 0);
+    // Struck: the whole chord at each hit's own time, lowest first, at one note's loudness.
+    let s = figured(json!({"notes": [4, 0, 2], "chord": {}}), None).unwrap();
+    let want: Vec<(f64, u8)> = base
+        .iter()
+        .flat_map(|(t, m)| [0, 3, 7].map(|u| (*t, m + u)))
+        .collect();
+    assert_eq!(of(&s, 0), want);
+    let power: f64 = s.notes[..3].iter().map(|n| n.gain.unwrap().powi(2)).sum();
+    assert!((power - 1.0).abs() < 1e-3, "{power}");
+    // A gap silences the hit and no other: two hits of three notes gone.
+    assert_eq!(of(&s, 1).len(), 14 * 3);
+    // Strummed, both ways: down on the first cell of the hand's swing, up on the next.
+    let chord = json!({"gap_seconds": 0.01, "stroke": "both"});
+    let s = figured(json!({"notes": [0, 2, 4], "chord": chord}), None).unwrap();
+    let near = |x: (f64, u8), t: f64, m: u8| (x.0 - t).abs() < 1e-3 && x.1 == m;
+    let mut got = of(&s, 0);
+    got.sort_by(|a, b| a.0.total_cmp(&b.0));
+    for (i, (t, m)) in base.iter().enumerate() {
+        let mut up = [0, 3, 7];
+        if i % 2 == 1 {
+            up.reverse();
+        }
+        for (q, u) in up.iter().enumerate() {
+            let x = got[i * 3 + q];
+            assert!(near(x, t + 0.01 * q as f64, m + u), "hit {i}: {x:?}");
+        }
+    }
+    // Two of the three strings, from the lowest listed.
+    let k = figured(
+        json!({"notes": [0, 2, 4], "sounding": {"fixed": 2}, "chord": {}}),
+        None,
+    );
+    assert_eq!(of(&k.unwrap(), 0).len(), 32);
+    // A slow roll is held to half its cell, so no string lands on the next hit's data.
+    let long = json!({"gap_seconds": 0.15, "stroke": "up"});
+    let r = figured(
+        json!({"notes": [0, 1, 2, 3, 4, 5, 6, 7], "chord": long}),
+        None,
+    )
+    .unwrap();
+    let hit = base[1].0 - base[0].0;
+    let mut t: Vec<f64> = of(&r, 0).iter().take(8).map(|x| x.0).collect();
+    t.sort_by(f64::total_cmp);
+    assert!(t[7] - t[0] <= hit / 2.0 + 1e-3, "{t:?} in {hit}");
+}
+
+#[test]
+fn a_spread_strum_keeps_its_hand_when_the_window_starts_inside_a_measure() {
+    let up = |play: Option<[&str; 2]>, skip: usize| -> Vec<bool> {
+        let mut n = series(json!({"degree": {"fixed": 1.0}, "ring_slots": 1.0}));
+        n["sampler"] = json!({"by": {"kind": "spread", "hits": {"fixed": 4}, "grid": 4},
+            "figure": {"notes": [0, 2], "chord": {"gap_seconds": 0.01, "stroke": "both"}}});
+        let mut t = measured(json!([n]), Some(4), play);
+        t.harmony.scale = vec![0, 2, 4, 5, 7, 9, 11];
+        let mut s = build(&t).unwrap().notes;
+        s.retain(|n| n.voice == 0 && n.bar >= skip);
+        s.sort_by(|a, b| a.t.total_cmp(&b.t));
+        s.chunks(2).map(|c| c[0].midi > c[1].midi).collect()
+    };
+    let whole = up(None, 1);
+    assert!(
+        whole.len() > 3 && whole[0],
+        "the second slot goes up: {whole:?}"
+    );
+    assert_eq!(up(Some(["d1", "d7"]), 0), whole);
+}
+
+#[test]
+fn a_chord_moves_and_is_capped_as_one() {
+    let make = |more: Value| {
+        let mut n = series(json!({"degree": {"fixed": 1.0}, "ring_slots": 1.0}));
+        n["sampler"] = json!({"by": {"kind": "grid", "steps": "x", "cell": {"per_step": 2}},
+            "figure": {"notes": [0, 2, 4], "chord": {"gap_seconds": 0.01}}});
+        for (k, v) in more.as_object().unwrap() {
+            n[k] = v.clone();
+        }
+        let h = json!({"root_midi": 48, "scale": [0, 2, 4, 5, 7, 9, 11]});
+        let mut s = build(&take(json!([n]), json!([]), h)).unwrap().notes;
+        s.retain(|n| n.voice == 0);
+        s.sort_by(|a, b| a.t.total_cmp(&b.t));
+        s
+    };
+    let plain = make(json!({}));
+    let moved = make(json!({"jitter": {"seconds": {"fixed": 0.03}, "seed": 5}}));
+    assert_eq!(moved.len(), plain.len());
+    assert!((0..plain.len()).any(|i| (moved[i].t - plain[i].t).abs() > 1e-3));
+    for c in moved.chunks(3) {
+        assert!((c[1].t - c[0].t - 0.01).abs() < 1e-3 && (c[2].t - c[1].t - 0.01).abs() < 1e-3);
+    }
+    // One a step: the first chord whole, not its first string.
+    let capped =
+        make(json!({"cap": {"max_per_step": 1, "min_gap_seconds": 0.05, "per_voice": true}}));
+    assert_eq!(capped.len(), plain.len() / 2);
+}
+
+#[test]
+fn a_figure_that_cannot_play_is_refused_in_words() {
+    for (f, at) in [
+        (
+            json!({"notes": [0, 2], "chord": {"gap_seconds": 0.5}}),
+            "chord.gap_seconds",
+        ),
+        (json!({"notes": []}), "notes"),
+        (json!({"notes": [29]}), "notes"),
+        (
+            json!({"notes": [0, 1], "sounding": {"fixed": 3}}),
+            "sounding",
+        ),
+    ] {
+        let e = figured(f, None).unwrap_err();
+        assert!(
+            e.path
+                .starts_with(&format!("take.tracks[0].sampler.figure.{at}")),
+            "{}",
+            e.path
+        );
     }
 }
 
@@ -4611,4 +4796,272 @@ fn the_lane_reads_the_loop_played_with_its_guard() {
         json!({"root_midi": 48, "scale": [0, 2, 4, 5, 7, 9, 11]}),
     );
     assert!(loop_place(&plain, &[part()]).unwrap().is_none());
+}
+
+fn noise_part() -> Part {
+    let mut p = part();
+    p.step_fields.insert(
+        "lv".into(),
+        vec![
+            Some(0.0),
+            Some(0.25),
+            Some(0.5),
+            None,
+            Some(0.75),
+            Some(1.0),
+            Some(0.5),
+            Some(0.25),
+        ],
+    );
+    p.step_fields.insert(
+        "br".into(),
+        vec![
+            Some(0.0),
+            Some(0.5),
+            None,
+            Some(0.5),
+            Some(1.0),
+            Some(0.5),
+            Some(0.25),
+            Some(0.75),
+        ],
+    );
+    p.step_fields.insert(
+        "pn".into(),
+        vec![
+            Some(-1.0),
+            Some(0.0),
+            Some(0.5),
+            Some(0.0),
+            Some(0.5),
+            None,
+            Some(1.0),
+            Some(-0.5),
+        ],
+    );
+    p
+}
+
+fn noise_take(track: Value) -> Take {
+    take(
+        json!([track]),
+        json!([]),
+        json!({"root_midi": 48, "scale": [0, 2, 4, 7, 9]}),
+    )
+}
+
+#[test]
+fn field_noise_keeps_gaps_in_level_bright_and_pan() {
+    let p = noise_part();
+    // Gap in level alone (step 3): absent in score, neighbours 2 and 4 present.
+    let t = noise_take(json!({
+        "id": "nx", "kind": "texture",
+        "emitter": {"type": "kernel", "kernel": "field_noise", "params": {
+            "level": {"bind": {"field": "s.lv", "domain": [0.0, 1.0], "range": [0.1, 0.9]}}
+        }}
+    }));
+    let sc = compile(&t, vec![p.clone()]).unwrap();
+    let bars: Vec<usize> = sc.texture.iter().map(|x| x.bar).collect();
+    assert_eq!(bars, vec![0, 1, 2, 4, 5, 6, 7]);
+    assert!(sc.texture.iter().all(|x| x.env.len() == 1));
+    assert!(
+        sc.texture
+            .iter()
+            .all(|x| x.bright.is_none() && x.pan.is_none())
+    );
+    // Absent bright and pan are omitted from serialized JSON.
+    let v = serde_json::to_value(&sc.texture[0]).unwrap();
+    assert!(v.get("bright").is_none() && v.get("pan").is_none());
+
+    // Gap in bright alone (step 2) also silences step 2.
+    let tb = noise_take(json!({
+        "id": "nx", "kind": "texture",
+        "emitter": {"type": "kernel", "kernel": "field_noise", "params": {
+            "level": {"fixed": 0.5},
+            "bright": {"bind": {"field": "s.br", "domain": [0.0, 1.0], "range": [0.0, 1.0]}}
+        }}
+    }));
+    let scb = compile(&tb, vec![p.clone()]).unwrap();
+    let bars_b: Vec<usize> = scb.texture.iter().map(|x| x.bar).collect();
+    assert_eq!(bars_b, vec![0, 1, 3, 4, 5, 6, 7]);
+
+    // Gap in pan alone (step 5) also silences step 5.
+    let tp = noise_take(json!({
+        "id": "nx", "kind": "texture",
+        "emitter": {"type": "kernel", "kernel": "field_noise", "params": {
+            "level": {"fixed": 0.5},
+            "pan": {"bind": {"field": "s.pn", "domain": [-1.0, 1.0], "range": [-0.8, 0.8]}}
+        }}
+    }));
+    let scp = compile(&tp, vec![p]).unwrap();
+    let bars_p: Vec<usize> = scp.texture.iter().map(|x| x.bar).collect();
+    assert_eq!(bars_p, vec![0, 1, 2, 3, 4, 6, 7]);
+}
+
+#[test]
+fn field_noise_binding_edges_flip_curve_strip_regions_and_gates() {
+    let p = noise_part();
+    let t = noise_take(json!({
+        "id": "nx", "kind": "texture",
+        "strip": {"level": 1.5, "mute": false, "solo": false},
+        "when": {"field": "s.lv", "op": ">=", "value": 0.0},
+        "regions": [
+            {"id": "r1", "from": "d0", "to": "d4", "level": 1.0},
+            {"id": "r2", "from": "d5", "to": "d5", "level": 0.5},
+            {"id": "r3", "from": "d6", "to": "d6", "mute": true}
+        ],
+        "emitter": {"type": "kernel", "kernel": "field_noise", "params": {
+            "level": {"bind": {"field": "s.lv", "domain": [0.0, 1.0], "range": [0.2, 1.0], "flip": true, "curve": 2.0}},
+            "bright": {"bind": {"field": "s.lv", "domain": [0.0, 1.0], "range": [0.1, 0.9]}},
+            "pan": {"bind": {"field": "s.lv", "domain": [0.0, 1.0], "range": [-0.8, 0.8], "flip": true}}
+        }}
+    }));
+    let sc = compile(&t, vec![p.clone()]).unwrap();
+    // Bar 3 is a gap in s.lv; bar 6 is in muted region r3; bar 7 is outside all regions (inside = true only inside regions? No, unmuted outside regions plays at level 1).
+    let at = |b: usize| sc.texture.iter().find(|x| x.bar == b);
+    assert!(at(3).is_none());
+    assert!(at(6).is_none());
+    // Bar 0: lv=0 -> flip u=1 -> curve u^2=1 -> range 1.0 -> * strip 1.5 = 1.5.
+    let x0 = at(0).unwrap();
+    assert!((x0.env[0].unwrap() - 1.5).abs() < 1e-9);
+    assert!((x0.bright.unwrap() - 0.1).abs() < 1e-9);
+    assert!((x0.pan.unwrap() - 0.8).abs() < 1e-9);
+    // Bar 2: lv=0.5 -> flip u=0.5 -> curve 0.25 -> 0.2 + 0.8*0.25 = 0.4 -> * strip 1.5 = 0.6.
+    let x2 = at(2).unwrap();
+    assert!((x2.env[0].unwrap() - 0.6).abs() < 1e-9);
+    assert!((x2.bright.unwrap() - 0.5).abs() < 1e-9);
+    assert!(x2.pan.unwrap().abs() < 1e-9);
+    // Bar 5: lv=1 -> flip u=0 -> range 0.2 -> * strip 1.5 * region 0.5 = 0.15.
+    let x5 = at(5).unwrap();
+    assert!((x5.env[0].unwrap() - 0.15).abs() < 1e-9);
+    assert!((x5.bright.unwrap() - 0.9).abs() < 1e-9);
+    assert!((x5.pan.unwrap() + 0.8).abs() < 1e-9);
+
+    // Muted track produces no texture events.
+    let mut tm = t.clone();
+    tm.tracks[0].strip.mute = true;
+    assert!(compile(&tm, vec![p]).unwrap().texture.is_empty());
+}
+
+#[test]
+fn field_noise_refusals_name_their_paths() {
+    let p = noise_part();
+    let check = |track: Value| {
+        let t = noise_take(track);
+        compile(&t, vec![p.clone()]).unwrap_err()
+    };
+    // Missing level.
+    let e = check(json!({
+        "id": "nx", "kind": "texture",
+        "emitter": {"type": "kernel", "kernel": "field_noise", "params": {}}
+    }));
+    assert_eq!(e.path, "take.tracks[0].emitter.params.level");
+
+    // Unknown param.
+    let e = check(json!({
+        "id": "nx", "kind": "texture",
+        "emitter": {"type": "kernel", "kernel": "field_noise", "params": {"level": {"fixed": 0.5}, "bogus": 1}}
+    }));
+    assert_eq!(e.path, "take.tracks[0].emitter.params.bogus");
+
+    // Out-of-range fixed and bind ranges for level, bright, pan.
+    let e = check(json!({
+        "id": "nx", "kind": "texture",
+        "emitter": {"type": "kernel", "kernel": "field_noise", "params": {"level": {"fixed": 1.2}}}
+    }));
+    assert_eq!(e.path, "take.tracks[0].emitter.params.level.fixed");
+
+    let e = check(json!({
+        "id": "nx", "kind": "texture",
+        "emitter": {"type": "kernel", "kernel": "field_noise", "params": {
+            "level": {"fixed": 0.5},
+            "bright": {"bind": {"field": "s.br", "domain": [0.0, 1.0], "range": [-0.1, 1.0]}}
+        }}
+    }));
+    assert_eq!(e.path, "take.tracks[0].emitter.params.bright.bind.range[0]");
+
+    let e = check(json!({
+        "id": "nx", "kind": "texture",
+        "emitter": {"type": "kernel", "kernel": "field_noise", "params": {
+            "level": {"fixed": 0.5},
+            "pan": {"bind": {"field": "s.pn", "domain": [-1.0, 1.0], "range": [-1.0, 1.5]}}
+        }}
+    }));
+    assert_eq!(e.path, "take.tracks[0].emitter.params.pan.bind.range[1]");
+
+    // Multi-voice field refused naming the param's field path (even when muted).
+    for (param, extra) in [
+        (
+            "level",
+            json!({"level": {"bind": {"field": "s.x", "domain": [0.0, 1.0], "range": [0.0, 1.0]}}}),
+        ),
+        (
+            "bright",
+            json!({"level": {"fixed": 0.5}, "bright": {"bind": {"field": "s.x", "domain": [0.0, 1.0], "range": [0.0, 1.0]}}}),
+        ),
+        (
+            "pan",
+            json!({"level": {"fixed": 0.5}, "pan": {"bind": {"field": "s.x", "domain": [0.0, 1.0], "range": [-1.0, 1.0]}}}),
+        ),
+    ] {
+        let e = check(json!({
+            "id": "nx", "kind": "texture",
+            "strip": {"level": 1.0, "mute": true, "solo": false},
+            "emitter": {"type": "kernel", "kernel": "field_noise", "params": extra}
+        }));
+        assert_eq!(
+            e.path,
+            format!("take.tracks[0].emitter.params.{param}.bind.field")
+        );
+    }
+
+    // strip.level > 2 refused for field_noise; strip.level != 1 still refused for pillow_texture.
+    let e = check(json!({
+        "id": "nx", "kind": "texture",
+        "strip": {"level": 2.5, "mute": false, "solo": false},
+        "emitter": {"type": "kernel", "kernel": "field_noise", "params": {"level": {"fixed": 0.5}}}
+    }));
+    assert_eq!(e.path, "take.tracks[0].strip.level");
+
+    let e = check(json!({
+        "id": "px", "kind": "texture",
+        "strip": {"level": 0.5, "mute": false, "solo": false},
+        "emitter": {"type": "kernel", "kernel": "pillow_texture", "params": {"curve": "s.env"}}
+    }));
+    assert_eq!(e.path, "take.tracks[0].strip.level");
+
+    // cap, strip.pan, strip.fade, strip.bright stay refused for field_noise.
+    for (why, strip, cap) in [
+        (
+            "takes no cap or pan",
+            json!({"level": 1.0, "pan": {"fixed": 0.0}}),
+            json!(null),
+        ),
+        (
+            "takes no fade or brightness",
+            json!({"level": 1.0, "fade": {"drawn": {"points": [["d0", 1.0]]}}}),
+            json!(null),
+        ),
+        (
+            "takes no fade or brightness",
+            json!({"level": 1.0, "bright": {"drawn": {"points": [["d0", 0.5]]}}}),
+            json!(null),
+        ),
+        (
+            "takes no cap or pan",
+            json!({"level": 1.0}),
+            json!({"min_gap_seconds": 0.5}),
+        ),
+    ] {
+        let mut tr = json!({
+            "id": "nx", "kind": "texture", "strip": strip,
+            "emitter": {"type": "kernel", "kernel": "field_noise", "params": {"level": {"fixed": 0.5}}}
+        });
+        if !cap.is_null() {
+            tr["cap"] = cap;
+        }
+        let e = check(tr);
+        assert!(e.path.starts_with("take.tracks[0]"), "path: {}", e.path);
+        assert!(e.message.contains(why), "{}, want {why}", e.message);
+    }
 }

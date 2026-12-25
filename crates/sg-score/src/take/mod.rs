@@ -1218,7 +1218,7 @@ fn bass_line(take: &Take, t: &Table) -> Result<Vec<i16>, Error> {
         // loop steps down, as the songs' did; the mode's root offset under it.
         let degs = loop_degrees(&lp, t, take.clock.measure())?;
         for (k, (root, sc)) in modes_of(take, t)?.into_iter().enumerate() {
-            let r = degs[k].map_or(0, |(_, d)| loop_chord(0, &sc, d, lp.guard).0 as i16);
+            let r = degs[k].map_or(0, |(_, d)| i16::from(sc[guarded(&sc, d, lp.guard)]));
             out[k] = root as i16 - i16::from(h.root_midi) + if r > 6 { r - 12 } else { r };
         }
     } else if let Some(ch) = &h.changes {
@@ -1740,7 +1740,7 @@ pub fn compile_table(
                 // Carry: per voice, the last note struck (its place in `mine`, measure, bar, pitch).
                 let mut last: Vec<Option<(usize, usize, usize, u8)>> = vec![None; nv];
                 if let Some(sm) = &tr.sampler {
-                    use sg_core::take::{Between, By};
+                    use sg_core::take::{Between, By, Stroke};
                     let q = format!("{p}.sampler.by");
                     match &sm.by {
                         By::Spread {
@@ -1754,7 +1754,12 @@ pub fn compile_table(
                         }
                         _ => {}
                     }
+                    if let Some(k) = sm.figure.as_ref().and_then(|f| f.sounding.as_ref()) {
+                        check_count(t, &format!("{p}.sampler.figure.sounding"), k, sh)?;
+                    }
                     for v in 0..nv {
+                        // The figure's place: hits so far, or hits so far in this measure.
+                        let (mut hit, mut meas) = (0usize, usize::MAX);
                         let at = |step: usize| Ctx {
                             t,
                             ev: None,
@@ -1775,10 +1780,74 @@ pub fn compile_table(
                         for (i, &(x, cell)) in ms_.iter().enumerate() {
                             let step = (play.start + (x + 1e-9).floor() as usize).min(play.end - 1);
                             let b = step - play.start;
+                            if sm.figure.as_ref().is_some_and(|f| f.restart) && step / ms != meas {
+                                (hit, meas) = (0, step / ms);
+                            }
+                            let place = hit;
+                            hit += 1;
                             if !sounds(step) {
                                 continue;
                             }
                             let cx = at(step);
+                            // The steps above the data's pitch: none, the figure's next note, or
+                            // a chord's notes in the order of its stroke.
+                            let ups: Vec<usize> = match &sm.figure {
+                                None => vec![0],
+                                Some(f) => {
+                                    let k = match &f.sounding {
+                                        None => f.notes.len(),
+                                        Some(k) => cx.count(k).unwrap_or(0) as usize,
+                                    };
+                                    match &f.chord {
+                                        None => {
+                                            let j = place % f.notes.len();
+                                            (j < k)
+                                                .then(|| f.notes[j] as usize)
+                                                .into_iter()
+                                                .collect()
+                                        }
+                                        Some(c) => {
+                                            // A spread's slots are the measure's, wherever the
+                                            // play window starts; a drawn grid's are the window's.
+                                            let from = match &sm.by {
+                                                _ if f.restart => {
+                                                    (step / ms * ms) as f64 - play.start as f64
+                                                }
+                                                By::Spread { .. } => -(play.start as f64),
+                                                _ => 0.0,
+                                            };
+                                            let turn = match &sm.by {
+                                                By::Grid { .. } | By::Spread { .. } => {
+                                                    ((x - from) / cell).round() as i64
+                                                }
+                                                _ => place as i64,
+                                            };
+                                            let mut u: Vec<usize> = f
+                                                .notes
+                                                .iter()
+                                                .take(k)
+                                                .map(|n| *n as usize)
+                                                .collect();
+                                            u.sort_unstable();
+                                            u.dedup();
+                                            if c.stroke == Stroke::Up
+                                                || (c.stroke == Stroke::Both
+                                                    && turn.rem_euclid(2) == 1)
+                                            {
+                                                u.reverse();
+                                            }
+                                            u
+                                        }
+                                    }
+                                }
+                            };
+                            if ups.is_empty() {
+                                continue;
+                            }
+                            let together = sm
+                                .figure
+                                .as_ref()
+                                .and_then(|f| f.chord.as_ref().map(|c| (c, f.notes.len())));
                             let var = s
                                 .variants
                                 .iter()
@@ -1819,30 +1888,42 @@ pub fn compile_table(
                             let phase = tl
                                 .of_step(b, (reg[v] as f64 / nv.max(1) as f64) * cell.min(1.0))
                                 * s.stagger;
-                            mine.push(Note {
-                                t: tl.at(x) + phase,
-                                dur: if sm.between == Between::Hold {
-                                    (dur - phase).max(0.01)
-                                } else {
-                                    dur
-                                },
-                                midi: shift(
-                                    degree_midi(*root, scale, base + off),
-                                    var.map_or(0, |y| y.semitones),
-                                ),
-                                vel,
-                                pan: pan[v],
-                                voice: fv + v,
-                                bar: b,
-                                kind: var
-                                    .and_then(|y| y.kind.clone())
-                                    .unwrap_or_else(|| tr.kind.clone()),
-                                gain: None,
-                                attack: (s.attack > 0.0).then_some(dur * s.attack),
-                                levels: None,
-                                track: Some(ci),
-                                bright: s.bright.as_ref().and_then(|y| cx.num(y)),
+                            // One string to the next, the whole strum inside half the cell.
+                            let gap = together.map_or(0.0, |(c, _)| {
+                                let n = (ups.len() - 1).max(1) as f64;
+                                c.gap_seconds.min(tl.of_step(b, cell.min(1.0)) * 0.5 / n)
                             });
+                            let gain = together
+                                .filter(|(_, n)| *n > 1)
+                                .map(|(_, n)| 1.0 / (n as f64).sqrt());
+                            for (q, up) in ups.iter().enumerate() {
+                                let late = phase + q as f64 * gap;
+                                mine.push(Note {
+                                    t: tl.at(x) + late,
+                                    dur: if sm.between == Between::Hold {
+                                        (dur - late).max(0.01)
+                                    } else {
+                                        dur
+                                    },
+                                    midi: shift(
+                                        degree_midi(*root, scale, base + off + up),
+                                        var.map_or(0, |y| y.semitones),
+                                    ),
+                                    vel,
+                                    pan: pan[v],
+                                    voice: fv + v,
+                                    bar: b,
+                                    kind: var
+                                        .and_then(|y| y.kind.clone())
+                                        .unwrap_or_else(|| tr.kind.clone()),
+                                    gain,
+                                    attack: (s.attack > 0.0).then_some(dur * s.attack),
+                                    levels: None,
+                                    chord: together.map(|_| i),
+                                    track: Some(ci),
+                                    bright: s.bright.as_ref().and_then(|y| cx.num(y)),
+                                });
+                            }
                         }
                     }
                 }
@@ -1944,6 +2025,7 @@ pub fn compile_table(
                                 gain: None,
                                 attack: (s.attack > 0.0).then_some(slot * ring * s.attack),
                                 levels: None,
+                                chord: None,
                                 track: Some(ci),
                                 bright: s.bright.as_ref().and_then(|x| cx.num(x)),
                             });
@@ -2029,6 +2111,7 @@ pub fn compile_table(
                                 gain: None,
                                 attack: None,
                                 levels: None,
+                                chord: None,
                                 track: Some(ci),
                                 bright: s.bright.as_ref().and_then(|x| cx.num(x)),
                             });
@@ -2163,6 +2246,7 @@ pub fn compile_table(
                         gain: None,
                         attack: None,
                         levels: None,
+                        chord: None,
                         track: Some(ci),
                         bright: s.bright.as_ref().and_then(|y| cx.num(y)),
                     });
@@ -2359,13 +2443,21 @@ pub fn compile_table(
                 let mut tex = Vec::new();
                 let n = kernel(k, t, &play, &e, ci, (&tl, &tr.when, &modes[..]), &mut tex)?;
                 tex.retain(|x| inside(x.bar));
-                // A region's level scales its span's envelope.
+                // A region's level scales its span's envelope; field_noise also reads strip.level.
                 for x in &mut tex {
-                    if let Some(r) = reg_at[x.bar].map(|r| tr.regions[r].level)
-                        && r != 1.0
-                    {
+                    let r = reg_at[x.bar].map_or(1.0, |r| tr.regions[r].level);
+                    let s = if k.kernel == "field_noise" {
+                        level * r
+                    } else {
+                        r
+                    };
+                    if s != 1.0 {
                         for v in x.env.iter_mut().flatten() {
-                            *v = (*v * r).min(1.0);
+                            *v = if k.kernel == "field_noise" {
+                                *v * s
+                            } else {
+                                (*v * s).min(1.0)
+                            };
                         }
                     }
                 }
@@ -2435,9 +2527,21 @@ pub fn compile_table(
         if let Some(j) = &tr.jitter {
             let lens = (0..play.len()).map(|b| tl.len(b)).collect();
             let mut draw = Draws::new(tr, j, t, play.start, lens, format!("{p}.jitter.seconds"));
+            // A chord moves as one: its first string's draw is every string's.
+            let mut lead: Option<((usize, usize), Option<f64>)> = None;
             mine.retain_mut(|n| {
+                let key = n.chord.map(|c| (n.voice, c));
+                if let (Some(k), Some((was, by))) = (key, lead)
+                    && k == was
+                {
+                    n.t = (n.t + by.unwrap_or(0.0)).max(0.0);
+                    return by.is_some();
+                }
                 let id = t.voices.get(n.voice).map_or("", |v| v.id.as_str());
-                draw.shift(&mut n.t, n.bar, Some(n.voice), id)
+                let t0 = n.t;
+                let kept = draw.shift(&mut n.t, n.bar, Some(n.voice), id);
+                lead = key.map(|k| (k, kept.then_some(n.t - t0)));
+                kept
             });
             draw.done()?;
         }
@@ -3158,25 +3262,31 @@ fn apply_cap(mut notes: Vec<Note>, cap: &sg_core::take::Cap) -> Vec<Note> {
     notes.sort_by(|a, b| a.t.total_cmp(&b.t));
     let mut last: BTreeMap<usize, f64> = BTreeMap::new();
     let mut per: BTreeMap<(usize, usize), u32> = BTreeMap::new();
-    notes
-        .into_iter()
-        .filter(|n| {
-            let key = if cap.per_voice { n.voice } else { usize::MAX };
-            if last
-                .get(&key)
-                .is_some_and(|l| n.t - l + 1e-9 < cap.min_gap_seconds)
-            {
+    // A chord counts as one note: its first string is kept or not, and the others go with it.
+    let mut chords: BTreeMap<(usize, usize), bool> = BTreeMap::new();
+    let mut keep = |n: &Note| {
+        let key = if cap.per_voice { n.voice } else { usize::MAX };
+        if last
+            .get(&key)
+            .is_some_and(|l| n.t - l + 1e-9 < cap.min_gap_seconds)
+        {
+            return false;
+        }
+        if let Some(m) = cap.max_per_step {
+            let c = per.entry((n.bar, key)).or_default();
+            if *c >= m {
                 return false;
             }
-            if let Some(m) = cap.max_per_step {
-                let c = per.entry((n.bar, key)).or_default();
-                if *c >= m {
-                    return false;
-                }
-                *c += 1;
-            }
-            last.insert(key, n.t);
-            true
+            *c += 1;
+        }
+        last.insert(key, n.t);
+        true
+    };
+    notes
+        .into_iter()
+        .filter(|n| match n.chord {
+            None => keep(n),
+            Some(c) => *chords.entry((n.voice, c)).or_insert_with(|| keep(n)),
         })
         .collect()
 }
@@ -3414,6 +3524,82 @@ fn kernel(
                         let (root, scale) = &modes[step];
                         degree_midi(*root, scale, d)
                     }),
+                    bright: None,
+                    pan: None,
+                });
+            }
+            Ok(out.len() - n0)
+        }
+        "field_noise" => {
+            let fp = sg_core::take::field_noise_params(&format!("{path}.params"), &k.params)?;
+            let col_of = |name: &str, n: &Num| -> Result<Option<&[Option<f64>]>, Error> {
+                match n {
+                    Num::Fixed(_) => Ok(None),
+                    Num::Bind(b) => Ok(Some(
+                        t.step_field(&format!("{path}.params.{name}.bind.field"), &b.field)?,
+                    )),
+                }
+            };
+            let lv_col = col_of("level", &fp.level)?;
+            let br_col = fp
+                .bright
+                .as_ref()
+                .map(|n| col_of("bright", n))
+                .transpose()?
+                .flatten();
+            let pn_col = fp
+                .pan
+                .as_ref()
+                .map(|n| col_of("pan", n))
+                .transpose()?
+                .flatten();
+            let eval = |n: &Num, col: Option<&[Option<f64>]>, step: usize| -> Option<f64> {
+                match n {
+                    Num::Fixed(x) => Some(*x),
+                    Num::Bind(b) => col?[step].filter(|x| x.is_finite()).map(|x| bind(b, x)),
+                }
+            };
+            let n0 = out.len();
+            for (b, step) in play.clone().enumerate() {
+                let cx = Ctx {
+                    t,
+                    ev: None,
+                    voice: None,
+                    step,
+                };
+                if !cx.holds(when) {
+                    continue;
+                }
+                let Some(lv) = eval(&fp.level, lv_col, step) else {
+                    continue;
+                };
+                let bright = match &fp.bright {
+                    Some(n) => {
+                        let Some(v) = eval(n, br_col, step) else {
+                            continue;
+                        };
+                        Some(v)
+                    }
+                    None => None,
+                };
+                let pan = match &fp.pan {
+                    Some(n) => {
+                        let Some(v) = eval(n, pn_col, step) else {
+                            continue;
+                        };
+                        Some(v)
+                    }
+                    None => None,
+                };
+                out.push(Texture {
+                    t: tl.t0(b),
+                    dur: tl.len(b),
+                    bar: b,
+                    env: vec![Some(lv)],
+                    track: Some(ti),
+                    midi: None,
+                    bright,
+                    pan,
                 });
             }
             Ok(out.len() - n0)
@@ -3427,3 +3613,5 @@ fn kernel(
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_noise;

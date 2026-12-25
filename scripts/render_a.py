@@ -91,6 +91,9 @@ def render(score_path, out_wav, render_path=SPEC_DEFAULT):
     # A note that follows the data (Follow: a level path) is engine B only for now.
     if any(e.get("levels") for e in s["notes"]):
         raise SystemExit("this score has notes that follow the data (Follow): engine A holds a note's level steady; play it in the page (engine B)")
+    # Field-driven noise (field_noise: single-point texture steps, optional bright/pan) is engine B only.
+    if any(len(tx.get("env", [])) == 1 or "bright" in tx or "pan" in tx for tx in s.get("texture", [])):
+        raise SystemExit("this score has field_noise texture: engine A does not render field-driven noise; play it in the page (engine B)")
     rng = np.random.default_rng(seed)
     n = int((s["duration"] + 4) * SR)
     harp = Instrument(K["course"]["instrument"], octave_offset=K["course"].get("octave_offset", 0))
