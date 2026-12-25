@@ -119,14 +119,13 @@ function charts() {
 }
 // One lane a voice under the charts, on the same time axis: each note that sounds is a bar at its onset, as long as it
 // lasts, high where the pitch is high and darker where it is louder, after the faders and gates. A note under a fade
-// and a made part (an opening, an ending) are drawn as dashed outlines. Values hidden: lanes and timing only.
-const VOICES = Voices.build(SCORE, { hidden: !!META.hidden });
+// and a made part (an opening, an ending) are drawn as dashed outlines.
+const VOICES = Voices.build(SCORE);
 function lanes() {
   const box = $("voices"), m = SCORE.bars.length, W = Math.max(280, Math.round(box.clientWidth)), H = 48, pad = 5;
   box.replaceChildren();
   const X0 = PANELS.length ? PANELS[0].X(0) : 56, X1 = PANELS.length ? PANELS[0].X(m - 1) : W - 10;
   const x = (s) => X0 + (Math.min(Math.max(s, 0), m - 1) / Math.max(1, m - 1)) * (X1 - X0);
-  const hid = !!META.hidden;
   VOICES.lanes.forEach((L, i) => {
     const fig = document.createElement("figure"), cap = document.createElement("figcaption");
     fig.className = "vlane"; fig.append(cap); box.append(fig);
@@ -136,12 +135,12 @@ function lanes() {
     const dashed = L.notes.filter((n) => n.made || n.fade).length;
     cap.textContent = `${L.name}: ${L.count} ${L.count === 1 ? "note" : "notes"}`;
     const svg = sv("svg", { class: "chart", role: "img", viewBox: `0 0 ${W} ${H}` }); fig.append(svg);
-    svg.setAttribute("aria-label", `${L.name}, ${L.count} ${L.count === 1 ? "note" : "notes"} from ${lab(L.notes[0].step)} to ${lab(L.notes[L.count - 1].step)}${hid || !ps.length ? "" : `; lowest ${Voices.pitchName(lo)}, highest ${Voices.pitchName(hi)}`}${dashed ? `; ${dashed} drawn dashed as made or faded` : ""}.`);
+    svg.setAttribute("aria-label", `${L.name}, ${L.count} ${L.count === 1 ? "note" : "notes"} from ${lab(L.notes[0].step)} to ${lab(L.notes[L.count - 1].step)}${!ps.length ? "" : `; lowest ${Voices.pitchName(lo)}, highest ${Voices.pitchName(hi)}`}${dashed ? `; ${dashed} drawn dashed as made or faded` : ""}.`);
     svg.append(sv("line", { x1: X0, x2: X1, y1: H - 1, y2: H - 1, class: "base" }));
     const cls = L.kind === "made" ? "cm" : i % 2 ? "c1" : "c0", seen = new Set(), paths = new Map();
     for (const n of L.notes) {
-      const dash = n.made || n.fade, a = x(n.step), b = Math.max(a + 3, x(n.end)), py = hid || n.pitch == null || hi === lo ? (H - 4) / 2 : pad + (1 - (n.pitch - lo) / (hi - lo)) * (H - 2 * pad - 4);
-      const band = hid ? 2 : n.level < 0.5 ? 1 : n.level < 1 ? 2 : 3, key = `${dash ? "d" : "n"}${band}`, cell = `${key}/${Math.round(a)}/${Math.round(b)}/${Math.round(py)}`;
+      const dash = n.made || n.fade, a = x(n.step), b = Math.max(a + 3, x(n.end)), py = n.pitch == null || hi === lo ? (H - 4) / 2 : pad + (1 - (n.pitch - lo) / (hi - lo)) * (H - 2 * pad - 4);
+      const band = n.level < 0.5 ? 1 : n.level < 1 ? 2 : 3, key = `${dash ? "d" : "n"}${band}`, cell = `${key}/${Math.round(a)}/${Math.round(b)}/${Math.round(py)}`;
       if (seen.has(cell)) continue; seen.add(cell);
       paths.set(key, `${paths.get(key) || ""}M${a.toFixed(1)} ${py.toFixed(1)}h${(b - a).toFixed(1)}v4h${(a - b).toFixed(1)}z`);
     }
@@ -149,7 +148,7 @@ function lanes() {
     const line = sv("line", { x1: x(at), x2: x(at), y1: 0, y2: H - 1, class: "now" }); svg.append(line);
     PANELS.push({ X: x, line });
   });
-  $("voicesnote").textContent = hid ? "Each bar is a note, placed in time. Values are hidden, so pitch and level are not shown." : `Each bar is a note that sounds: higher where the pitch is higher, darker where it is louder after the faders and gates. A dashed outline is a made part (an opening, an ending) or a note under a fade, not data.`;
+  $("voicesnote").textContent = `Each bar is a note that sounds: higher where the pitch is higher, darker where it is louder after the faders and gates. A dashed outline is a made part (an opening, an ending) or a note under a fade, not data.`;
   $("voicesheading").hidden = $("voicesnote").hidden = box.hidden = !VOICES.lanes.length;
   const tb = Voices.table(VOICES), t = document.createElement("table"), c = document.createElement("caption"), tr = (cells, th) => { const r = document.createElement("tr"); for (const v of cells) { const e = document.createElement(th ? "th" : "td"); if (th) e.scope = "col"; e.textContent = v; r.append(e); } return r; };
   c.textContent = "Voices as played: notes that sound, after the faders and gates"; t.append(c, tr(tb.head, true), ...tb.rows.map((r) => tr(r)));

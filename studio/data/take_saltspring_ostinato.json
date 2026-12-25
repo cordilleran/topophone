@@ -1,0 +1,609 @@
+{
+ "schema": "sg-take/4",
+ "id": "take_saltspring_ostinato",
+ "made_with": "Topophone 0.5.1 (Claude Code)",
+ "title": "Salt Spring: The Island Year (ostinato)",
+ "bars": {
+  "baselines": null,
+  "coverage": "iy.t_season",
+  "summary": null,
+  "values": "iy.t_season"
+ },
+ "clock": {
+  "lead_in_seconds": 1,
+  "measure_steps": 3,
+  "play": null,
+  "step_seconds": 0.6
+ },
+ "derive": [],
+ "exhibit": {},
+ "harmony": {
+  "root_midi": 50,
+  "scale": [
+   0,
+   2,
+   4,
+   5,
+   7,
+   9,
+   11
+  ],
+  "loop": {
+   "field": "chord",
+   "edges": [
+    0.5,
+    1.5,
+    2.5,
+    3.5
+   ],
+   "measures": 1,
+   "guard": false,
+   "loops": [
+    {
+     "id": "D",
+     "degrees": [
+      0
+     ]
+    },
+    {
+     "id": "G",
+     "degrees": [
+      3
+     ]
+    },
+    {
+     "id": "A",
+     "degrees": [
+      4
+     ]
+    },
+    {
+     "id": "Bm",
+     "degrees": [
+      5
+     ]
+    },
+    {
+     "id": "Em",
+     "degrees": [
+      1
+     ]
+    }
+   ]
+  }
+ },
+ "shapers": [
+  {
+   "bucket": {
+    "by": "month"
+   },
+   "derive": [],
+   "fields": [
+    {
+     "id": "chord",
+     "stat": "mean",
+     "variable": "chord"
+    },
+    {
+     "id": "t_season",
+     "stat": "mean",
+     "variable": "t_season"
+    },
+    {
+     "id": "beat",
+     "stat": "mean",
+     "variable": "beat"
+    },
+    {
+     "id": "downbeat",
+     "stat": "mean",
+     "variable": "downbeat"
+    },
+    {
+     "id": "warm_sea",
+     "stat": "mean",
+     "variable": "warm_sea"
+    },
+    {
+     "id": "storm",
+     "stat": "mean",
+     "variable": "storm"
+    },
+    {
+     "id": "rain",
+     "stat": "mean",
+     "variable": "rain"
+    },
+    {
+     "id": "wet",
+     "stat": "mean",
+     "variable": "wet"
+    }
+   ],
+   "from": "1973-01-01",
+   "id": "iy",
+   "kind": "time_series",
+   "sites": [
+    "SSI"
+   ],
+   "source": "saltspring_island_year",
+   "time_variable": "time",
+   "to": "2026-11-01"
+  }
+ ],
+ "layers": [
+  {
+   "color": 0,
+   "id": "chord",
+   "loaded": true,
+   "name": "iy.chord",
+   "of": "iy.chord",
+   "steps": []
+  },
+  {
+   "color": 1,
+   "id": "t_season",
+   "loaded": true,
+   "name": "iy.t_season",
+   "of": "iy.t_season",
+   "steps": []
+  },
+  {
+   "color": 2,
+   "id": "beat",
+   "loaded": true,
+   "name": "iy.beat",
+   "of": "iy.beat",
+   "steps": []
+  },
+  {
+   "color": 3,
+   "id": "downbeat",
+   "loaded": true,
+   "name": "iy.downbeat",
+   "of": "iy.downbeat",
+   "steps": []
+  },
+  {
+   "color": 4,
+   "id": "warm_sea",
+   "loaded": true,
+   "name": "iy.warm_sea",
+   "of": "iy.warm_sea",
+   "steps": []
+  },
+  {
+   "color": 5,
+   "id": "storm",
+   "loaded": true,
+   "name": "iy.storm",
+   "of": "iy.storm",
+   "steps": []
+  },
+  {
+   "color": 0,
+   "id": "rain",
+   "loaded": true,
+   "name": "iy.rain",
+   "of": "iy.rain",
+   "steps": []
+  },
+  {
+   "color": 1,
+   "id": "wet",
+   "loaded": true,
+   "name": "iy.wet",
+   "of": "iy.wet",
+   "steps": []
+  }
+ ],
+ "tracks": [
+  {
+   "id": "rainfig",
+   "name": "Rain, eight cells (marimba)",
+   "kind": "marimba",
+   "layer": "rain",
+   "when": null,
+   "cap": null,
+   "emitter": {
+    "type": "series",
+    "gate": "rain",
+    "register": {
+     "order": "listed",
+     "spacing_degrees": 2
+    },
+    "degree": {
+     "fixed": 0
+    },
+    "velocity": {
+     "bind": {
+      "domain": [
+       0,
+       260
+      ],
+      "field": "rain",
+      "flip": false,
+      "range": [
+       0.35,
+       0.8
+      ],
+      "round": false
+     }
+    },
+    "count": {
+     "fixed": 1
+    },
+    "sub_steps": 1,
+    "stagger": 0,
+    "ring_slots": 2.0,
+    "bright": null,
+    "variants": [],
+    "walk_down_when": null
+   },
+   "sampler": {
+    "by": {
+     "kind": "grid",
+     "steps": "x.xx.xxx",
+     "cell": {
+      "per_step": 4
+     }
+    },
+    "figure": {
+     "notes": [
+      0,
+      4,
+      7,
+      4,
+      9,
+      4
+     ],
+     "sounding": {
+      "levels": {
+       "field": "rain",
+       "edges": [
+        20,
+        45,
+        80,
+        120
+       ],
+       "base": 2
+      }
+     }
+    }
+   },
+   "strip": {
+    "level": 0.8,
+    "mute": false,
+    "solo": false,
+    "pan": {
+     "fixed": -0.35
+    }
+   }
+  },
+  {
+   "id": "airfig",
+   "name": "Air temperature, five cells (vibraphone)",
+   "kind": "vibraphone",
+   "layer": "t_season",
+   "when": null,
+   "cap": null,
+   "emitter": {
+    "type": "series",
+    "gate": "t_season",
+    "register": {
+     "order": "listed",
+     "spacing_degrees": 2
+    },
+    "degree": {
+     "bind": {
+      "domain": [
+       1,
+       18.5
+      ],
+      "field": "t_season",
+      "flip": false,
+      "range": [
+       0,
+       2
+      ],
+      "round": true
+     }
+    },
+    "velocity": {
+     "bind": {
+      "domain": [
+       1,
+       18.5
+      ],
+      "field": "t_season",
+      "flip": false,
+      "range": [
+       0.25,
+       0.55
+      ],
+      "round": false
+     }
+    },
+    "count": {
+     "fixed": 1
+    },
+    "sub_steps": 1,
+    "stagger": 0,
+    "ring_slots": 2.5,
+    "bright": null,
+    "variants": [],
+    "walk_down_when": null
+   },
+   "sampler": {
+    "by": {
+     "kind": "grid",
+     "steps": "x",
+     "cell": {
+      "per_step": 4
+     }
+    },
+    "figure": {
+     "notes": [
+      7,
+      4,
+      9,
+      4,
+      8
+     ],
+     "sounding": {
+      "levels": {
+       "field": "t_season",
+       "edges": [
+        5,
+        9,
+        14
+       ],
+       "base": 2
+      }
+     }
+    }
+   },
+   "strip": {
+    "level": 0.45,
+    "mute": false,
+    "solo": false,
+    "pan": {
+     "fixed": 0.35
+    }
+   },
+   "octave": 1
+  },
+  {
+   "cap": null,
+   "emitter": {
+    "bright": null,
+    "count": {
+     "fixed": 1
+    },
+    "degree": {
+     "fixed": 0
+    },
+    "gate": "beat",
+    "register": {
+     "order": "listed",
+     "spacing_degrees": 2
+    },
+    "ring_slots": 1.5,
+    "stagger": 0.25,
+    "sub_steps": 1,
+    "type": "series",
+    "variants": [],
+    "velocity": {
+     "fixed": 0.55
+    },
+    "walk_down_when": null
+   },
+   "id": "bass",
+   "kind": "basspizz",
+   "layer": "beat",
+   "name": "Season roots (double bass, plucked)",
+   "strip": {
+    "level": 0.7,
+    "mute": false,
+    "pan": {
+     "fixed": -0.05
+    },
+    "solo": false
+   },
+   "when": null,
+   "octave": -1
+  },
+  {
+   "cap": null,
+   "emitter": {
+    "bright": null,
+    "count": {
+     "fixed": 1
+    },
+    "degree": {
+     "bind": {
+      "domain": [
+       1,
+       18.5
+      ],
+      "field": "t_season",
+      "flip": false,
+      "range": [
+       6,
+       13
+      ],
+      "round": true
+     }
+    },
+    "gate": "warm_sea",
+    "register": {
+     "order": "listed",
+     "spacing_degrees": 2
+    },
+    "ring_slots": 1.5,
+    "stagger": 0.25,
+    "sub_steps": 1,
+    "type": "series",
+    "variants": [],
+    "velocity": {
+     "bind": {
+      "domain": [
+       0.5,
+       2.0
+      ],
+      "field": "warm_sea",
+      "flip": false,
+      "range": [
+       0.35,
+       0.8
+      ],
+      "round": false
+     }
+    },
+    "walk_down_when": null,
+    "tie": true
+   },
+   "id": "flute",
+   "kind": "flute",
+   "layer": "warm_sea",
+   "name": "Warm sea at Race Rocks (flute)",
+   "strip": {
+    "level": 0.5,
+    "mute": false,
+    "pan": {
+     "fixed": -0.35
+    },
+    "solo": false
+   },
+   "when": null
+  },
+  {
+   "cap": null,
+   "emitter": {
+    "bright": null,
+    "count": {
+     "fixed": 1
+    },
+    "degree": {
+     "fixed": 0
+    },
+    "gate": "downbeat",
+    "register": {
+     "order": "listed",
+     "spacing_degrees": 2
+    },
+    "ring_slots": 1.5,
+    "stagger": 0.25,
+    "sub_steps": 1,
+    "type": "series",
+    "variants": [],
+    "velocity": {
+     "fixed": 0.45
+    },
+    "walk_down_when": null
+   },
+   "id": "year",
+   "kind": "framedrum",
+   "layer": "downbeat",
+   "name": "New year (frame drum)",
+   "strip": {
+    "level": 0.55,
+    "mute": false,
+    "pan": {
+     "fixed": 0.0
+    },
+    "solo": false
+   },
+   "when": null
+  },
+  {
+   "cap": null,
+   "emitter": {
+    "bright": null,
+    "count": {
+     "fixed": 1
+    },
+    "degree": {
+     "fixed": 2
+    },
+    "gate": "storm",
+    "register": {
+     "order": "listed",
+     "spacing_degrees": 2
+    },
+    "ring_slots": 1.5,
+    "stagger": 0.25,
+    "sub_steps": 1,
+    "type": "series",
+    "variants": [],
+    "velocity": {
+     "bind": {
+      "domain": [
+       85,
+       105
+      ],
+      "field": "storm",
+      "flip": false,
+      "range": [
+       0.55,
+       1.0
+      ],
+      "round": false
+     }
+    },
+    "walk_down_when": null
+   },
+   "id": "storm",
+   "kind": "framedrum",
+   "layer": "storm",
+   "name": "Storm months (frame drum)",
+   "strip": {
+    "level": 0.7,
+    "mute": false,
+    "pan": {
+     "fixed": 0.05
+    },
+    "solo": false
+   },
+   "when": null,
+   "sampler": {
+    "by": {
+     "kind": "every",
+     "every": 1
+    }
+   }
+  },
+  {
+   "cap": null,
+   "emitter": {
+    "bright": null,
+    "follow": true,
+    "level": {
+     "fixed": 0.04
+    },
+    "midi": 38,
+    "sway": {
+     "depth": 0.35,
+     "steps": 24
+    },
+    "type": "hold",
+    "variants": []
+   },
+   "id": "bed",
+   "kind": "drone",
+   "name": "Drone, the chord's root",
+   "origin": {
+    "by": "studio drone bed",
+    "pack": null,
+    "take": null
+   },
+   "strip": {
+    "level": 0.9,
+    "mute": false,
+    "pan": null,
+    "solo": false
+   },
+   "when": null
+  }
+ ]
+}

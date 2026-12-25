@@ -1,9 +1,9 @@
 // The studio: the Transform section (level bars and the transfer curve). Split from studio.js.
 import { el, extent, fmtAxis, niceTicks, picker, roving, sv } from "./studio_ui.js";
-import { $, barAt, blind, COLORS, layerById, layerColor, medianRow, noteName, nowT, S, slotOf, stepWords, trackColor, view } from "./studio_state.js";
+import { $, barAt, COLORS, layerById, layerColor, medianRow, noteName, nowT, S, slotOf, stepWords, trackColor, view } from "./studio_state.js";
 import { edit } from "./studio_edits.js";
 import { DOCK, restoreFocus } from "./studio_render.js";
-import { audition, CHANNELS } from "./studio_sound.js";
+import { audition, CHANNELS, NOISE_CHANNELS } from "./studio_sound.js";
 import { unitsOf } from "./studio_tracks.js";
 // ---- Transform: level bars and the transfer curve ------------------------------
 // The engine's binding (sg-score take::bind): the value's place in the domain, flipped, bent by
@@ -20,14 +20,17 @@ export function renderLevelBars() {
   const box = $("levelbars"), l = layerById(S.selLayer);
   const tr = l && (S.DOC.tracks.find((t) => t.id === S.selTrack && t.layer === l.id) || S.DOC.tracks.find((t) => t.layer === l.id));
   if (!l || !tr) { box.replaceChildren(); return; }
-  const em = tr.emitter, who = tr.name || tr.id, chans = CHANNELS.filter((c) => em[c.key]?.bind?.field === l.id);
+  const em = tr.emitter, who = tr.name || tr.id, fNoise = em.type === "kernel" && em.kernel === "field_noise";
+  const allCh = fNoise ? NOISE_CHANNELS : CHANNELS;
+  const readCh = (k) => (fNoise ? em.params?.[k] : em[k]);
+  const chans = allCh.filter((c) => readCh(c.key)?.bind?.field === l.id);
   if (!chans.length) { box.replaceChildren(el("p", { className: "mute small", textContent: `${who} reads ${l.name || l.id} through no channel yet: bind one in Sound.` })); return; }
   if (!chans.some((c) => c.key === LB.chan)) LB.chan = chans[0].key;
-  const c = chans.find((x) => x.key === LB.chan), b = em[c.key].bind, lc = c.name.toLowerCase();
+  const c = chans.find((x) => x.key === LB.chan), b = readCh(c.key).bind, lc = c.name.toLowerCase();
   const h = S.DOC.harmony, nsc = h.scale.length, degMidi = (d) => h.root_midi + h.scale[((d % nsc) + nsc) % nsc] + 12 * Math.floor(d / nsc);
-  const outW = (x) => (c.key === "degree" ? noteName(degMidi(Math.round(x))) : c.key === "bright" ? `${Math.round(300 * 16 ** x)} Hz` : fmtAxis(x));
+  const outW = (x) => (c.key === "degree" ? noteName(degMidi(Math.round(x))) : c.key === "bright" ? `${Math.round(c.noise ? 250 * 24 ** Math.max(0, Math.min(1, x)) : 300 * 16 ** x)} Hz` : c.key === "pan" ? (Math.abs(x) < 0.025 ? "centre" : `${Math.round(Math.abs(x) * 100)} ${x < 0 ? "L" : "R"}`) : fmtAxis(x));
   let vals = [], src = null;
-  try { vals = view(l.id).rows.flatMap((r) => r.values).filter((x) => x != null); src = view(l.of); } catch (_) { /* blind */ }
+  try { vals = view(l.id).rows.flatMap((r) => r.values).filter((x) => x != null); src = view(l.of); } catch (_) { /* no view */ }
   const L = b.levels >= 2 ? b.levels : 8, smooth = !(b.levels >= 2), counts = new Array(L).fill(0);
   for (const x of vals) counts[Math.min(L - 1, Math.round(bindPlace(b, x) * (L - 1)))]++;
   // The value range a level holds, in the layer's units: places (k - 0.5) to (k + 0.5) of L - 1.
@@ -40,7 +43,7 @@ export function renderLevelBars() {
   const restAt = tr.when && tr.when.field === l.id && tr.when.op === restOp ? tr.when.value : null;
   const units = unitsOf(l.id), wide = DOCK.wide, top = Math.max(1, ...counts), bh = wide ? 120 : 48;
   const kids = [el("h3", { className: "sec", textContent: "Levels heard" })];
-  kids.push(picker(`${who} levels shown for`, CHANNELS.filter((x) => (em.type === "hold" ? x.held : x.notes) && (x.key !== "degree" || "degree" in em)).filter((x, i, a) => a.findIndex((y) => y.name === x.name) === i)
+  kids.push(picker(`${who} levels shown for`, allCh.filter((x) => fNoise || ((em.type === "hold" ? x.held : x.notes) && (x.key !== "degree" || "degree" in em))).filter((x, i, a) => a.findIndex((y) => y.name === x.name) === i)
     .map((x) => ({ value: x.key, label: x.name, disabled: !chans.some((q) => q.key === x.key), hint: chans.some((q) => q.key === x.key) ? `The ${x.name.toLowerCase()} channel's levels` : `${x.name} does not follow this layer` })), c.key, (k) => { LB.chan = k; LB.sel = null; renderLevelBars(); }, { kind: "seg" }));
   const row = el("div", { className: "lbars", role: "group" }); row.setAttribute("aria-label", `${who} ${lc} levels: bars are how many steps fall in each; Enter hears one, R rests below it`);
   row.style.height = `${bh + 34}px`;
@@ -51,8 +54,8 @@ export function renderLevelBars() {
     bt.dataset.item = "";
     const fill = el("span", { className: "fill" }); fill.style.height = `${Math.max(2, (counts[k] / top) * bh)}px`; fill.style.background = trackColor(tr, 0);
     bt.append(fill, el("span", { className: "olab", textContent: smooth ? "" : outW(out(k)) }));
-    if (wide && !blind()) bt.append(el("span", { className: "vlab", textContent: `${fmtAxis(a)}–${fmtAxis(z)}` }));
-    bt.setAttribute("aria-label", blind() ? `Level ${k + 1} of ${L}${smooth ? "" : `, ${outW(out(k))}`}${rest ? ", resting" : ""}` : `Level ${k + 1} of ${L}${smooth ? "" : `, ${outW(out(k))}`}, ${fmtAxis(a)} to ${fmtAxis(z)}${units ? ` ${units}` : ""}, ${counts[k]} values${rest ? ", resting" : ""}`);
+    if (wide) bt.append(el("span", { className: "vlab", textContent: `${fmtAxis(a)}–${fmtAxis(z)}` }));
+    bt.setAttribute("aria-label", `Level ${k + 1} of ${L}${smooth ? "" : `, ${outW(out(k))}`}, ${fmtAxis(a)} to ${fmtAxis(z)}${units ? ` ${units}` : ""}, ${counts[k]} values${rest ? ", resting" : ""}`);
     bt.title = "Enter hears this level; R rests the track below it";
     bt.addEventListener("click", () => { LB.sel = k; audition(tr, c, smooth ? b.range[0] + (b.range[1] - b.range[0]) * (k / (L - 1)) : out(k), degMidi); renderLevelBars(); S.focusKey = bt.getAttribute("aria-label"); restoreFocus(true); });
     bt.addEventListener("keydown", (e) => {
@@ -68,7 +71,7 @@ export function renderLevelBars() {
   kids.push(roving(row), el("p", { className: "mute small xo", textContent: `${smooth ? "Smooth: shown in 8 bins" : `${L} levels`} · bar height is the number of steps · ${restAt != null ? "hatched levels rest" : "R on a bar rests the levels below it"}` }));
   // The transfer curve: the source field in its units (x) against the channel's output (y), from
   // the data, the selected voice's pairs sorted by source; a faint histogram of the source.
-  if (src && !blind()) kids.push(transferCurve(l, c, b, src, outW, units));
+  if (src) kids.push(transferCurve(l, c, b, src, outW, units));
   box.replaceChildren(...kids);
 }
 function transferCurve(l, c, b, src, outW) {

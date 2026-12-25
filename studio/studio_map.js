@@ -116,7 +116,10 @@ function showView() {
   $("mapfig").hidden = rings; $("ringfig").hidden = !rings; $("map-h").textContent = rings ? "Rings" : "Map";
   // The map's own side panels say nothing about the rings: Rings takes the whole width.
   $("panel-map").classList.toggle("ringsview", rings);
-  $("mapviewbox").replaceChildren(mapViewPicker(() => { showView(); renderMap(true); }));
+  // A new picker takes the old one's place; a keyboard on the old one stays on the chosen view.
+  const box = $("mapviewbox"), had = box.contains(document.activeElement);
+  box.replaceChildren(mapViewPicker(() => renderMap(true)));
+  if (had) box.querySelector('[aria-checked="true"]')?.focus({ preventScroll: true });
   const cv = $("ringcv"); if (!cv.onkeydown) cv.onkeydown = (e) => ringKeys(e, seek);
 }
 export function renderMap(full) {
@@ -182,7 +185,7 @@ export function renderMap(full) {
     if (tr && compiled.has(tr.id)) {
       if (resize) {
         let r = l.radius;
-        if (l.size === "value") { try { const row = view(trackField(tr)).rows.find((x) => x.voice === s.v); const val = row?.values[i]; r = val == null ? l.radius * 0.55 : l.radius * (0.65 + 1.5 * Math.max(0, Math.min(1, val))); } catch (_) { /* hidden */ } }
+        if (l.size === "value") { try { const row = view(trackField(tr)).rows.find((x) => x.voice === s.v); const val = row?.values[i]; r = val == null ? l.radius * 0.55 : l.radius * (0.65 + 1.5 * Math.max(0, Math.min(1, val))); } catch (_) { /* no view */ } }
         s.c.setAttribute("d", shapeD(l.shape, S.MAP.px[s.v], S.MAP.py[s.v], r * k));
       }
       if (l.lit && sounding) lit = sounding.has(`${compiled.get(tr.id)}:${s.v}`);

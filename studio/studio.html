@@ -17,6 +17,7 @@
     <button role="tab" id="tab-map" aria-controls="panel-map" aria-selected="false" tabindex="-1">Map</button>
     <button role="tab" id="tab-sources" aria-controls="panel-sources" aria-selected="false" tabindex="-1" title="Every source in the Sources file, and any file you opened: weave a source into this take">Sources</button>
     <button role="tab" id="tab-composer" aria-controls="panel-composer" aria-selected="false" tabindex="-1">Composer</button>
+    <button role="tab" id="tab-inspector" aria-controls="panel-inspector" aria-selected="false" tabindex="-1">Inspector</button>
   </div>
   <label class="pick" id="packpick">Pack <select id="entry"></select></label>
   <button id="owndata" type="button" title="Open your own data: one or more source files (sg-source-json) from this machine. Nothing is sent anywhere">Open your data</button>
@@ -25,7 +26,6 @@
   <label class="pick" id="takepick">Take <select id="take"></select></label>
   <span id="rev" class="mono mute" title="The take's revision: every edit is an op in its history"></span>
   <span class="grow"></span>
-  <label class="check" title="H · Values hidden: the engine hides every value (lines, numbers, the catalogue's fields); you work by ear"><input id="hide" type="checkbox"> Values hidden</label>
   <button id="listen" type="button" class="phonly" aria-pressed="false" title="Make the take into a sound file and play it: it goes on with the screen off">Listen</button>
   <button id="guidebtn" type="button" aria-expanded="false" aria-controls="guide" title="G · The pack's tutorial, a step at a time">Guide</button>
   </div>
@@ -42,7 +42,7 @@
 </header>
 
 <div id="phpack" class="phpack" hidden></div>
-<div id="phmore" class="phmore" role="group" aria-label="Sources" hidden><button type="button" data-tab="composer" aria-pressed="true">Take file</button><button type="button" data-tab="sources" aria-pressed="false">Source files</button></div>
+<div id="phmore" class="phmore" role="group" aria-label="Sources" hidden><button type="button" data-tab="composer" aria-pressed="true">Take file</button><button type="button" data-tab="sources" aria-pressed="false">Source files</button><button type="button" data-tab="inspector" aria-pressed="false">Inspector</button></div>
 <div id="phsub" class="phmore" role="group" aria-label="Tracks view" hidden><button type="button" data-sub="lanes" aria-pressed="true">Lanes</button><button type="button" data-sub="eda" aria-pressed="false">EDA</button><button type="button" data-sub="drums" aria-pressed="false">Drums</button><button type="button" data-sub="drones" aria-pressed="false">Drones</button><button type="button" id="phzoom" title="Zoom the lanes: the whole take, 3 times, 8 times">1×</button></div>
 <main class="panels">
 <div id="panel-studio" role="tabpanel" aria-labelledby="tab-studio" class="studio">
@@ -175,9 +175,12 @@
   </aside>
   <section class="centre"><p class="mute xo">Preview of the published page: the blocks reflow by width, and the take plays as a player piano.</p><div id="preview" class="preview"></div></section>
 </div>
+
+<div id="panel-inspector" role="tabpanel" aria-labelledby="tab-inspector" class="insp" hidden></div>
 </main>
 <footer class="status">
   <button id="logbtn" type="button" aria-expanded="false" aria-controls="log" title="Every message this session, newest first">Log <span id="logn" class="mono mute"></span></button>
+  <button id="editsbtn" type="button" aria-expanded="false" aria-controls="edits" title="T · Every edit to this take, in words, newest first">Edits <span id="editsn" class="mono mute">0</span></button>
   <button id="keysbtn" type="button" aria-expanded="false" aria-controls="keys" title="? · The keys, in a list">Keys</button>
   <span id="busy" class="busy" hidden><progress max="100"></progress><span></span></span>
   <output id="toast" aria-live="off"></output>
@@ -186,6 +189,18 @@
 <div id="listenbar" class="listenbar" role="region" aria-label="Listen" hidden><span id="listenname"></span><span id="listenold" class="small" hidden>from before your last edit</span><audio id="listenau" controls preload="auto"></audio><button id="listenloop" type="button" aria-pressed="false" title="Play it again when it ends">Repeat</button><button id="listenclose" type="button" title="Close the Listen bar and forget this sound">Close</button></div>
 <nav id="phnav" class="phnav" aria-label="Panels" hidden><button type="button" data-ph="data">Data</button><button type="button" data-ph="tracks">Tracks</button><button type="button" data-ph="sound">Sound</button><button type="button" data-ph="more" title="The pack: open, save or import, its source files and the take file">Sources</button></nav>
 <section id="log" class="log" aria-label="Log" hidden><ol id="logl"></ol></section>
+<section id="edits" class="log edits" aria-label="Edits" tabindex="-1" hidden>
+  <div class="editsbar">
+    <button id="editssave" type="button" title="Save this take's edit log as a JSON file">Save edit log</button>
+    <button id="editsopen" type="button" title="Open an edit log file to inspect and replay on this take">Open edit log</button>
+    <input id="editsfile" type="file" accept=".json,application/json" hidden>
+    <button id="editsreplay" type="button" class="primary" hidden title="Run the opened edit log on this take, all or none">Replay</button>
+    <p id="editsinfo" class="small"></p>
+  </div>
+  <p id="editsempty" class="mute small" hidden>No edits yet. Change something and it is listed here.</p>
+  <ol id="editsl"></ol>
+  <div class="editsfoot"><button id="editsmore" type="button" hidden>Show 50 older</button></div>
+</section>
 <section id="keys" class="log keys" aria-label="Keys" tabindex="0" hidden><table><caption class="sr">Keys</caption><thead><tr><th scope="col">Key</th><th scope="col">What it does</th></tr></thead><tbody id="keysl"></tbody></table></section>
 <dialog id="import" class="import" aria-labelledby="imp-h">
   <div class="imp-top"><h2 id="imp-h">Import a table</h2><div id="imp-tabs" class="imp-tabs" role="group" aria-label="Tables"></div><button id="imp-add" type="button">Add tables</button><input id="imp-file" type="file" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain" multiple hidden></div>

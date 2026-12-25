@@ -3,7 +3,7 @@ import { get, readSource, safeRel, stage, timeLabels } from "./sources.js";
 import { isOwn, linksOf } from "./own.js";
 import { reading } from "./progress.js";
 import { el, lineChart, MON } from "./studio_ui.js";
-import { $, blind, BLOCKS, cmd, S, say, toast } from "./studio_state.js";
+import { $, BLOCKS, cmd, S, say, toast } from "./studio_state.js";
 import { addLayer, edit, uniqueId } from "./studio_edits.js";
 import { recodeCard } from "./studio_recode.js";
 import { catalogueBoxes } from "./studio_render.js";
@@ -122,8 +122,8 @@ export function renderSourcesTab() {
     el("h3", { textContent: src.title }),
     el("div", { className: "meta" }, el("span", {}, el("b", { textContent: src.kind })), el("span", { textContent: `${src.first_date} to ${src.last_date}` }), el("span", { textContent: `${src.stations.length} stations` }), el("span", { textContent: src.licence }), el("span", { textContent: src.used_by.length ? `in packs: ${src.used_by.join(", ")}` : "in no pack" })),
     el("details", {}, el("summary", { textContent: "Provenance" }), el("p", { textContent: src.provider }), el("p", { textContent: src.citation }), el("p", { textContent: src.about })),
-    v?.cats ? el("p", { className: "mute small", textContent: `${v.variable}: ${v.long_name} · categories, not amounts: ${v.cats.map((c) => `${c.label}${blind() ? "" : ` ${c.n.toLocaleString("en")}`}`).join(", ")}${blind() ? "" : `; no label ${v.n_gaps.toLocaleString("en")}`}` })
-      : v ? el("p", { className: "mute small", textContent: `${v.variable}: ${v.long_name}, ${v.units} · ${v.n_values.toLocaleString("en")} values, ${v.n_gaps.toLocaleString("en")} gaps${v.kept ? ` · ${v.long_name}: ${v.kept.toLocaleString("en")} cells, kept as gaps` : ""}${blind() ? "" : ` · ${fmt(v.min)} to ${fmt(v.max)}`}` }) : ""));
+    v?.cats ? el("p", { className: "mute small", textContent: `${v.variable}: ${v.long_name} · categories, not amounts: ${v.cats.map((c) => `${c.label} ${c.n.toLocaleString("en")}`).join(", ")}; no label ${v.n_gaps.toLocaleString("en")}` })
+      : v ? el("p", { className: "mute small", textContent: `${v.variable}: ${v.long_name}, ${v.units} · ${v.n_values.toLocaleString("en")} values, ${v.n_gaps.toLocaleString("en")} gaps${v.kept ? ` · ${v.long_name}: ${v.kept.toLocaleString("en")} cells, kept as gaps` : ""} · ${fmt(v.min)} to ${fmt(v.max)}` }) : ""));
   const rc = recodeCard(src); // an imported source of your own: About and recode
   if (rc) $("srccard").append(rc);
   const tbl = el("table", { className: "stations" }, el("thead", {}, el("tr", {}, ...["Station", "Id", "Elevation", "From", "To", "Values"].map((h) => el("th", { textContent: h })))));
@@ -157,10 +157,8 @@ async function drawSourceChart(src, v) {
   const fin = rows.flat().filter((x) => x != null);
   if (!fin.length) { $("srccap").textContent = `No ${v.variable} values from ${a} to ${b}.`; return; }
   const labels = stamps.slice(k0, k1 + 1);
-  // Blind mode reaches the Sources chart too: no curve, only its extent in words.
-  if (blind()) { svg.replaceChildren(); svg.setAttribute("aria-label", `${v.variable} from ${a} to ${b}: hidden while numbers are off`); $("srccap").textContent = `${v.variable} from ${a} to ${b}: hidden while numbers are off (H).`; return; }
   if (v.cats) { categoryStrip(svg, v, rows, r.descriptor.sites, a, b); return; }
-  lineChart(svg, { labels, rows: rows.map((values, i) => ({ name: r.descriptor.sites[i].name, values })), units: `${v.variable} (${v.units})`, W: Math.round(svg.getBoundingClientRect().width) || 900, H: 220, blind: blind(), onStep: say });
+  lineChart(svg, { labels, rows: rows.map((values, i) => ({ name: r.descriptor.sites[i].name, values })), units: `${v.variable} (${v.units})`, W: Math.round(svg.getBoundingClientRect().width) || 900, H: 220, onStep: say });
   svg.setAttribute("aria-label", `${v.variable} in ${v.units} at ${rows.length} stations from ${a} to ${b}`);
   $("srccap").textContent = `${v.long_name} (${v.units}), ${a} to ${b}${daily ? ", the open take's year" : ""}: ${r.descriptor.sites.map((x) => x.name).join(", ")}. Gaps are breaks.`;
 }
@@ -213,7 +211,7 @@ function renderWeave(src, v) {
   if (src.own) {
     // An opened file is already in the take: its fields, and its variables the take does not read
     // yet, are added here as in the catalogue (Studio tab; Data on a phone).
-    const boxes = blind() ? [] : catalogueBoxes(src.id);
+    const boxes = catalogueBoxes(src.id);
     const why = boxes.length ? "This file is open in the take. Add any of its variables as a layer: + notes or + drone for a field the take reads, + layer under \u201cmore\u201d for one it does not read yet."
       : "This file is open in the take. Its variables are listed in the catalogue (the Studio tab; Data on a phone).";
     $("srcweave").replaceChildren(el("div", { className: "weave" }, el("p", { className: "why", textContent: why }), ...boxes));

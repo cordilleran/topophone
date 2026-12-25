@@ -5,7 +5,7 @@
 // Two copies of the year, dim and lit, are drawn once per build with their ticks and labels; a
 // frame draws the dim copy, the lit copy clipped to the hand's sweep, and the hand.
 import { el, fmtAxis, picker } from "./studio_ui.js";
-import { $, barAt, blind, COLORS, layerColor, medianRow, nowT, S, say, view } from "./studio_state.js";
+import { $, barAt, COLORS, layerColor, medianRow, nowT, S, say, view } from "./studio_state.js";
 import { trackField } from "./studio_edits.js";
 import { describeField, unitsOf } from "./studio_tracks.js";
 import { chordWordsAt } from "./studio_harmony.js";
@@ -26,10 +26,10 @@ const wyOf = (d) => { const x = new Date(d); return x.getUTCFullYear() + (x.getU
 const wyStart = (wy) => Date.UTC(wy - 1, 9, 1);
 
 // The rings' rows: what each ring reads, its colour, its values a step, and the measured field
-// under a layer with steps. Values hidden: the shapes come from what the lanes already hold.
+// under a layer with steps.
 function ringRows() {
   const out = [], seen = new Set(), compiled = new Set(S.SCORE.tracks.map((t) => t.id));
-  const add = (r) => { if (seen.has(r.field)) return; seen.add(r.field); let v = null; try { v = view(r.field); } catch (_) { /* hidden */ } out.push({ ...r, v, row: v ? medianRow(v) : null, made: !!describeField(r.field)?.method }); };
+  const add = (r) => { if (seen.has(r.field)) return; seen.add(r.field); let v = null; try { v = view(r.field); } catch (_) { /* no view: a plain band */ } out.push({ ...r, v, row: v ? medianRow(v) : null, made: !!describeField(r.field)?.method }); };
   for (const l of S.DOC.layers || []) if (l.loaded !== false) add({ id: l.id, name: l.name || l.id, field: l.id, color: layerColor(l), of: l.of && (l.steps || []).length ? l.of : null });
   S.DOC.tracks.filter((t) => compiled.has(t.id) && !t.layer).forEach((t, k) => { const f = trackField(t); if (f) add({ id: f, name: f, field: f, color: COLORS[(out.length + k) % COLORS.length], of: null }); });
   const lf = S.DOC.harmony.loop?.field; if (lf) add({ id: lf, name: `chord loop: ${lf}`, field: lf, color: COLORS[out.length % COLORS.length], of: null, loop: true });
@@ -56,7 +56,7 @@ function shade(hex, f) {
 // turn when the labels are not dates.
 function yearOf(i) {
   const bars = S.SCORE.bars, d = dayOf(bars[i]?.label);
-  if (d == null || bars.some((b, k) => k < 3 && dayOf(b.label) == null)) return { wy: null, a: 0, len: bars.length, at: (k, f) => k + f };
+  if (d == null || bars.slice(0, 3).some((b) => dayOf(b.label) == null)) return { wy: null, a: 0, len: bars.length, at: (k, f) => k + f };
   const wy = wyOf(d), a = wyStart(wy), len = wyStart(wy + 1) - a;
   const D = S.RINGDAYS?.bars === bars ? S.RINGDAYS.days : (S.RINGDAYS = { bars, days: bars.map((b) => dayOf(b.label)) }).days;
   // A step's place: its day, and part way to the next step's day (or one step on, at the end).
@@ -103,7 +103,7 @@ export function build(i) {
   $("ringcap").textContent = rows.length ? `One ring a layer, from the middle out; a ring's height is its value against its own lowest and highest over the take.${rows.some((r) => r.made) ? " A dashed ring reads a made field." : ""}${rows.length > drawn.length ? ` ${rows.length - drawn.length} more in the table: the rings narrow under ${SMALL} px.` : ""}` : "This take plays no field: no rings.";
   return S.RINGS;
 }
-const keyOf = (i) => `${yearOf(i).wy}|${Math.round($("ringfig").getBoundingClientRect().width)}|${blind()}|${S.DOC.layers?.length}|${RINGS.pad || 0}`;
+const keyOf = (i) => `${yearOf(i).wy}|${Math.round($("ringfig").getBoundingClientRect().width)}|${S.DOC.layers?.length}|${RINGS.pad || 0}`;
 
 // A frame at time t: rebuild on a new year, a new score or a new size; then the copies and the hand.
 export function at(t) {
@@ -120,10 +120,9 @@ export function at(t) {
 }
 
 // The values table at step i: each ring's value as played, and as measured under a layer's steps.
-// Values hidden empties the numbers; the names, the made marks and the chord stay.
 export function table(i) {
   const R = S.RINGS; if (!R) return;
-  const hide = blind(), bar = S.SCORE.bars[i], fmt = (x, u) => (x == null ? "gap" : hide ? "·" : `${fmtAxis(x)}${u && u !== "0 to 1" ? ` ${u}` : ""}`);
+  const bar = S.SCORE.bars[i], fmt = (x, u) => (x == null ? "gap" : `${fmtAxis(x)}${u && u !== "0 to 1" ? ` ${u}` : ""}`);
   $("ringnow").textContent = `${bar.label}${R.Y.wy != null ? ` · water year ${R.Y.wy}` : ""} · ${chordWordsAt(i)}`;
   const t = el("table", { className: "ringtab" });
   t.append(el("caption", { textContent: `The rings at ${bar.label}` }), el("thead", {}, el("tr", {}, ...["Ring", "Played", "Measured"].map((x) => el("th", { scope: "col", textContent: x })))));
@@ -131,7 +130,7 @@ export function table(i) {
   R.rows.forEach((r, q) => {
     const sw = el("span", { className: "sw" }); sw.style.background = r.color; sw.setAttribute("aria-hidden", "true");
     const nm = el("th", { scope: "row" }, sw, `${r.name}${r.made ? " (made)" : ""}${q >= R.drawn.length ? " (table only)" : ""}`);
-    tb.append(el("tr", {}, nm, el("td", { className: "mono", textContent: r.row ? fmt(r.row[i], unitsOf(r.field)) : hide ? "·" : "gap" }), el("td", { className: "mono", textContent: r.of ? (r.src ? `${fmt(r.src[i], unitsOf(r.of))}` : hide ? "·" : "gap") : "as played" })));
+    tb.append(el("tr", {}, nm, el("td", { className: "mono", textContent: r.row ? fmt(r.row[i], unitsOf(r.field)) : "gap" }), el("td", { className: "mono", textContent: r.of ? (r.src ? `${fmt(r.src[i], unitsOf(r.of))}` : "gap") : "as played" })));
   });
   t.append(tb); $("ringtab").replaceChildren(t);
 }
@@ -143,8 +142,8 @@ export function ringKeys(e, seek) {
   if (j == null) return;
   e.preventDefault(); e.stopPropagation();
   const k = Math.max(0, Math.min(n - 1, j)); seek(S.SCORE.bars[k].t); at(S.SCORE.bars[k].t);
-  const R = S.RINGS, hide = blind();
-  say(`${S.SCORE.bars[k].label}, ${chordWordsAt(k)}. ${R.rows.slice(0, 4).map((r) => `${r.name} ${hide ? "" : r.row?.[k] == null ? "gap" : fmtAxis(r.row[k])}`).join("; ")}.`);
+  const R = S.RINGS;
+  say(`${S.SCORE.bars[k].label}, ${chordWordsAt(k)}. ${R.rows.slice(0, 4).map((r) => `${r.name} ${r.row?.[k] == null ? "gap" : fmtAxis(r.row[k])}`).join("; ")}.`);
 }
 export const ringStats = () => ({ rings: S.RINGS?.rows.length ?? 0, drawn: S.RINGS?.drawn.length ?? 0, wy: S.RINGS?.Y.wy ?? null, build: RINGS.ms.build, frame: RINGS.ms.frame, rows: [...document.querySelectorAll("#ringtab tbody tr")].map((tr) => [...tr.children].map((c) => c.textContent)) });
 // The cost check: n frames across the take timed together (Firefox rounds each reading to a

@@ -1,11 +1,10 @@
 // Voices: what each voice of a take actually plays, read from the compiled score. Pure: it reads
 // nothing and loads nothing, so the roll can carry it as it carries the line chart, and a Voices chart in the
 // Map and charts tab can call the same three functions later.
-//   Voices.build(score, { hidden })  one lane per track (per voice, for a score with no tracks), each with the
+//   Voices.build(score)              one lane per track (per voice, for a score with no tracks), each with the
 //                                    notes that sound: onset, duration, pitch, level after the faders and gates
 //   Voices.at(v, t)                  what sounds at song time t, one entry per lane
 //   Voices.table(v)                  the same as a table of words: head and rows of text, for a screen reader
-// With `hidden` (values hidden) a note keeps its place in time and nothing else: no pitch, no level.
 // A made part (the opening and the ending, which sit on no track) is drawn from its own lane; a note
 // under a fade or a gate's ramp has its fader factor away from the track's own level, and says so.
 
@@ -22,7 +21,7 @@ function stepOf(bars, t) {
   return Math.max(0, Math.min(bars.length - 1, a + (k.dur > 0 ? (t - k.t) / k.dur : 0)));
 }
 
-function voicesBuild(score, { hidden = false } = {}) {
+function voicesBuild(score) {
   const bars = score.bars || [], tracks = score.tracks || [];
   const solo = tracks.some((x) => x.solo);
   // A take's lanes are its tracks; an older score has no tracks and its lanes are its voices.
@@ -35,9 +34,8 @@ function voicesBuild(score, { hidden = false } = {}) {
     if (!L) return;
     if (item.level <= 0) { L.silenced++; if (item.kind === "note") L.silencedNotes++; return; }
     const factor = L.own > 0 ? item.gain / L.own : 1;
-    const fade = item.kind !== "drone" && Math.abs(factor - 1) > 1e-9;
+    const fade = item.kind !== "drone" && item.kind !== "texture" && Math.abs(factor - 1) > 1e-9;
     const out = { t: item.t, dur: item.dur, step: stepOf(bars, item.t), end: stepOf(bars, item.t + item.dur), pitch: item.pitch, level: item.level, kind: item.kind, made: L === made, fade, label: item.label };
-    if (hidden) { out.pitch = null; out.level = null; }
     L.notes.push(out);
   };
   const byVoice = !tracks.length;
@@ -52,7 +50,7 @@ function voicesBuild(score, { hidden = false } = {}) {
     // Why a lane has nothing, in the order a person would look: the mute, the solo, the fader, the rest.
     L.why = L.count ? "" : L.muted ? "muted" : L.soloElsewhere ? "silent while another track is solo" : L.silenced ? "fader at zero" : "no notes: gated shut, or nothing in the window";
   }
-  return { duration: score.duration, steps: bars.length, labels: bars.map((b) => b.label), hidden, lanes: all };
+  return { duration: score.duration, steps: bars.length, labels: bars.map((b) => b.label), lanes: all };
 }
 
 // What sounds at song time t: per lane, its sounding notes (a hit sounds for 0.1 s).
@@ -60,13 +58,12 @@ function voicesAt(v, t) {
   return v.lanes.map((L) => ({ name: L.name, sounding: L.notes.filter((n) => n.t <= t && t < n.t + Math.max(n.dur, 0.1)) }));
 }
 
-// The lanes in words: one row a lane. Values (pitch, level) only when they are not hidden.
+// The lanes in words: one row a lane. Values are pitch and level.
 function voicesTable(v) {
   const at = (s) => v.labels[Math.min(v.labels.length - 1, Math.floor(s))] ?? "";
-  const head = ["Voice", "State", "Notes", "First", "Last"].concat(v.hidden ? [] : ["Lowest", "Highest", "Loudest"]);
+  const head = ["Voice", "State", "Notes", "First", "Last", "Lowest", "Highest", "Loudest"];
   const rows = v.lanes.map((L) => {
     const base = [L.name, L.why || (L.kind === "made" ? "made part" : "sounds"), String(L.count), L.count ? at(L.notes[0].step) : "", L.count ? at(L.notes[L.count - 1].step) : ""];
-    if (v.hidden) return base;
     const p = L.notes.map((n) => n.pitch).filter((x) => x != null), lv = L.notes.map((n) => n.level);
     return base.concat(p.length ? [pitchName(Math.min(...p)), pitchName(Math.max(...p))] : ["", ""], [lv.length ? String(Math.round(Math.max(...lv) * 100) / 100) : ""]);
   });

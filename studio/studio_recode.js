@@ -4,13 +4,13 @@
 // Values do not change. The id holds (own.js keepId), so every shaper still finds its source;
 // the meaning hash changes, so a take saved before is refused until it is saved again. Atomic:
 // the new source and every take of the session are built in a scratch session first, and a
-// refusal leaves the old source in place, in words. Values hidden: no text of the table shows.
+// refusal leaves the old source in place, in words.
 import { WasmSession } from "./pkg/sg_web.js";
 import { STATS, WAYS } from "./import.js";
 import { ownEntry } from "./own.js";
 import { stage } from "./sources.js";
 import { el } from "./studio_ui.js";
-import { $, blind, cmd, S, say, toast } from "./studio_state.js";
+import { $, cmd, S, say, toast } from "./studio_state.js";
 import { DRAFT_PLANS } from "./studio_edits.js";
 import { holdTake, openEntry } from "./studio_playback.js";
 
@@ -126,9 +126,8 @@ export function recodeCard(src) {
     catch (x) { msg.textContent = `Not recoded, the source is as it was: ${words(x)}`; say(msg.textContent); apply.disabled = false; }
   });
   // The recipe is the record: the answers as JSON, for sgu. They name texts and codes read from
-  // the table, so they show with the values only.
+  // the table.
   box.append(el("p", { className: "mute small", id: "rc-warn", textContent: RECODE_WARN }), apply, msg,
-    blind() ? el("p", { className: "mute small", textContent: "The recipe (the answers as JSON, for sgu) shows with the values." })
-      : el("details", {}, el("summary", { textContent: "The recipe (the answers as JSON, for sgu)" }), el("pre", { className: "mono small", id: "rc-recipe", textContent: JSON.stringify(kept.answers, null, 1) })));
+    el("details", {}, el("summary", { textContent: "The recipe (the answers as JSON, for sgu)" }), el("pre", { className: "mono small", id: "rc-recipe", textContent: JSON.stringify(kept.answers, null, 1) })));
   return box;
 }

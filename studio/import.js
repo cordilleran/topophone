@@ -30,7 +30,7 @@ const box = (label, value, on, attrs = {}) => {
   i.addEventListener("change", () => on(i.value)); return i;
 };
 
-// deps: run(id, params) -> JSON (the engine, throws in words), blind() -> bool, toast(text),
+// deps: run(id, params) -> JSON (the engine, throws in words), toast(text),
 // open(files) -> Promise<bool> (Open your data's path), ctx() -> AudioContext.
 export function importPane(deps) {
   const D = document.getElementById("import");
@@ -39,7 +39,6 @@ export function importPane(deps) {
 
   function readTable(t) {
     t.read = deps.run("table.read", { text: t.text, ...(t.decimal ? { decimal: t.decimal } : {}) });
-    t.readBlind = deps.blind(); // read once; again only when values are hidden or shown
     const cols = t.read.columns;
     // Roles the file itself settles: a column whose every cell is a date in one form is time
     // (the first such); a column of numbers is a value; anything else is left out until said.
@@ -97,9 +96,6 @@ export function importPane(deps) {
     const num = (x) => /^\s*[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?\s*$/.test(String(x)) && Number.isFinite(Number(x));
     const deg = (x, lim) => num(x) && Math.abs(Number(x)) <= lim;
     if (t.place.mode !== "column" && ll.length === 2 && !(deg(t.place.lat, 90) && deg(t.place.lon, 180))) at("imp-lat", "latitude is a number from -90 to 90, longitude from -180 to 180, in decimal degrees with a point");
-    // With values hidden the texts are not named (no cell's text shows), and the engine's refusal
-    // of an unnamed text would quote them: keep other texts as gaps, or show the values first.
-    if (deps.blind()) for (const [c, j] of vals) if (!c.otherGap && t.read.columns[j].texts) at(`imp-other-${j}`, `show values (H) to name each text in ${t.read.header[j]}, or keep other texts as gaps`);
     for (const [c, j] of vals) for (const [k, x] of Object.entries(c.texts)) {
       if (x.as === "flag" && String(x.value ?? "").trim() !== "" && !num(x.value)) at(`imp-role-${j}`, `the value ${k} stands for in ${t.read.header[j]} is a number, or left empty`);
     }
@@ -133,34 +129,33 @@ export function importPane(deps) {
 
   // ---- Left: the table as read, as a grid. Each header: the column's name, its role menu, the
   // reader's guess while the role is the file's, and the profile (counts and forms; ranges and
-  // common texts only while values show, as the engine reads them). Values hidden: no row.
+  // common texts), as the engine reads them.
   const roleWords = Object.fromEntries(ROLES);
-  function profile(c, blind) {
+  function profile(c) {
     const bits = [];
     if (c.date_forms.length) bits.push(`dates: ${c.date_forms.map((f) => FORMS[f] || f).join(" or ")}${c.has_time ? ", with times" : ""}${c.has_zone ? ", some with a zone" : ""}`);
     else {
-      if (c.numbers) bits.push(`${c.numbers.toLocaleString("en")} number${c.numbers === 1 ? "" : "s"}${!blind && c.lowest != null ? ` from ${c.lowest} to ${c.highest}` : ""}`);
-      if (c.texts) bits.push(`${c.texts.toLocaleString("en")} text${c.texts === 1 ? "" : "s"}${!blind && c.common_texts.length ? ` (${c.common_texts.map(([k, n]) => `${k} ${n}`).join(", ")})` : ""}`);
+      if (c.numbers) bits.push(`${c.numbers.toLocaleString("en")} number${c.numbers === 1 ? "" : "s"}${c.lowest != null ? ` from ${c.lowest} to ${c.highest}` : ""}`);
+      if (c.texts) bits.push(`${c.texts.toLocaleString("en")} text${c.texts === 1 ? "" : "s"}${c.common_texts.length ? ` (${c.common_texts.map(([k, n]) => `${k} ${n}`).join(", ")})` : ""}`);
     }
     if (c.empty) bits.push(`${c.empty.toLocaleString("en")} empty`);
     if (c.distinct < c.numbers + c.texts) bits.push(`${c.distinct.toLocaleString("en")} different`);
     return bits.join("; ");
   }
   function left(t) {
-    const r = t.read, blind = deps.blind(), dl = { ",": "comma", "\t": "tab", ";": "semicolon" }[r.delimiter] || r.delimiter;
+    const r = t.read, dl = { ",": "comma", "\t": "tab", ";": "semicolon" }[r.delimiter] || r.delimiter;
     const kids = [el("p", { className: "small", textContent: `${t.name}: ${r.rows.toLocaleString("en")} rows, ${dl}-separated, decimal mark ${r.decimal ?? "not known (asked)"}.` })];
     const heads = r.columns.map((c, j) => {
       const h = r.header[j], col = t.cols[j];
       const role = sel(`Role of ${h}`, ROLES, col.role, (v) => setRole(t, j, v)); role.id = `imp-role-${j}`;
       const th = el("th", { scope: "col", className: "imp-head" }, el("span", { className: "sr", textContent: `Column ${h}, ` }), el("b", { textContent: h, "aria-hidden": "true" }), role,
-        el("span", { className: "small mute imp-guess", textContent: col.auto ? `read as ${roleWords[col.role]}` : "" }), el("span", { className: "small imp-prof", textContent: profile(c, blind) }));
-      if (!blind && r.numbers && c.numbers > 1 && !c.date_forms.length) th.append(strip(r.numbers[j], `${h}: ${c.numbers} numbers in row order`));
+        el("span", { className: "small mute imp-guess", textContent: col.auto ? `read as ${roleWords[col.role]}` : "" }), el("span", { className: "small imp-prof", textContent: profile(c) }));
+      if (c.numbers > 1 && !c.date_forms.length) th.append(strip(r.numbers[j], `${h}: ${c.numbers} numbers in row order`));
       return th;
     });
-    const tbl = el("table", { className: "imp-rows imp-grid" }, el("caption", { className: "sr", textContent: blind ? "The columns as read; rows hidden while values are hidden" : "The first rows as read, with each column's role" }), el("thead", {}, el("tr", {}, ...heads)));
-    if (!blind && r.head) tbl.append(el("tbody", {}, ...r.head.map((row) => el("tr", {}, ...row.map((c) => el("td", { textContent: c == null ? "" : String(c) }))))));
+    const tbl = el("table", { className: "imp-rows imp-grid" }, el("caption", { className: "sr", textContent: "The first rows as read, with each column's role" }), el("thead", {}, el("tr", {}, ...heads)));
+    tbl.append(el("tbody", {}, ...r.head.map((row) => el("tr", {}, ...row.map((c) => el("td", { textContent: c == null ? "" : String(c) }))))));
     kids.push(el("div", { className: "imp-scroll" }, tbl));
-    if (blind || !r.head) kids.push(el("p", { className: "mute small", textContent: "The rows are hidden while values are hidden; counts and forms show." }));
     for (const n of r.notes) kids.push(el("p", { className: "mute small", textContent: n }));
     return el("section", { className: "imp-left", "aria-label": "The table as read" }, ...kids);
   }
@@ -237,9 +232,7 @@ export function importPane(deps) {
           og.addEventListener("change", () => { c.otherGap = og.checked; render(); });
           row.append(el("label", { className: "small" }, og, ` Other texts are gaps (${pc.texts.toLocaleString("en")} text${pc.texts === 1 ? "" : "s"} in ${h[j]})`));
         }
-        // While values are hidden no cell's text shows: the texts are named once values show (H).
-        if (deps.blind() && pc.texts && !c.otherGap) row.append(el("span", { className: "small", textContent: `Show values (H) to name each text in ${h[j]}, or keep other texts as gaps.` }));
-        for (const [k, n] of deps.blind() ? [] : pc.common_texts) {
+        for (const [k, n] of pc.common_texts) {
           const x = (c.texts[k] ??= { as: "", meaning: "", value: "" });
           const line = el("div", { className: "imp-text" }, el("span", { className: "small", textContent: `${JSON.stringify(k)} ${n}×` }),
             sel(`What ${k} in ${h[j]} is`, [["", c.otherGap ? "a gap, as other texts" : "choose: a gap or a flag"], ["gap", "a gap"], ["flag", "a flag"]], x.as, (v) => { x.as = v; render(); }));
@@ -280,8 +273,6 @@ export function importPane(deps) {
     }));
     if (!T.length) { body.replaceChildren(el("p", { className: "mute", textContent: "Pick one or more CSV or TSV tables. Each becomes its own source; nothing leaves this machine." })); return; }
     const t = T[cur];
-    // Values hidden or shown since it was read: read again, so the engine decides what shows.
-    if (t.readBlind !== deps.blind()) { readTable(t); t.readBlind = deps.blind(); }
     body.replaceChildren(left(t), right(t));
     D.querySelector("#imp-hear").disabled = false;
     if (fid && !D.contains(document.activeElement)) D.querySelector(`#${CSS.escape(fid)}`)?.focus();
@@ -293,7 +284,6 @@ export function importPane(deps) {
     if (hearing) { hearing.stop(); return; }
     const t = T[cur];
     if (!t) return;
-    if (deps.blind() || !t.read.numbers) { msg("Hearing needs the values: show them (H), then Hear."); return; }
     const cols = t.cols.map((c, j) => [c, j]).filter(([c]) => c.role === "value");
     if (!cols.length) { msg("Choose a value column to hear."); return; }
     const ctx = deps.ctx(), g = ctx.createGain(); g.gain.value = 0; g.connect(ctx.destination);

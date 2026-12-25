@@ -1,6 +1,6 @@
 // The studio: harmony (the dial), regions and the chord lane. Split from studio.js.
 import { closePopover, el, fmtAxis, picker, popover, sv } from "./studio_ui.js";
-import { $, barAt, blind, layerById, medianRow, MODES, NOTE, noteName, nowT, S, say, toast, view, xStep } from "./studio_state.js";
+import { $, barAt, layerById, medianRow, MODES, NOTE, noteName, nowT, S, say, toast, view, xStep } from "./studio_state.js";
 import { edit, setHarmony, uniqueId } from "./studio_edits.js";
 import { DOCK, renderAll, restoreFocus, showDock } from "./studio_render.js";
 import { showPane } from "./studio_pane.js";
@@ -393,42 +393,49 @@ function deriveUnusedElsewhere(id) {
   const has = (x) => (Array.isArray(x) ? x.some(has) : x && typeof x === "object" ? Object.values(x).some(has) : x === id);
   return !has(doc);
 }
+// The take's reduce derive of these, if it has one: a field picked again is not reduced twice.
+const reducedBy = (of, stat) => (S.DOC.derive || []).find((d) => d.op === "reduce" && d.of === of && d.stat === stat);
+// The op that drops the loop's reduce derive as the loop leaves it for `next`, if nothing else reads it.
+// Only a median or a mean, which this card adds; any other statistic is the take's own and stays.
+function dropReduce(next) {
+  const d = (S.DOC.derive || []).find((x) => x.op === "reduce" && (x.stat === "median" || x.stat === "mean") && x.id === S.DOC.harmony.loop?.field);
+  return d && d.id !== next && deriveUnusedElsewhere(d.id) ? [{ op: "remove", path: `/derive/@${d.id}` }] : [];
+}
 function applyLoopField(f, split = "auto", prev = null, stat = "median") {
   const h = S.DOC.harmony, baseOps = !prev && h.progression ? [{ op: "remove", path: "/harmony/progression" }] : [];
   if (f.voices > 1) {
-    const id = uniqueId(`${f.name}_${stat}`);
+    const red = reducedBy(f.name, stat), id = red?.id ?? uniqueId(`${f.name}_${stat}`);
     let vals = [];
-    try { vals = reduceRow(view(f.name), stat); } catch (_) { /* hidden */ }
+    try { vals = reduceRow(view(f.name), stat); } catch (_) { /* no view */ }
     const res = loopFor(id, split, { prev, vals, usual: usualSpec(f.name) });
     if (res.error) { toast(`Not changed: ${res.error}.`, 6000); return false; }
-    return edit([...baseOps, deriveOp({ op: "reduce", id, of: f.name, stat }), { op: prev ? "replace" : "add", path: "/harmony/loop", value: res.loop }], `chords loop by ${id} (${stat} of ${f.name})`);
+    return edit([...baseOps, ...(red ? [] : [deriveOp({ op: "reduce", id, of: f.name, stat })]), { op: prev ? "replace" : "add", path: "/harmony/loop", value: res.loop }, ...dropReduce(id)], `chords loop by ${id} (${stat} of ${f.name})`);
   }
   const res = loopFor(f.name, split, { prev });
   if (res.error) { toast(`Not changed: ${res.error}.`, 6000); return false; }
-  return edit([...baseOps, { op: prev ? "replace" : "add", path: "/harmony/loop", value: res.loop }], `chords loop by ${f.name}`);
+  return edit([...baseOps, { op: prev ? "replace" : "add", path: "/harmony/loop", value: res.loop }, ...dropReduce(f.name)], `chords loop by ${f.name}`);
 }
 function switchReduceStat(red, stat) {
   const lp = S.DOC.harmony.loop;
   if (!lp || stat === red.stat) return;
   let vals = [];
-  try { vals = reduceRow(view(red.of), stat); } catch (_) { /* hidden */ }
-  const id = uniqueId(`${red.of}_${stat}`), d = { op: "reduce", id, of: red.of, stat };
+  try { vals = reduceRow(view(red.of), stat); } catch (_) { /* no view */ }
+  const kept = reducedBy(red.of, stat), id = kept?.id ?? uniqueId(`${red.of}_${stat}`), d = { op: "reduce", id, of: red.of, stat };
   const res = loopFor(id, splitKind(lp) || "auto", { prev: lp, vals, usual: usualSpec(red.of) });
   if (res.error) { toast(`Not changed: ${res.error}.`, 6000); return; }
-  const dOp = deriveUnusedElsewhere(red.id) ? { op: "replace", path: `/derive/@${red.id}`, value: d } : deriveOp(d);
-  edit([dOp, { op: "replace", path: "/harmony/loop", value: res.loop }], `chords loop by ${id} (${stat} of ${red.of})`);
+  const dOps = kept ? dropReduce(id) : [deriveUnusedElsewhere(red.id) ? { op: "replace", path: `/derive/@${red.id}`, value: d } : deriveOp(d)];
+  edit([...dOps, { op: "replace", path: "/harmony/loop", value: res.loop }], `chords loop by ${id} (${stat} of ${red.of})`);
 }
 function loopButton() {
-  const fs = loopFields(), h = S.DOC.harmony, hidden = blind();
-  const title = hidden ? "Values are hidden: show values (H) to pick a field to loop by"
-    : fs.length ? `Each range of a field (${fs[0].name} first) plays its own loop of chords${h.progression?.length ? "; your progression is replaced, and Undo brings it back" : ""}`
+  const fs = loopFields(), h = S.DOC.harmony;
+  const title = fs.length ? `Each range of a field (${fs[0].name} first) plays its own loop of chords${h.progression?.length ? "; your progression is replaced, and Undo brings it back" : ""}`
       : "This take has no field to follow";
-  const b = el("button", { type: "button", textContent: "Loop chords by a field", title, disabled: !fs.length || hidden });
+  const b = el("button", { type: "button", textContent: "Loop chords by a field", title, disabled: !fs.length });
   b.addEventListener("click", () => {
     let lastErr = null;
     for (const f of fs) {
       let vals = [];
-      try { vals = f.voices > 1 ? reduceRow(view(f.name), "median") : medianRow(view(f.name)); } catch (_) { /* hidden */ }
+      try { vals = f.voices > 1 ? reduceRow(view(f.name), "median") : medianRow(view(f.name)); } catch (_) { /* no view */ }
       const probe = loopFor(f.name, "auto", { vals, usual: usualSpec(f.name) });
       if (!probe.error) { applyLoopField(f, "auto", null, "median"); return; }
       lastErr ||= probe.error;
@@ -437,44 +444,53 @@ function loopButton() {
   });
   return b;
 }
+// The loops that never play, and why. The field is read only where the chord changes, so a loop can
+// have played steps in its range and still not sound. The engine says which loops played (S.LOOP).
+function silentLoops() {
+  const lp = S.DOC.harmony.loop; if (!lp) return "";
+  const played = new Set((S.LOOP || []).filter(Boolean).map((x) => x[0]));
+  let counts = null; try { counts = loopCounts(medianRow(view(lp.field)).filter((x) => x != null && Number.isFinite(x)), lp.edges); } catch (_) { /* no view */ }
+  const none = [], between = [];
+  lp.loops.forEach((l, i) => { if (!played.has(i)) (counts?.[i] ? between : none).push(l.id); });
+  const list = (ids) => `${ids.length === 1 ? "Loop" : "Loops"} ${ids.join(", ")}`, own = (ids) => (ids.length === 1 ? "its range" : "their ranges"), n = lp.measures * (S.MEASURE?.steps || 1);
+  return [none.length ? `${list(none)} ${none.length === 1 ? "is" : "are"} empty: no played step lands in ${own(none)}.` : "",
+    between.length ? `${list(between)} ${between.length === 1 ? "does" : "do"} not play: the field is read where the chord changes, every ${n} steps, and never lands in ${own(between)} there. A shorter chord, or fewer loops, may bring ${between.length === 1 ? "it" : "them"} in.` : ""].filter(Boolean).join(" ");
+}
 function loopEditor() {
-  const h = S.DOC.harmony, lp = h.loop, hidden = blind(), out = [];
-  const put = (v, words) => edit([v ? { op: "replace", path: "/harmony/loop", value: v } : { op: "remove", path: "/harmony/loop" }], words);
+  const h = S.DOC.harmony, lp = h.loop, out = [];
+  const put = (v, words) => edit(v ? [{ op: "replace", path: "/harmony/loop", value: v }] : [{ op: "remove", path: "/harmony/loop" }, ...dropReduce()], words);
   out.push(el("p", { className: "small mute who-chose", textContent: whoChose() }));
-  if (!hidden) {
-    const fields = loopFields();
-    out.push(el("p", { className: "small mute", textContent: "Follows" }), picker("Loop follows", fields.map((f) => ({
-      value: f.name,
-      label: f.voices > 1 ? `${f.name} (${f.voices} sites)` : f.name,
-      hint: f.voices > 1 ? `Several sites (${f.voices}): adds their median per step and loops by it` : `${f.name}: one value per step`,
-    })), lp.field, (name) => { const f = fields.find((x) => x.name === name); if (f) applyLoopField(f, "auto", lp, "median"); }, { kind: "chips" }));
-    const red = (S.DOC.derive || []).find((d) => d.id === lp.field && d.op === "reduce" && (d.stat === "median" || d.stat === "mean"));
-    if (red) {
-      out.push(el("p", { className: "small mute", textContent: `Across sites (${red.of})` }), picker("Across sites", [
-        { value: "median", label: "Median", hint: "The middle site at each step" },
-        { value: "mean", label: "Mean", hint: "The average across sites at each step" },
-      ], red.stat, (stat) => switchReduceStat(red, stat), { kind: "seg" }));
-    }
-    const uSpec = usualSpec(lp.field), SPLIT = [
-      ["auto", "Auto", "Codes for a few whole numbers, else two loops at the median"],
-      ["3", "3 shares", "Terciles: three loops that play about as often as each other"],
-      ["4", "4 shares", "Quartiles: four loops that play about as often as each other"],
-      ["5", "5 shares", "Quintiles: five loops that play about as often as each other"],
-      ["usual", "By usual", uSpec ? "Below usual, about usual, and above usual" : usualRefusal(lp.field)],
-    ];
-    out.push(el("p", { className: "small mute", textContent: "Split" }), picker("Loop split", SPLIT.map(([value, label, hint]) => ({ value, label, hint })), splitKind(lp), (sp) => {
-      const res = loopFor(lp.field, sp, { prev: lp });
-      if (res.error) { toast(`Not changed: ${res.error}.`, 6000); return; }
-      const words = sp === "usual" ? "split by usual" : sp === "auto" ? "automatic split" : `split into ${sp} equal shares`;
-      put(res.loop, `${lp.field}: ${words}`);
-    }, { kind: "seg" }));
-    const played = new Set((S.LOOP || []).filter(Boolean).map((x) => x[0]));
-    const unused = lp.loops.filter((_, i) => !played.has(i)).map((l) => l.id);
-    if (unused.length) out.push(el("p", { className: "small pairnote loopempty", role: "status", textContent: `${unused.length === 1 ? `Loop ${unused[0]} is empty` : `Loops ${unused.join(", ")} are empty`}: no played step lands in ${unused.length === 1 ? "its range" : "their ranges"}.` }));
+  const fields = loopFields();
+  out.push(el("p", { className: "small mute", textContent: "Follows" }), picker("Loop follows", fields.map((f) => ({
+    value: f.name,
+    label: f.voices > 1 ? `${f.name} (${f.voices} sites)` : f.name,
+    hint: f.voices > 1 ? `Several sites (${f.voices}): adds their median per step and loops by it` : `${f.name}: one value per step`,
+  })), lp.field, (name) => { const f = fields.find((x) => x.name === name); if (f && !(f.voices > 1 && reducedBy(f.name, "median")?.id === lp.field)) applyLoopField(f, "auto", lp, "median"); }, { kind: "chips" }));
+  const red = (S.DOC.derive || []).find((d) => d.id === lp.field && d.op === "reduce" && (d.stat === "median" || d.stat === "mean"));
+  if (red) {
+    out.push(el("p", { className: "small mute", textContent: `Across sites (${red.of})` }), picker("Across sites", [
+      { value: "median", label: "Median", hint: "The middle site at each step" },
+      { value: "mean", label: "Mean", hint: "The average across sites at each step" },
+    ], red.stat, (stat) => switchReduceStat(red, stat), { kind: "seg" }));
   }
+  const uSpec = usualSpec(lp.field), SPLIT = [
+    ["auto", "Auto", "Codes for a few whole numbers, else two loops at the median"],
+    ["3", "3 shares", "Terciles: three loops that play about as often as each other"],
+    ["4", "4 shares", "Quartiles: four loops that play about as often as each other"],
+    ["5", "5 shares", "Quintiles: five loops that play about as often as each other"],
+    ["usual", "By usual", uSpec ? "Below usual, about usual, and above usual" : usualRefusal(lp.field)],
+  ];
+  out.push(el("p", { className: "small mute", textContent: "Split" }), picker("Loop split", SPLIT.map(([value, label, hint]) => ({ value, label, hint })), splitKind(lp), (sp) => {
+    const res = loopFor(lp.field, sp, { prev: lp });
+    if (res.error) { toast(`Not changed: ${res.error}.`, 6000); return; }
+    const words = sp === "usual" ? "split by usual" : sp === "auto" ? "automatic split" : `split into ${sp} equal shares`;
+    if (put(res.loop, `${lp.field}: ${words}`) && silentLoops()) toast(silentLoops(), 8000);
+  }, { kind: "seg" }));
+  const silent = silentLoops();
+  if (silent) out.push(el("p", { className: "small pairnote loopempty", role: "status", textContent: silent }));
   lp.loops.forEach((l, i) => {
     const u = unitsOf(lp.field), e = (x) => `${fmtAxis(x)}${u && u !== "0 to 1" ? ` ${u}` : ""}`;
-    const range = hidden ? "values hidden" : i === 0 ? (lp.edges.length ? `below ${e(lp.edges[0])}` : "any value") : i === lp.loops.length - 1 ? `${e(lp.edges[i - 1])} and over` : `${e(lp.edges[i - 1])} to ${e(lp.edges[i])}`;
+    const range = i === 0 ? (lp.edges.length ? `below ${e(lp.edges[0])}` : "any value") : i === lp.loops.length - 1 ? `${e(lp.edges[i - 1])} and over` : `${e(lp.edges[i - 1])} to ${e(lp.edges[i])}`;
     const inp = el("input", { type: "text", id: `loopchords-${i}`, value: l.degrees.map((d) => degreeChord(d).num).join(" "), spellcheck: false, autocomplete: "off" });
     inp.setAttribute("aria-label", `Loop ${l.id} (${range}): chords as numerals`);
     // The echo names the chords that play: with the guard on, a swapped chord shows as "Bdim → G".
@@ -542,21 +558,16 @@ function splitAt(i) {
   writeProg(prog, `chord split at ${lab}`);
 }
 // The chord at step i in words, for the Rings readout: "loop wet · iv · Em", or the block's name.
-// With values hidden and the data placing the chords, only "chords by data", as the lane shows one
-// block (D210): the loop's name is the data's class.
 export function chordWordsAt(i) {
   const h = S.DOC.harmony, bk = chordBlocks().find((b) => b.a <= i && i < b.b);
   if (!bk) return "";
-  if (blind() && (h.loop || h.changes)) return "chords by data";
   if (h.loop && S.LOOP) { if (!bk.x) return `before the loop field: ${ROMAN[0]} · ${PCNAME[h.root_midi % 12]}`; const c = degreeChord(bk.x[1]); return `loop ${bk.id ?? bk.x[0] + 1} · ${c.num} · ${c.name}`; }
   return h.changes ? "chords by data" : chordName(bk);
 }
-// What the lane draws: the chord blocks; with values hidden and the data placing the chords, one
-// block (D163, D210); and a loop of more than 24 blocks as one block a run of one loop, so a
+// What the lane draws: the chord blocks; a loop of more than 24 blocks as one block a run of one loop, so a
 // daily take is not a barcode of 3 px chords.
 export function laneBlocks() {
-  const h = S.DOC.harmony, bks = chordBlocks(), n = S.SCORE.bars.length;
-  if (blind() && (h.loop || h.changes)) return [{ key: true, a: 0, b: n, off: 0, hidden: true }];
+  const h = S.DOC.harmony, bks = chordBlocks();
   if (!(h.loop && S.LOOP) || bks.length <= 24) return bks;
   const out = [];
   for (const bk of bks) { const last = out[out.length - 1], id = bk.x ? bk.x[0] : -1; if (last && last.run === id) { last.b = bk.b; last.n++; } else out.push({ ...bk, run: id, n: 1 }); }
@@ -570,10 +581,10 @@ export function renderChords() {
   lane.classList.toggle("locked", locked);
   const add = $("chordadd"); add.disabled = locked; add.title = h.loop ? "The chords loop by a field: change the loops in Harmony" : h.changes ? "This take changes mode with a field: open Harmony to use your own chords" : "S on the lane · Split the chord under the playhead";
   lane.replaceChildren(...bks.map((bk, k) => {
-    const d = el("div", { className: `chord${bk.key ? " key" : ""}${k === CH.at ? " at" : ""}`, id: `chord-${k}`, role: "option", textContent: bk.hidden ? "by data" : bk.group ? runWords(bk) : h.loop && S.LOOP ? nameOf(bk) : locked ? "by data" : chordName(bk) });
+    const d = el("div", { className: `chord${bk.key ? " key" : ""}${k === CH.at ? " at" : ""}`, id: `chord-${k}`, role: "option", textContent: bk.group ? runWords(bk) : h.loop && S.LOOP ? nameOf(bk) : locked ? "by data" : chordName(bk) });
     d.style.left = `${xStep(bk.a) * 100}%`; d.style.width = `${(xStep(bk.b) - xStep(bk.a)) * 100}%`;
     d.setAttribute("aria-selected", String(k === CH.at));
-    d.setAttribute("aria-label", bk.hidden ? "Chords by data; their places are hidden with the values" : bk.group ? `Run ${k + 1} of ${bks.length}, ${bk.x ? `loop ${runWords(bk)}` : "before the loop, the take's key"}, ${S.SCORE.bars[bk.a].label} to ${S.SCORE.bars[bk.b - 1].label}, ${bk.n} chords` : bk.loop ? `Chord ${k + 1} of ${bks.length}, ${bk.id ? `loop ${bk.id}, ${nameOf(bk)}` : "before the loop, the take's key"}, ${S.SCORE.bars[bk.a].label} to ${S.SCORE.bars[bk.b - 1].label}, ${bk.b - bk.a} steps`
+    d.setAttribute("aria-label", bk.group ? `Run ${k + 1} of ${bks.length}, ${bk.x ? `loop ${runWords(bk)}` : "before the loop, the take's key"}, ${S.SCORE.bars[bk.a].label} to ${S.SCORE.bars[bk.b - 1].label}, ${bk.n} chords` : bk.loop ? `Chord ${k + 1} of ${bks.length}, ${bk.id ? `loop ${bk.id}, ${nameOf(bk)}` : "before the loop, the take's key"}, ${S.SCORE.bars[bk.a].label} to ${S.SCORE.bars[bk.b - 1].label}, ${bk.b - bk.a} steps`
       : `Chord ${k + 1} of ${bks.length}, ${locked ? "by data, " : ""}${chordName(bk)}${bk.key ? ", the take's key" : `, ${QUALS.find((q) => q[0] === chordQual(bk.c))[1]}`}, ${S.SCORE.bars[bk.a].label} to ${S.SCORE.bars[bk.b - 1].label}, ${bk.b - bk.a} steps`);
     d.addEventListener("click", () => { CH.at = k; renderChords(); if (!locked) chordPopover(d, k); });
     return d;

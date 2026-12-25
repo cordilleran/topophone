@@ -27,13 +27,15 @@ h2 { font-size: 11px; font-weight: 600; color: var(--ink2); margin: 12px 0 6px; 
 .top { display: flex; flex-direction: column; gap: 6px; padding: 6px 14px; background: var(--panel); border-bottom: 1px solid var(--line); }
 .toprow { display: flex; flex-wrap: nowrap; align-items: center; gap: 12px; min-height: var(--hit); white-space: nowrap; }
 .toprow .pick select { max-width: 22vw; }
-/* The first row wraps rather than run past the screen's edge: Values hidden and Guide stay in view. */
-.toprow0 { flex-wrap: wrap; row-gap: 6px; }
-.toprow0 .pick { min-width: 0; } .toprow0 .pick select { min-width: 8em; max-width: 18vw; }
+/* The first row wraps rather than run past the screen's edge: Guide stays in view. */
+.toprow0 { flex-wrap: wrap; gap: 6px 8px; }
+#loop { flex: none; }
+@media (max-width: 1340px) { .toprow { gap: 8px; } }
+.toprow0 .pick { min-width: 0; } .toprow0 .pick select { min-width: 8em; max-width: 16vw; }
 .row0 { display: flex; align-items: center; gap: 8px; }
 .brand { font-weight: 600; color: var(--ink); font-size: 14px; }
-.tabs { display: flex; gap: 4px; }
-.tabs button { border-color: var(--line); background: transparent; }
+.tabs { display: flex; gap: 3px; }
+.tabs button { border-color: var(--line); background: transparent; padding-left: 7px; padding-right: 7px; }
 .tabs button[aria-selected="true"] { border-color: var(--blue); background: var(--raise); }
 .pick { color: var(--mute); display: flex; gap: 6px; align-items: center; }
 .primary { min-width: 84px; font-weight: 600; border-color: var(--amber); color: var(--amber); background: transparent; }
@@ -72,7 +74,6 @@ h2 { font-size: 11px; font-weight: 600; color: var(--ink2); margin: 12px 0 6px; 
 .hudrow { display: flex; gap: 6px; align-items: center; flex: none; white-space: nowrap; }
 .hudrow > span:not(.v) { overflow: hidden; text-overflow: ellipsis; max-width: 8em; }
 .hudrow .v { font-family: "DejaVu Sans Mono", monospace; color: var(--ink); }
-/* Explain's words overlay the lanes under the HUD, so nothing moves. */
 /* Explain's words sit under the ruler, in the page's flow: they push the lanes down, never cover them. */
 .hudwords { scroll-margin-top: calc(var(--hud-h) + 16px); margin: 4px 0 6px calc(var(--head-w) + 16px); padding: 8px 12px; background: rgba(19, 40, 58, 0.97); border: 1px solid var(--edge); border-radius: var(--r2); color: var(--ink2); }
 /* Messages live in the status bar at the foot of the window: nothing above moves. */
@@ -90,6 +91,26 @@ h2 { font-size: 11px; font-weight: 600; color: var(--ink2); margin: 12px 0 6px; 
 .keys td:first-child { font-family: "DejaVu Sans Mono", monospace; white-space: nowrap; }
 .log li .at { font-family: "DejaVu Sans Mono", monospace; color: var(--mute); flex-shrink: 0; }
 .log li.err { color: var(--amber); }
+.edits { max-height: 46vh; }
+.edits:focus-visible, .edits summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.editsbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+#editsinfo { margin: 0; flex: 1 1 200px; min-width: 0; color: var(--ink2); overflow-wrap: anywhere; }
+#editsinfo.err { color: var(--amber); }
+#editsempty { margin: 10px 12px; }
+.edits ol { padding: 4px 12px 8px; }
+.edits li { display: block; padding: 6px 0; }
+.edits .ehead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.edits .erev { color: var(--mute); min-width: 2.2em; flex-shrink: 0; }
+.edits .ewho { color: var(--blue); border: 1px solid var(--edge); border-radius: 3px; padding: 0 5px; font-size: 11px; flex-shrink: 0; }
+.edits .eundone { color: var(--amber); border: 1px solid var(--edge); border-radius: 3px; padding: 0 5px; font-size: 11px; flex-shrink: 0; }
+.edits .etext { flex: 1 1 180px; min-width: 0; color: var(--ink); overflow-wrap: anywhere; }
+.edits li.undone .etext { text-decoration: line-through; color: var(--mute); }
+.edits .ecopy { margin-left: auto; padding: 1px 8px; font-size: 12px; flex-shrink: 0; }
+.edits .elines { margin: 4px 0 0 2.6em; }
+.edits .elines summary { cursor: pointer; color: var(--mute); font-size: 12px; }
+.edits .eline, .edits .elinerest { display: block; font-family: "DejaVu Sans Mono", monospace; font-size: 11px; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--raise); border: 1px solid var(--line); border-radius: 4px; padding: 3px 6px; margin-top: 4px; color: var(--ink2); }
+.edits .emore { margin-top: 2px; }
+.editsfoot { padding: 4px 12px 10px; }
 .vol { display: flex; align-items: center; gap: 6px; color: var(--mute); }
 .vol input { width: 90px; accent-color: var(--amber); }
 .meter { display: inline-block; width: 46px; height: 8px; border-radius: 2px; background: var(--raise); border: 1px solid var(--edge); overflow: hidden; }
@@ -150,8 +171,8 @@ body.fit .track.sel .drives { display: block; }
 
 .eda { margin-top: 16px; padding: 4px 12px 10px; border: 1px solid var(--edge); border-radius: 6px; background: var(--panel); }
 .edafigs { display: flex; gap: 24px; flex-wrap: wrap; align-items: flex-end; }
-/* Trace keeps its columns still as the playhead moves (GW: auto-sizing distracts): a fixed layout,
-   the stage column 16em, each voice column 9em, numbers right-aligned in tabular figures. */
+/* Trace keeps its columns still as the playhead moves (auto-sizing distracts): a fixed layout,
+   the stage column 16em, each voice column 9em, cells left-aligned in tabular figures. */
 .edatrace { overflow-x: auto; }
 .edatrace .tracetab { border-collapse: collapse; font-size: var(--fs-s); table-layout: fixed; width: max-content; }
 .tracetab thead th:first-child, .tracetab tbody th { width: 16em; min-width: 16em; max-width: 16em; }
@@ -183,7 +204,7 @@ input[type=range] { accent-color: var(--amber); }
 .ringfig > figure { flex: none; max-width: 100%; }
 .ringfig figure { margin: 0; color: var(--ink); }
 #ringcv { display: block; border-radius: 6px; }
-#ringcv:focus-visible { outline: 2px solid var(--accent, var(--ink)); outline-offset: 2px; }
+#ringcv:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .ringside { display: grid; gap: 8px; flex: 1 1 280px; min-width: 0; }
 .ringtab tbody th { overflow-wrap: anywhere; }
 .ringtab { border-collapse: collapse; font-size: var(--fs-s); width: 100%; }
@@ -384,6 +405,15 @@ body.dockwide .sound > .who, body.dockwide .sound > .full { grid-column: 1 / -1;
 .edatab caption { text-align: left; color: var(--ink2); padding-bottom: 6px; }
 .edatab th, .edatab td { padding: 2px 8px; border-bottom: 1px solid var(--line); text-align: right; }
 .edatab th[scope=row] { text-align: left; color: var(--ink2); font-weight: 400; font-family: "DejaVu Sans Mono", monospace; }
+/* Heads stay in view while the rows scroll; the line under them is a shadow, as a border does not
+   travel with a sticky cell. The arrow says the order by shape, not by colour. */
+.edatab thead th { position: sticky; top: 0; background: var(--raise); box-shadow: inset 0 -1px 0 var(--edge); vertical-align: top; padding: 4px 4px 6px; }
+.edasort { width: 100%; min-height: var(--hit); padding: 2px 6px; text-align: right; font-weight: 600; }
+.edatab th[scope=row] { white-space: nowrap; }
+.edasort::after { content: " \2195"; content: " \2195" / ""; color: var(--mute); }
+[aria-sort="ascending"] > .edasort::after { content: " \25B2"; content: " \25B2" / ""; color: var(--ink); }
+[aria-sort="descending"] > .edasort::after { content: " \25BC"; content: " \25BC" / ""; color: var(--ink); }
+.edasum { white-space: pre-line; min-width: 9em; margin-top: 4px; font-size: var(--fs-cap); font-weight: 400; color: var(--mute); }
 .tabwrap { max-height: 56vh; overflow: auto; }
 .edastyle .pick-seg { margin-bottom: 4px; }
 /* Harmony dial. */
@@ -462,6 +492,9 @@ body.dockwide .sound > .who, body.dockwide .sound > .full { grid-column: 1 / -1;
 .cellrow button { padding: 0; min-height: 24px; } .cellrow button.beat { border-color: var(--mute); } .cellrow button[aria-pressed="true"] { background: var(--amber, #e8a35c); }
 .rhythm .lenrow > :not(.cap) { flex: 1 1 auto; } .rhythm .lenrow > .cap { flex: none; color: var(--mute); }
 .rhythm select { min-width: 0; max-width: 100%; }
+.figwrap { margin: 8px 0; max-width: 440px; overflow-x: auto; }
+.figrow { display: flex; gap: 2px; margin-bottom: 2px; align-items: center; } .figrow > span { flex: 0 0 1.6em; text-align: right; margin-right: 4px; }
+.figrow button { flex: 1 1 24px; min-width: 24px; min-height: 24px; padding: 0; } .figrow button.beat { border-color: var(--mute); } .figrow.root > span { color: var(--ink); font-weight: 600; }
 .spreadpic { display: block; width: 100%; max-width: 440px; height: 22px; margin: 8px 0; }
 .pane .rng { max-width: 440px; }
 .dronelist { list-style: none; margin: 4px 0; padding: 0; display: grid; gap: 4px; }
@@ -569,3 +602,31 @@ body:not(.explain) .xo { display: none; }
   .foldcolh { margin: 0 0 var(--sp2); padding-bottom: var(--sp1); border-bottom: 3px solid var(--stripe); font-weight: 600; color: var(--ink); }
 }
 @media (min-width: 761px) and (max-width: 1150px) { .foldcols.n3, .foldcols.n4, .foldcols.n5 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* Inspector tab (studio_inspector.js). */
+.insp { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 0 14px 20px; scroll-padding-top: 60px; }
+.inspbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; position: sticky; top: 0; z-index: 2; background: var(--ground); padding: 10px 0; border-bottom: 1px solid var(--line); }
+.inspbar h2 { margin: 0 6px 0 0; font-size: var(--fs-l); color: var(--ink); }
+.inspbar label { color: var(--ink2); font-size: var(--fs-s); }
+#inspsearch { flex: 1 1 180px; max-width: 340px; min-width: 120px; background: var(--raise); border: 1px solid var(--edge); border-radius: var(--r1); padding: 4px 8px; color: var(--ink); }
+.inspsec { margin: 14px 0; }
+.inspsec > h3 { margin: 0 0 6px; font-size: var(--fs); color: var(--ink); border-bottom: 1px solid var(--line); padding-bottom: 4px; }
+.inspgrp { border: 1px solid var(--line); border-radius: var(--r2); background: var(--panel); margin: 6px 0; padding: 0 8px 6px; }
+.inspgrp > summary { cursor: pointer; padding: 6px 2px; font-weight: 600; color: var(--ink); }
+.inspgrp > summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--r1); }
+.inspgrp .inspgrp { background: var(--ground); }
+.iacts { margin: 4px 0 6px; }
+.insptab { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: var(--fs-s); margin: 4px 0 6px; }
+.insptab th, .insptab td { text-align: left; vertical-align: top; padding: 4px 8px 4px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.insptab thead th { color: var(--mute); font-weight: 500; }
+.insptab thead th:nth-child(1) { width: 26%; }
+.insptab thead th:nth-child(2) { width: 38%; }
+.insptab thead th:nth-child(3) { width: 36%; }
+.insptab tbody th { color: var(--ink2); font-weight: 500; }
+.insptab td.ival { color: var(--ink); }
+.insptab td.ipath { color: var(--mute); font-size: var(--fs-cap); }
+.insptab td.ival input:not([type=checkbox]), .insptab td.ival select { width: 100%; max-width: 24em; min-width: 0; }
+.insptab td.ival input[type=checkbox] { width: 16px; height: 16px; margin: 3px 0; accent-color: var(--amber); }
+.iwhy { display: block; color: var(--mute); font-size: var(--fs-cap); margin-top: 2px; }
+.irefused { display: block; color: var(--amber); font-size: var(--fs-cap); margin-top: 3px; padding-left: 6px; border-left: 3px solid var(--amber); }
+@media (max-width: 760px) { .insp { padding: 0 10px 16px; flex: none; overflow: visible; } .insptab th, .insptab td { padding: 4px 4px 4px 0; } }

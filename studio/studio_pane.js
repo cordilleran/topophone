@@ -272,7 +272,7 @@ export function renderDock() {
   const l = layerById(S.selLayer);
   const cur = l ? presetOf(l) : -1;
   let base = [];
-  try { if (l) base = medianRow(view(l.of)); } catch (_) { /* hidden */ }
+  try { if (l) base = medianRow(view(l.of)); } catch (_) { /* no view */ }
   $("presets").replaceChildren(...PRESETS.map((p, k) => {
     const off = p.measure && !S.DOC.clock.measure_steps;
     const b = el("button", { type: "button", title: off ? "Set a measure first (Measure, beside Pace)" : p.hint, disabled: !l || off });

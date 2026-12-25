@@ -14,7 +14,7 @@ import { PHONE } from "./phone_query.js";
 
 // The family of each card, by its key: the colour of its bar and its column in the console.
 const FAM = {
-  play: ["voice", "held-note", "plays-as", "moves-with", "drone-pitch", "ch-degree", "drum-tuning", "key", "chords", "presets", "levels"],
+  play: ["voice", "held-note", "moves-with", "drone-pitch", "ch-degree", "drum-tuning", "key", "chords", "presets", "levels"],
   when: ["rhythm", "timing", "articulation", "fader-pace", "ends", "drum-decay", "drum-chance"],
   tone: ["ch-velocity", "ch-level", "ch-bright", "drum-accent", "percentiles"],
   over: ["fader-fade", "fader-bright", "fader-mix"],
@@ -62,9 +62,10 @@ function setOpen(where, keys, open) {
   save();
 }
 
-// The folded bar's summary: the choices made in the card, as their captions say them.
+// The folded bar's summary: the choices made in the card, as their captions say them; a picker whose
+// choice another one already says (data-nosum) is left out.
 const summary = (card) => {
-  const caps = [...card.querySelectorAll("[role=radiogroup] [aria-checked=true] .cap")].map((c) => c.textContent.trim()).filter(Boolean);
+  const caps = [...card.querySelectorAll("[role=radiogroup]:not([data-nosum]) [aria-checked=true] .cap")].map((c) => c.textContent.trim()).filter(Boolean);
   const s = caps.slice(0, 2).join(" · ");
   return s.length > 30 ? `${s.slice(0, 29)}…` : s;
 };
@@ -169,8 +170,8 @@ export function initFolds(host) {
   $("dockwide").addEventListener("click", () => queueMicrotask(sync));
   // Escape leaves the console, unless a popover, the import pane or a list is open.
   document.addEventListener("keydown", (e) => {
-    if (e.key !== "Escape" || e.defaultPrevented || !HOST.dock.wide || PHONE.matches) return;
-    if ($("import").open || document.querySelector(".popover") || !$("keys").hidden || !$("log").hidden) return;
+    if (e.key !== "Escape" || e.defaultPrevented || !HOST.dock.wide || PHONE.matches || $("panel-studio").hidden) return;
+    if ($("import").open || document.querySelector(".popover") || !$("keys").hidden || !$("log").hidden || !$("edits").hidden) return;
     e.preventDefault(); $("dockwide").click(); $("dockwide").focus();
   });
   sync();

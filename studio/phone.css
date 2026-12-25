@@ -5,7 +5,7 @@
 html, body { height: 100%; }
 body { height: 100dvh; min-height: 0; overflow: hidden; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
 .panels { overflow: hidden auto; }
-/* The header, three rows: what is open; transport; volume, Values hidden, Guide. */
+/* The header, three rows: what is open; transport; volume, Listen, Guide. */
 .top { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 4px 6px; padding: 6px 10px; align-items: center; }
 .toprow { display: contents; }
 .top .tabs, .top .grow, .top #rev, .top #ver, .top .meter, .top #owndata, .top #importbtn { display: none; } /* own data is a desk task in 0.3 */
@@ -19,10 +19,9 @@ body { height: 100dvh; min-height: 0; overflow: hidden; padding: env(safe-area-i
 #undo { grid-area: 2 / 8 / 3 / 10; height: var(--hit); padding: 0; }
 #redo { display: none; } /* a phone has no room in the transport row: Undo only */
 #now { grid-area: 2 / 10 / 3 / 13; min-width: 0; font-size: 12px; line-height: 1.25; white-space: normal; overflow-wrap: anywhere; }
-.top .vol { grid-area: 3 / 1 / 4 / 5; display: flex; align-items: center; }
+.top .vol { grid-area: 3 / 1 / 4 / 9; display: flex; align-items: center; }
 .top .vol input { flex: 1; min-width: 0; width: 100%; height: var(--hit); }
 #listen.phonly { grid-area: 3 / 9 / 4 / 11; display: block; height: var(--hit); padding: 0; }
-.top .check { grid-area: 3 / 5 / 4 / 9; font-size: 12px; white-space: nowrap; min-height: var(--hit); display: flex; align-items: center; gap: 4px; }
 #guidebtn { grid-area: 3 / 11 / 4 / 13; height: var(--hit); padding: 0; }
 /* Pace, measures, key and Before belong to the Tracks panel. */
 #transport-extra { grid-area: 4 / 1 / 5 / 13; display: none; flex-wrap: nowrap; gap: 8px; overflow-x: auto; scrollbar-width: none; }
@@ -83,9 +82,15 @@ svg { max-width: 100%; }
 .dronerow { grid-template-columns: 12px minmax(90px, 1fr) 44px 32px 32px; }
 .popover { max-width: calc(100vw - 16px); }
 /* The foot: messages, then the four panels. */
-.status { position: static; flex: none; }
-.status button { min-height: 24px; }
+.status { position: static; flex: none; gap: 6px; padding: 0 6px; }
+.status button { min-height: 24px; padding: 1px 6px; flex-shrink: 0; }
 .log { bottom: calc(74px + env(safe-area-inset-bottom)); }
+.edits .elines { margin-left: 0; }
+/* The Inspector on a narrow screen: name and value; the path (searched all the same) needs a wider one. */
+.insptab th:nth-child(3), .insptab td.ipath { display: none; }
+.insptab thead th:nth-child(1) { width: 42%; }
+.insptab thead th:nth-child(2) { width: 58%; }
+.insptab td.ival input:not([type=checkbox]), .insptab td.ival select, .ishow, #inspsearch { min-height: var(--hit); }
 .listenbar { flex: none; display: grid; grid-template-columns: 1fr auto auto; gap: 4px 8px; align-items: center; padding: 6px 10px; background: var(--raise); border-top: 1px solid var(--edge); }
 .listenbar audio { grid-column: 1 / -1; width: 100%; height: 40px; }
 #listenname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
@@ -129,8 +134,7 @@ svg { max-width: 100%; }
   :root { --hit: 34px; }
   .top { grid-template-columns: repeat(24, minmax(0, 1fr)); padding: 3px 10px; gap: 3px 6px; }
   .brand { grid-area: 1 / 1 / 2 / 4; }
-  #takepick { grid-area: 1 / 4 / 2 / 14; }
-  .top .check { grid-area: 1 / 14 / 2 / 19; min-height: var(--hit); }
+  #takepick { grid-area: 1 / 4 / 2 / 19; }
   #guidebtn { grid-area: 1 / 22 / 2 / 25; }
   #listen.phonly { grid-area: 1 / 19 / 2 / 22; }
   #play { grid-area: 2 / 1 / 3 / 6; }

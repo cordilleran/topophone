@@ -2,14 +2,13 @@
 // while it plays. Every edit is a take op (by person) with undo; the take rebuilds in the
 // engine and the player swaps it in without stopping. Everything about a data set comes
 // from the catalogue or the engine: this file names no piece, source, variable or plan.
-// This is the entry point the page loads: wiring, values hidden, the guide and the test hooks.
+// This is the entry point the page loads: wiring, the guide and the test hooks.
 // The other sections are modules beside it (studio_*.js); the shared state is S in studio_state.js.
 import { loadTerrio, projects } from "./geo.js";
 import initSg, { version as sgVersion, WasmSession } from "./pkg/sg_web.js";
 import { assetsFor, checkRender, renderHeard, renderOffline, scoreKinds, wavFile } from "./engine_b.js";
 import { get, stage } from "./sources.js";
 import "./guide.js";
-import { tellHidden } from "./link.js";
 import { PHONE } from "./phone_query.js";
 import { awake, listen, listening, stale } from "./background.js";
 import { forget } from "./draft.js";
@@ -19,11 +18,11 @@ import { keepPack, keptPack, keptPacks, packDoc, readPack } from "./pack.js";
 import { job, mountProgress, progress, reading } from "./progress.js";
 import { makeRoll } from "./roll.js";
 import { el, popoverOpen } from "./studio_ui.js";
-import { $, barAt, blind, cmd, COST, diag, layerById, layerColor, LOG, madeWith, MAPST, MODES, NOTE, nowT, PANES, presetOf, PRESETS, renderLog, S, say, T, toast, trackColor, view } from "./studio_state.js";
+import { $, barAt, cmd, COST, diag, layerById, layerColor, LOG, madeWith, MAPST, MODES, NOTE, nowT, PANES, presetOf, PRESETS, renderLog, S, say, T, toast, trackColor, view } from "./studio_state.js";
 import { addLayer, applyPreset, DRAFT_PLANS, duplicateLayer, edit, moveTrack, rebuild, removeLayer, saveDraft, setBed, setHarmony, setLayer, SLOTS, takeLabel, undo, redo, outsideEdit } from "./studio_edits.js";
 import { DOCK, DSECS, keyOf, renderAll, renderSteps, setDockWide, setSteps, showDock } from "./studio_render.js";
 import { showPane } from "./studio_pane.js";
-import { chordWordsAt, splitTrackAt } from "./studio_harmony.js";
+import { splitTrackAt } from "./studio_harmony.js";
 import "./studio_transform.js";
 import "./studio_sound.js";
 import { applyLoop, barWords, directionOf, edgeStep, makingOf, queueSpan, renderHud, renderTracks, sceneAt, setBefore, setPlain, madeParts, madeWords, setWindow, snapEnd, snapStart, unitsOf } from "./studio_tracks.js";
@@ -34,7 +33,9 @@ import { checkPlan, ensureAudio, GUIDE, holdTake, newBlankTake, openDraft, renam
 import { deletePack, keepAllowed, NOT_KEPT, OWNS, packTakes, SAVE_ACTION, savePack } from "./studio_keep.js";
 import { LEVEL, levelKey, measureLevel, PEAK } from "./studio_level.js";
 import { foldState, initFolds } from "./studio_fold.js";
+import { closeEdits, initEditLog, toggleEdits } from "./studio_editlog.js";
 import { recode } from "./studio_recode.js";
+import { renderInspector } from "./studio_inspector.js";
 // ---- Wiring ------------------------------------------------------------------------------
 function showTab(name) {
   for (const n of TABS) {
@@ -45,8 +46,9 @@ function showTab(name) {
   if (name === "map") { if (!S.MAP) setupMap(); renderMapPanel(); }
   if (name === "composer") renderComposer();
   if (name === "sources") renderSourcesTab();
+  if (name === "inspector") renderInspector();
 }
-const TABS = ["studio", "map", "sources", "composer"];
+const TABS = ["studio", "map", "sources", "composer", "inspector"];
 for (const n of TABS) $(`tab-${n}`).addEventListener("click", () => showTab(n));
 document.querySelector(".tabs").addEventListener("keydown", (e) => {
   const names = TABS, N = names.length, cur = names.findIndex((n) => $(`tab-${n}`).getAttribute("aria-selected") === "true");
@@ -71,7 +73,7 @@ $("loopa").addEventListener("change", () => { S.loopA = loopEdge(Number($("loopa
 $("loopb").addEventListener("change", () => { S.loopB = loopEdge(Number($("loopb").value), 1); applyLoop(true); });
 $("undo").addEventListener("click", undo);
 $("redo").addEventListener("click", redo);
-// Explain (E): the step's words in an overlay under the HUD, and the hint lines in the dock.
+// Explain (E): the step's words under the ruler, and the hint lines in the dock.
 // Fit tracks: more lanes on one screen; a view setting, not an edit, kept for this browser.
 function fitTracks(on) { if (on && document.body.classList.contains("dockwide")) setDockWide(false); document.body.classList.toggle("fit", on); $("fittracks").setAttribute("aria-pressed", String(on)); try { localStorage.setItem("sg.fit", on ? "1" : ""); } catch (_) { /* private mode */ } window.dispatchEvent(new Event("resize")); }
 $("fittracks").addEventListener("click", () => fitTracks(!document.body.classList.contains("fit")));
@@ -115,7 +117,7 @@ $("entry").addEventListener("change", async () => {
 const OWN_MAX_BYTES = 80e6;
 $("owndata").addEventListener("click", () => $("ownfile").click());
 // Import a table: the pane asks, the engine converts, Open your data's path opens.
-const IMP = importPane({ run: cmd, blind: () => blind(), toast: (t) => toast(t), ctx: () => (S.IMPCTX ??= new AudioContext()), open: (files) => openOwnFiles(files),
+const IMP = importPane({ run: cmd, toast: (t) => toast(t), ctx: () => (S.IMPCTX ??= new AudioContext()), open: (files) => openOwnFiles(files),
   imported: (files) => { if (S.ENTRY) S.ENTRY.imported = files; renderSteps(); } });
 $("importbtn").addEventListener("click", () => IMP.show());
 $("ownfile").addEventListener("change", () => { const fs = [...$("ownfile").files]; $("ownfile").value = ""; return openOwnFiles(fs); });
@@ -190,7 +192,7 @@ document.addEventListener("keydown", (e) => {
   e.preventDefault(); if (k === "y" || e.shiftKey) redo(); else undo();
 });
 // The studio's keys answer wherever focus is, except while typing in a box or a list (
-// after the Guide or Values hidden, keys needed a click on the page first). On a button or a
+// after the Guide, keys needed a click on the page first). On a button or a
 // checkbox, Space and Enter keep their own meaning; arrows stay with sliders and tabs.
 document.addEventListener("keydown", (e) => {
   if (e.ctrlKey || e.metaKey || e.defaultPrevented) return;
@@ -208,7 +210,7 @@ document.addEventListener("keydown", (e) => {
     return;
   }
   if ((e.key === " " || e.key === "Enter") && control) return;
-  if (/^[lghedfbsopLGHEDFBSOP123456]$/.test(e.key)) S.focusKey = null;
+  if (/^[lgedfbsoptLGEDFBSOPT123456]$/.test(e.key)) S.focusKey = null;
   if (popoverOpen()) return;
   if (e.key === " ") { e.preventDefault(); togglePlay().catch((x) => toast(x.message)); }
   else if (e.key === "l" || e.key === "L") $("loop").click();
@@ -222,7 +224,7 @@ document.addEventListener("keydown", (e) => {
   else if (/^[456]$/.test(e.key)) showPane(PANES[Number(e.key) - 4]);
   else if (e.key === "p" || e.key === "P") togglePlay().catch((x) => toast(x.message));
   else if ((e.key === "g" || e.key === "G") && GUIDE.has) $("guidebtn").click();
-  else if (e.key === "h" || e.key === "H") $("hide").click();
+  else if (e.key === "t" || e.key === "T") toggleEdits();
   else if (e.key === "?") toggleKeys();
   else if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && S.SCORE && !arrowsOwned) {
     // Seek a bar (Shift: ten bars) by keyboard; the lanes take a click.
@@ -237,18 +239,21 @@ document.addEventListener("keydown", (e) => {
 const KEYS = [
   ["Space or P", "play and pause"], ["L", "loop"], ["Left, Right", "one bar back or on (Shift: ten bars)"],
   ["1, 2, 3", "the dock: Transform, Sound, Harmony"], ["4, 5, 6", "the bottom pane: EDA, Drums, Drones"],
-  ["G", "the Guide"], ["O", "Data only: the take without its made parts, on and off"], ["H", "values hidden, on and off"], ["E", "Explain: what you hear at this step"],
+  ["G", "the Guide"], ["O", "Data only: the take without its made parts, on and off"], ["E", "Explain: what you hear at this step"],
   ["B", "Before: hear the take as it was loaded"], ["S", "split the selected track at the playhead"], ["F", "fit the tracks: slim lanes, more on one screen"], ["Ctrl+Z, Ctrl+Shift+Z", "undo, redo"],
-  ["Alt+Up, Alt+Down", "move the selected track (or map layer)"], ["D", "the console: the dock across the page (D or Escape returns)"], ["?", "this list"], ["Escape", "close this list, the log, a popover or the console"],
+  ["Alt+Up, Alt+Down", "move the selected track (or map layer)"], ["D", "the console: the dock across the page (D or Escape returns)"], ["T", "the Edits panel: every edit to this take, save and replay"], ["?", "this list"], ["Escape", "close this list, the log, the edits panel, a popover or the console"],
 ];
+function closeLog() { $("log").hidden = true; $("logbtn").setAttribute("aria-expanded", "false"); }
 function toggleKeys(open = $("keys").hidden) {
+  if (open) { closeLog(); closeEdits(false); }
   $("keys").hidden = !open; $("keysbtn").setAttribute("aria-expanded", String(open));
   if (open) { $("keysl").replaceChildren(...KEYS.map(([k, w]) => el("tr", {}, el("td", { textContent: k }), el("td", { textContent: w })))); $("keys").focus(); }
 }
 $("keysbtn").addEventListener("click", () => toggleKeys());
 $("keys").addEventListener("keydown", (e) => { if (e.key === "Escape") { toggleKeys(false); $("keysbtn").focus(); } });
-$("logbtn").addEventListener("click", () => { const open = $("log").hidden; $("log").hidden = !open; $("logbtn").setAttribute("aria-expanded", String(open)); if (open) renderLog(); });
-$("log").addEventListener("keydown", (e) => { if (e.key === "Escape") { $("log").hidden = true; $("logbtn").setAttribute("aria-expanded", "false"); $("logbtn").focus(); } });
+$("logbtn").addEventListener("click", () => { const open = $("log").hidden; if (open) { toggleKeys(false); closeEdits(false); } $("log").hidden = !open; $("logbtn").setAttribute("aria-expanded", String(open)); if (open) renderLog(); });
+$("log").addEventListener("keydown", (e) => { if (e.key === "Escape") { closeLog(); $("logbtn").focus(); } });
+initEditLog({ closeOthers: () => { closeLog(); toggleKeys(false); } });
 // Master volume: the whole mix after the tracks' levels, kept between visits.
 $("vol").value = String(S.VOL);
 const volText = () => `${Math.round(S.VOL * 100)}%`;
@@ -256,19 +261,11 @@ $("vol").setAttribute("aria-valuetext", volText()); $("vol").setAttribute("aria-
 $("vol").addEventListener("input", () => { S.VOL = Number($("vol").value); S.GRAPH?.setVolume(S.VOL); $("vol").setAttribute("aria-valuetext", volText()); });
 $("vol").addEventListener("change", () => { try { localStorage.setItem("sg.studio.vol", String(S.VOL)); } catch (_) { /* private mode */ } toast(`Master volume ${volText()}.`); });
 
-// ---- Values hidden (disclosure "blind"): the engine refuses every value read; lines, numbers and fields go
-$("hide").addEventListener("change", () => {
-  tellHidden(blind, say);
-  cmd("session.disclosure", { mode: blind() ? "blind" : "open" });
-  rebuild(); renderAll();
-  say(blind() ? "Numbers hidden. Work by ear." : "Numbers shown.");
-});
-
 // ---- Guide (the pack's tutorial) and the take as a file ------------------------------------
 $("guidebtn").addEventListener("click", () => { if (GUIDE.open) GUIDE.close(true); else { showTab("studio"); GUIDE.show(); } });
 $("guide").addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); GUIDE.close(true); } });
 // A saved take's file name says what it is: the day, the pack, the sounding tracks, the key, the
-// pace, and the measure and chords when there are any. Structure only, so it is safe with values hidden.
+// pace, and the measure and chords when there are any.
 function takeFileName(now = new Date()) {
   const h = S.DOC.harmony, mode = MODES.find((m) => JSON.stringify(m[1]) === JSON.stringify(h.scale)), p2 = (x) => String(x).padStart(2, "0");
   const solo = S.DOC.tracks.some((t) => t.strip?.solo), n = S.DOC.tracks.filter((t) => !t.strip?.mute && (!solo || t.strip?.solo)).length;
@@ -362,7 +359,6 @@ function rollSeries() {
   return out;
 }
 async function rollHtml() {
-  if (blind()) throw new Error("a roll shows the values; show them first");
   await ensureAudio();
   for (let i = 0; i < 20 && LEVEL.take !== levelKey(); i++) await measureLevel();
   const words = S.SCORE.bars.map((_, i) => cmd("score.describe", { plan: S.TAKE, bar: i }).words);
@@ -439,7 +435,6 @@ window.__studio = {
     return { name: w.name, seconds: n / sr, duration: S.SCORE.duration, off, offAt, compared, apart, where, peak: pk, info: new TextDecoder().decode(w.bytes.subarray(0, at)) };
   },
   roll: () => rollHtml(), fileName: (d) => takeFileName(d ? new Date(d) : undefined),
-  blind: (on) => { if (blind() !== on) $("hide").click(); return blind(); },
   values: () => ({ hud: [...document.querySelectorAll("#hudrows .v")].map((x) => x.textContent).filter(Boolean).length, sparks: document.querySelectorAll(".spark path[d^='M']").length, lines: document.querySelectorAll(".lane svg path[d^='M']:not(.notemark):not(.dronemark):not(.texmark)").length, eda: document.querySelectorAll("#edaseries path").length, fields: document.querySelectorAll("#catalogue .field").length }),
   bed: (spec) => setBed(spec),
   guide: () => ({ has: GUIDE.has, open: GUIDE.open, step: GUIDE.i, text: $("guide").textContent }),
@@ -476,7 +471,6 @@ window.__studio = {
   peak: () => ({ ...PEAK }), level: () => ({ ...LEVEL, now: S.GRAPH?.makeup ?? null }), progress, resetPeak: () => { PEAK.max = 0; },
   volume: (v) => { $("vol").value = String(v); $("vol").dispatchEvent(new Event("input")); return S.VOL; },
   log: () => LOG.map((m) => m.text),
-  chordWords: (i) => chordWordsAt(i),
   focused: () => (document.activeElement === document.body ? "body" : keyOf(document.activeElement) || document.activeElement?.tagName),
   dock: (sec, wide) => { if (sec) showDock(sec); if (wide != null) setDockWide(wide); return { sec: DOCK.sec, wide: DOCK.wide, width: $("dock").getBoundingClientRect().width, heading: $("dock-h").textContent }; },
   colors: () => ({ layers: (S.DOC.layers || []).map((l) => [l.id, layerColor(l)]), tracks: S.DOC.tracks.map((t, i) => [t.id, trackColor(t, i)]) }),
@@ -495,7 +489,7 @@ window.__studio = {
   packDoc: () => packDoc(S.ENTRY, packTakes(), madeWith()), savePack: () => savePack(), deletePack: () => deletePack(false), kept: () => keptPacks(), keptWords: () => $("keptwords")?.textContent ?? "",
   entryOptions: () => [...$("entry").options].map((o) => [o.value, o.textContent]), exportSources: () => (S.ENTRY?.own ? cmd("take.sources", { name: S.TAKE }).sources : null),
   steps: (by, from, to) => setSteps(by, from, to),
-  units: (f) => unitsOf(f), way: (f) => directionOf(f), making: (f, fit = true) => makingOf(f, fit),
+  units: (f) => unitsOf(f), way: (f) => directionOf(f), making: (f) => makingOf(f),
   stepsText: () => $("steps").textContent,
   keys: () => KEYS.map((k) => k[0]),
   sourcesTab: () => { showTab("sources"); return { file: $("srcfile").textContent, tree: [...document.querySelectorAll("#srctree [role=treeitem]")].map((b) => b.textContent), card: $("srccard").textContent, weave: $("srcweave").textContent, stations: $("srcstations").textContent }; },
@@ -561,7 +555,9 @@ async function boot() {
     if (!entry) { $("entry").value = "do.open"; window.__studio.ready = true; }
     showDock(DOCK.sec); setDockWide(!!DOCK.wide);
     initFolds({ dock: DOCK });
-    if (["map", "sources", "composer"].includes(location.hash.slice(1))) showTab(location.hash.slice(1));
+    const hash = location.hash.slice(1), onPhone = PHONE.matches && [...$("phmore").children].find((b) => b.dataset.tab === hash);
+    if (onPhone) onPhone.click(); // its own buttons say which panel shows
+    else if (["map", "sources", "composer", "inspector"].includes(hash)) showTab(hash);
     T("ready_total", t0);
     wake();
   } catch (e) {

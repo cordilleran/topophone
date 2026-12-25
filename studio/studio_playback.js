@@ -6,13 +6,12 @@ import { Guide } from "./guide.js";
 import { closeListening, keepAwake, pauseListening, stale } from "./background.js";
 import { drafts, when } from "./draft.js";
 import { job, reading } from "./progress.js";
-import { $, barAt, blind, cmd, diag, madeWith, MAPST, nowT, S, say, T, TAKE_SCHEMA, toast } from "./studio_state.js";
-import { clearRedo, DRAFT_PLANS, edit, rebuild, saveDraft, SLOTS } from "./studio_edits.js";
+import { $, barAt, cmd, diag, madeWith, MAPST, nowT, S, say, T, TAKE_SCHEMA, toast } from "./studio_state.js";
+import { clearRedo, DRAFT_PLANS, edit, loopFromTake, rebuild, saveDraft, SLOTS } from "./studio_edits.js";
 import { MORE, renderAll, showDock } from "./studio_render.js";
 import { DRUMS, showPane } from "./studio_pane.js";
 import { CH, REG } from "./studio_harmony.js";
 import { LB } from "./studio_transform.js";
-import { loopFromTake } from "./studio_edits.js";
 import { applyLoop, loopLanded, placeHeads, renderHud, renderTransport } from "./studio_tracks.js";
 import { renderMap } from "./studio_map.js";
 import { loadSources, SRC, srcById, stageSource } from "./studio_sources.js";
@@ -93,7 +92,6 @@ export async function openEntry(entry) {
   SRC.staged = new Set(reads.map((r) => r.descriptor.id)); SRC.reads = new Map();
   S.PACK = reads; MORE.clear();
   cmd("render.set", { render: S.RENDER });
-  cmd("session.disclosure", { mode: blind() ? "blind" : "open" });
   // A blank take (an opened file) comes from the engine, over the sources just staged.
   plans.forEach((p, k) => cmd("plan.set", { name: p.name, plan: { ...(p.blank ? cmd("take.blank", { sources: reads.map((r) => ({ id: r.descriptor.id })) }).take : bodies[k]), kind: p.kind } }));
   T("open", t);
@@ -196,10 +194,10 @@ export async function holdTake(name) {
 
 // The Guide's places: the dock tab, the pane or the folded card a step points into is opened first.
 const DOCK_OF = { sound: "sound", harmony: "harmony", dock: "transform", pace: "transform", articulation: "sound", chords: "harmony" };
-function reveal(at, node, step) {
+function reveal(at, node) {
   if (DOCK_OF[at]) showDock(DOCK_OF[at]);
   if (at === "eda") showPane("eda");
-  if (at === "panes") showPane(/Drones pane/.test(step.say) ? "drones" : /Drums pane/.test(step.say) ? "drums" : S.PANE);
+  if (at === "drums" || at === "drones") showPane(at);
   const card = node?.closest("[data-fold].folded");
   card?.querySelector(".foldbtn")?.click();
 }
